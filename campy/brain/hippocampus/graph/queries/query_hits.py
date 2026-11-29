@@ -62,7 +62,7 @@ def _words(question: str) -> list[str]:
 def _wordnet_lemmas(word: str) -> tuple[str, ...]:
     """Optional WordNet verb/noun lemmas for a single alphabetic token; () if WordNet is unavailable."""
     try:
-        from campy.brain.temporal_lobe import wordnet as wn_mod
+        from campy.brain.temporal_lobe.lexicon import wordnet as wn_mod
         wn = wn_mod._wn()
     except Exception:
         wn = None
