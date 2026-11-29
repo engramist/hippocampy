@@ -37,6 +37,11 @@ def graph_facts_enabled(config: dict | None) -> bool:
     return bool(((config or {}).get("retrieval") or {}).get("graph_facts", False))
 
 
+def graph_facts_action_roles_enabled(config: dict | None) -> bool:
+    """`[retrieval] graph_facts_action_roles` (default false; env `CAMPY_GRAPH_FACTS_ACTION_ROLES=1`)."""
+    return bool(((config or {}).get("retrieval") or {}).get("graph_facts_action_roles", False))
+
+
 def _day(value: Any) -> str:
     return str(value)[:10] if value else ""
 
@@ -122,13 +127,48 @@ async def build_graph_facts_section(db, query: str, config: dict, analysis=None)
         sid, subject = subj[0]["sid"], str(subj[0].get("label") or "")
         kids = [r["kid"] for r in await gw.run("query_hits.objects", terms=[t for t, _ in pairs], sid=sid)]
         texts = await _matched_texts(gw, sid, pairs, subject, config)
-        if not kids and not texts:
+        use_roles = graph_facts_action_roles_enabled(config)
+        role_rows: list[dict] = []
+        if use_roles:
+            role_terms = list(dict.fromkeys(t for t, _ in pairs))
+            for rt in await gw.run("query_hits.role_targets", terms=role_terms, sid=sid):
+                if rt.get("role") != "action":
+                    continue
+                arows = await gw.run("facts.by_action_kind", sid=sid, kid=rt["kid"])
+                if 0 < len(arows) <= MAX_FACTS:
+                    for ar in arows:
+                        role_rows.append({
+                            "observation_id": ar.get("observation_id"),
+                            "object_id": None,
+                            "object_text": ar.get("action") or "",
+                            "evidence_message_id": ar.get("evidence_message_id"),
+                            "occurred_at": ar.get("occurred_at"),
+                            "predicate": ar.get("action") or "did",
+                            "quote": ar.get("quote") or "",
+                            "time_text": None,
+                            "kinds": "",
+                        })
+        if not kids and not texts and not role_rows:
             return None
-        counted = await gw.run("query_hits.facts_count", sid=sid, kids=kids, texts=texts)
-        n_facts = int((counted[0].get("facts") if counted else 0) or 0)
-        if n_facts == 0 or n_facts > MAX_FACTS:
+        rows: list[dict] = []
+        counted = None
+        if kids or texts:
+            counted = await gw.run("query_hits.facts_count", sid=sid, kids=kids, texts=texts)
+            n_facts = int((counted[0].get("facts") if counted else 0) or 0)
+            if n_facts > MAX_FACTS:
+                return None
+            if n_facts > 0:
+                rows = list(await gw.run("query_hits.facts", sid=sid, kids=kids, texts=texts))
+        if role_rows:
+            seen_oids = {str(r.get("observation_id") or "") for r in rows}
+            for rr in role_rows:
+                oid = str(rr.get("observation_id") or "")
+                if oid and oid not in seen_oids:
+                    seen_oids.add(oid)
+                    rows.append(rr)
+            rows.sort(key=lambda r: (str(r.get("occurred_at") or ""), str(r.get("observation_id") or "")))
+        if not rows or len(rows) > MAX_FACTS:
             return None
-        rows = await gw.run("query_hits.facts", sid=sid, kids=kids, texts=texts)
         shape = getattr(analysis, "shape", None) or "open"
         latest = exists = None
         if shape == "latest":

@@ -36,6 +36,9 @@ _DEFAULT_CONFIG = {
         # subject-anchored query_hits.* rows enter the bundle as a `graph_facts` section in the fact contract's
         # fixed-shape lines, shaped by the question analysis. When on, the graph_count section is not built.
         "graph_facts": False,
+        # Action-role graph_facts augmentation (default OFF; env CAMPY_GRAPH_FACTS_ACTION_ROLES=1; in no profile):
+        # includes selective `query_hits.role_targets` / `facts.by_action_kind` rows (<= MAX_FACTS) in graph_facts.
+        "graph_facts_action_roles": False,
         # Object-text matching (default OFF; env CAMPY_OBJECT_TEXT_MATCH=1 turns it on; in no profile until gated;
         # needs graph_facts): the question's words are matched by sentence vector against the object text of the
         # subject's own live facts (top 3 per word, cosine >= 0.75); the matched facts are read with the exact-label
@@ -215,6 +218,9 @@ _DEFAULT_CONFIG = {
         # 2026-11-10 plan passes its gate): the extraction form gains "action", "with" and "place"; a rule confirms each
         # span in the turn and writes HAS_ACTION (a WordNet action Concept), HAS_PARTICIPANT and HAS_PLACE. No backfill.
         "roles": False,
+        # Deterministic spaCy/WordNet HAS_ACTION enrichment for Observations (default OFF; env
+        # CAMPY_DETERMINISTIC_ACTION_ROLES=1; in no profile until gated).
+        "deterministic_action_roles": False,
         # Item 3 of the 2026-11-10 plan (user ruling 2026-11-14; default OFF; env CAMPY_OBSERVATION_GROUP_SUBJECTS=1; in no
         # profile): the extraction prompt also asks for facts about "we" and people named by relation ("my kids"); a rule
         # anchors "we" on the speaker (group_subject) and "my kids" on a relation Concept RELATION_OF the speaker.
@@ -381,6 +387,10 @@ ENV_OVERRIDES: dict[str, tuple[str, str, object]] = {
     "CAMPY_GRAPH_COUNT": ("retrieval", "graph_count", _parse_bool),
     # Step 3: the query_hits rows as a fixed-shape bundle section (replaces graph_count when on).
     "CAMPY_GRAPH_FACTS": ("retrieval", "graph_facts", _parse_bool),
+    # Action-role rows in graph_facts (`query_hits.role_targets` / `facts.by_action_kind`).
+    "CAMPY_GRAPH_FACTS_ACTION_ROLES": ("retrieval", "graph_facts_action_roles", _parse_bool),
+    # Deterministic spaCy/WordNet HAS_ACTION enrichment for Observations.
+    "CAMPY_DETERMINISTIC_ACTION_ROLES": ("observations", "deterministic_action_roles", _parse_bool),
     # 2026-11-17: the answer instruction style (cite | legacy | cite_answer); cite is the default.
     "CAMPY_ANSWER_STYLE": ("ask", "answer_style", str),
     # ND-15: one B339 boundary per prompt section (off by default).
