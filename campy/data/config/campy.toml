@@ -105,6 +105,9 @@ entities = true
 # "we" facts the extractor already proposes get the speaker as subject (group_subject), prompt untouched; partners
 # only as the person in "X and I" or after "with". Off until gated; in no profile. CAMPY_OBSERVATION_GROUP_ANCHOR=1.
 # group_anchor = false  # 2026-11-15
+# Evergreen SKOS taxonomy: singular kind normalization, INSTANCE_OF linking, and WordNet BROADER chains up to
+# the upper-ontology ceiling (with B541 cycle protection). Off until gated; CAMPY_EVERGREEN_TAXONOMY=1 turns it on.
+# evergreen_taxonomy = false  # in no profile
 # B499: newer attribute value supersedes older by string rule. Off; owl_properties replaces it.
 supersede = false
 # Entity-resolved typed capture (3-turn coreference, closed entities, P8 person-anchored subjects).
@@ -135,6 +138,13 @@ graph_linking = true
 # contract lines, shaped by the question analysis); graph_count is not built while it is on. Off until gated.
 # CAMPY_GRAPH_FACTS=1 turns it on.
 # graph_facts = false  # in no profile
+# Restrict graph_facts to specific question_analysis shapes (e.g. ["when"]); empty = all shapes.
+# CAMPY_GRAPH_FACTS_SHAPES=when restricts it via env.
+# graph_facts_shapes = []  # in no profile
+# Specificity-first query_hits object selection: drops over-broad hub Concepts (> MAX_FACTS live facts for the
+# subject) in SPARQL via GROUP BY / HAVING before reading query_hits.facts. Needs graph_facts. Off until gated.
+# CAMPY_GRAPH_FACTS_SELECTIVE_OBJECTS=1 turns it on.
+# graph_facts_selective_objects = false  # in no profile
 # Object-text matching: the question's words are matched by sentence vector against the object text of the subject's
 # own live facts (top 3 per word, cosine >= 0.75); matched facts are read with the exact-label ones in the graph_facts
 # section. Needs graph_facts. Off until gated. CAMPY_OBJECT_TEXT_MATCH=1 turns it on.
