@@ -65,9 +65,37 @@ def _call_ollama(model: str, system_prompt: str, user_prompt: str, timeout: int 
     return str((data.get("message") or {}).get("content", "")).strip()
 
 
+def _call_codex(system_prompt: str, user_prompt: str, timeout: int = 180) -> str:
+    import tempfile
+
+    full_prompt = f"{system_prompt}\n\n---\n\nTask:\n{user_prompt}"
+    with tempfile.NamedTemporaryFile(prefix="codex_out_", suffix=".txt", delete=False) as tf:
+        out_file = pathlib.Path(tf.name)
+    try:
+        cmd = [
+            "codex",
+            "exec",
+            "--skip-git-repo-check",
+            "--sandbox",
+            "read-only",
+            "-o",
+            str(out_file),
+            full_prompt,
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, cwd="/tmp")
+        if res.returncode != 0:
+            raise RuntimeError(f"codex failed ({res.returncode}): {(res.stderr or res.stdout).strip()[:300]}")
+        text = out_file.read_text().strip() if out_file.exists() else ""
+        return text or res.stdout.strip()
+    finally:
+        out_file.unlink(missing_ok=True)
+
+
 def call_model(spec: str, system_prompt: str, user_prompt: str) -> str:
     if spec == "claude":
         return _call_claude(system_prompt, user_prompt)
+    if spec == "codex":
+        return _call_codex(system_prompt, user_prompt)
     if spec == "gemini":
         return _call_gemini(system_prompt, user_prompt)
     if spec.startswith("gemini:"):
