@@ -43,6 +43,46 @@ SYSTEM_C1 = (
     + SCHEMA_SUMMARY
 )
 
+SYSTEM_C2 = (
+    SYSTEM_C1
+    + "\n## Worked SPARQL & pyoxigraph Skill Patterns (campy-graph + SKOS)\n"
+    "1. SKOS Taxonomy Subsumption (NEVER use campy:predicate or campy:kind for categories):\n"
+    "   Category/class labels (e.g. 'vehicle', 'tool', 'sport') are Concept nodes reached via the\n"
+    "   property path `campy:INSTANCE_OF/campy:BROADER*`:\n"
+    "   ```sparql\n"
+    "   ?obj campy:INSTANCE_OF/campy:BROADER* ?kind .\n"
+    "   ?kind campy:label \"vehicle\" .\n"
+    "   ```\n"
+    "2. Supersession / Liveness (DEPRECATED_BY points OLDER -> NEWER):\n"
+    "   Always exclude deprecated Observations in SPARQL with:\n"
+    "   ```sparql\n"
+    "   FILTER NOT EXISTS { ?obs campy:DEPRECATED_BY ?newer }\n"
+    "   ```\n"
+    "3. Subject-Anchored COUNT + Provenance (never count rows in Python with len()):\n"
+    "   ```sparql\n"
+    "   PREFIX campy: <http://campy.local/ns#>\n"
+    "   SELECT (COUNT(DISTINCT ?obj) AS ?cnt) WHERE {\n"
+    "     ?obs a campy:Observation ;\n"
+    "          campy:HAS_SUBJECT ?subj ;\n"
+    "          campy:HAS_OBJECT ?obj ;\n"
+    "          campy:EVIDENCED_BY ?msg .\n"
+    "     ?subj campy:label \"Nora\" .\n"
+    "     ?obj campy:INSTANCE_OF/campy:BROADER* ?kind .\n"
+    "     ?kind campy:label \"vehicle\" .\n"
+    "     FILTER NOT EXISTS { ?obs campy:DEPRECATED_BY ?newer }\n"
+    "   }\n"
+    "   ```\n"
+    "   Use a companion `SELECT DISTINCT ?msg` query (or `GROUP_CONCAT`) for local message IDs.\n"
+    "4. Latest / Temporal Comparison in SPARQL:\n"
+    "   - Latest date: `ORDER BY DESC(?dt) LIMIT 1` over live `?obs campy:occurred_at ?dt`.\n"
+    "   - Date comparison: `BIND(IF(?dt < \"2026-01-01\", \"before\", \"after\") AS ?rel)`.\n"
+    "5. pyoxigraph API Idioms:\n"
+    "   - `store.query(q)` returns a `QuerySolutions` iterator (NOT subscriptable!).\n"
+    "   - Iterate with `for row in store.query(q):` or `row = next(iter(store.query(q)), None)`.\n"
+    "   - Extract strings with `row[\"var\"].value`; strip IRI prefix with `.split(\"#\")[-1]`.\n"
+    "   - For `ASK` queries, `bool(store.query(q))` returns a Python `bool`.\n"
+)
+
 
 TASKS: tuple[DriftTask, ...] = (
     # --- Category 1: Aggregation & Counting ---
