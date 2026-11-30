@@ -361,12 +361,71 @@ async def _link_object_kind(
         await kinds_mod.link_instance_of(gw, concept_id, kind_id)
 
 
+def _ollama_native_chat_url(llm: Any) -> str | None:
+    """Derive Ollama's native `/api/chat` URL from an `LLMClient` configured with `/v1`."""
+    client = getattr(llm, "_client", None)
+    raw = str(getattr(client, "base_url", "") or "").strip().rstrip("/")
+    if not raw.startswith(("http://", "https://")):
+        return None
+    if raw.endswith("/v1"):
+        raw = raw[:-3].rstrip("/")
+    return f"{raw}/api/chat"
+
+
+def _call_ollama_native_chat(llm: Any, messages: list[dict[str, str]]) -> str | None:
+    """Call Ollama's native `/api/chat` so `think=False` and `options.num_ctx` are honored.
+
+    Ollama's OpenAI-compatible `/v1/chat/completions` ignores `think=False` on thinking
+    models such as `gemma4:26b`, causing output-cap truncations. Returns `None` if no
+    HTTP(S) `base_url` is present on `llm._client` so callers can fall back cleanly.
+    """
+    url = _ollama_native_chat_url(llm)
+    model = getattr(llm, "_model", None)
+    if not url or not model:
+        return None
+
+    import httpx
+
+    timeout_val = getattr(getattr(llm, "_client", None), "timeout", None)
+    timeout = timeout_val if isinstance(timeout_val, (int, float)) and timeout_val > 0 else 180.0
+    payload = {
+        "model": model,
+        "messages": messages,
+        "stream": False,
+        "think": False,
+        "options": {
+            "num_ctx": DEFAULT_NUM_CTX,
+            "num_predict": DEFAULT_MAX_TOKENS,
+            "temperature": 0.0,
+        },
+    }
+    resp = httpx.post(url, json=payload, timeout=timeout)
+    resp.raise_for_status()
+    data = resp.json()
+    if isinstance(data, dict):
+        p_tok = int(data.get("prompt_eval_count") or 0)
+        c_tok = int(data.get("eval_count") or 0)
+        if p_tok or c_tok:
+            llm.last_usage = {
+                "prompt_tokens": p_tok,
+                "completion_tokens": c_tok,
+                "total_tokens": p_tok + c_tok,
+            }
+        msg = data.get("message")
+        if isinstance(msg, dict):
+            return str(msg.get("content") or "")
+    return ""
+
+
 def _call_llm_with_options(llm: Any, messages: list[dict[str, str]]) -> str:
     """Invoke `llm.chat` with `num_ctx=4096` and `think=False` when supported by the client."""
     from campy.brain.llm.provider import LLMClient
 
     if isinstance(llm, LLMClient):
         if getattr(llm, "_provider", None) == "ollama":
+            native = _call_ollama_native_chat(llm, messages)
+            if native is not None:
+                return native
             try:
                 return llm.chat(
                     messages,

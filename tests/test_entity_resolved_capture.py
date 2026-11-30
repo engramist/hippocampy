@@ -392,3 +392,52 @@ async def test_extract_process_turn_routes_when_enabled(db, gw):
     assert len(rows) == 1
     assert rows[0]["object_text"] == "Denver"
     assert rows[0]["object_id"] is not None
+
+
+def test_ollama_native_chat_routing_and_payload(monkeypatch):
+    from types import SimpleNamespace
+    import httpx
+    from campy.brain.llm.provider import LLMClient
+
+    captured: dict = {}
+
+    class _FakeResp:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "message": {"role": "assistant", "content": "[]"},
+                "prompt_eval_count": 120,
+                "eval_count": 4,
+            }
+
+    def _fake_post(url, json=None, timeout=None):
+        captured["url"] = url
+        captured["json"] = json
+        captured["timeout"] = timeout
+        return _FakeResp()
+
+    monkeypatch.setattr(httpx, "post", _fake_post)
+
+    fake_openai = SimpleNamespace(base_url="http://127.0.0.1:11434/v1/", timeout=90.0)
+    client = LLMClient(fake_openai, model="gemma4:26b", provider="ollama")
+    out = er._call_llm_with_options(client, [{"role": "user", "content": "hi"}])
+
+    assert out == "[]"
+    assert captured["url"] == "http://127.0.0.1:11434/api/chat"
+    assert captured["json"]["model"] == "gemma4:26b"
+    assert captured["json"]["think"] is False
+    assert captured["json"]["stream"] is False
+    assert captured["json"]["options"]["num_ctx"] == er.DEFAULT_NUM_CTX
+    assert captured["json"]["options"]["num_predict"] == er.DEFAULT_MAX_TOKENS
+    assert captured["timeout"] == 90.0
+    assert client.last_usage == {"prompt_tokens": 120, "completion_tokens": 4, "total_tokens": 124}
+
+
+def test_ollama_native_chat_url_derivation():
+    from types import SimpleNamespace
+
+    assert er._ollama_native_chat_url(SimpleNamespace(_client=SimpleNamespace(base_url="http://localhost:11434/v1"))) == "http://localhost:11434/api/chat"
+    assert er._ollama_native_chat_url(SimpleNamespace(_client=SimpleNamespace(base_url="http://localhost:11434/"))) == "http://localhost:11434/api/chat"
+    assert er._ollama_native_chat_url(SimpleNamespace(_client=SimpleNamespace(base_url=""))) is None
