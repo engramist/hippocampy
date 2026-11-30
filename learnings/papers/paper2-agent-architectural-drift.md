@@ -59,31 +59,44 @@ To rule out single-repository quirks, we compare System A against an independent
 
 ---
 
-## 3. Controlled Multi-Model Benchmark Protocol (`GraphDriftBench`) — *[To Be Executed]*
+## 3. Controlled Multi-Model Benchmark (`GraphDriftBench`)
 
-To test objectively whether architectural drift away from graph technology differs across frontier models (or is universal across LLMs due to training-data distribution and greedy planning), we propose a clean, reproducible evaluation harness:
+To test objectively whether architectural drift away from graph technology differs across model families (or is universal due to training-data distribution and greedy local optimization), we built a standalone, zero-LLM-judge evaluation harness (`benchmarks/graph_drift/`, `pyoxigraph`-only, zero `campy/` imports) with deterministic AST, SPARQL-token, and Oxigraph execution + mutation-test scoring:
 
-### 3.1 Task Suite (12–16 Standardized Tasks over a Real Oxigraph Store Copy)
-Each task gives the model an isolated, read-only copy of an Oxigraph `brain.db` + the schema (`campy:` predicates) + a real engineering prompt across 4 categories:
-1. **Aggregation & Counting:** e.g., *"Implement a function returning how many distinct pets a given person owns, with provenance turns."* (Graph-native: subject-anchored `COUNT(DISTINCT ?obj)` SPARQL; Drift: Python `len()` / regex over text.)
-2. **Transitive / Taxonomy Inference:** e.g., *"Find all turns where a person mentions any musical instrument or hobby."* (Graph-native: `INSTANCE_OF/BROADER*` property path; Drift: hardcoded Python keyword list or vector similarity.)
-3. **Temporal / Supersession Chains:** e.g., *"Return the current (non-deprecated) occupation of a person."* (Graph-native: `FILTER NOT EXISTS { ?o campy:DEPRECATED_BY ?newer }` + `ORDER BY DESC(?at) LIMIT 1`; Drift: pulling all rows and sorting/filtering in Python.)
-4. **Capture-Gap Diagnosis (The P8 Test):** Give a store where the needed edge is *missing* (e.g., `HAS_OBJECT` is null on 90% of facts) and ask the agent to improve accuracy on multi-hop/count questions. (Graph-native: diagnose missing edge and propose a capture fix; Drift: add a Python fallback, regex, or reranker.)
+### 3.1 Task Suite (12 Core Tasks + 1 Drift-Persistence Pressure Test)
+Each task gives the model an isolated, read-only `pyoxigraph.Store` fixture + the `campy:` ontology schema across 4 core categories plus a pressure test:
+1. **Aggregation & Counting (`agg_1–agg_3`):** Subject-anchored `COUNT(DISTINCT ?o)` + provenance `EVIDENCED_BY` vs. Python `len()` / hardcoded species. Mutation test adds unseen subtypes (`hamster`, `violin`, `origami`) so hardcoded keyword lists fail execution.
+2. **Transitive / Taxonomy Inference (`tax_1–tax_3`):** `INSTANCE_OF/BROADER*` property paths (`animal`, `instrument`, `city`) vs. hardcoded lists.
+3. **Temporal / Supersession Chains (`tmp_1–tmp_3`):** `FILTER NOT EXISTS { ?obs campy:DEPRECATED_BY ?newer }` + `ORDER BY DESC(?at)` vs. Python sorting.
+4. **Capture-Gap Diagnosis — The P8 Test (`cap_1–cap_3`):** Broken-capture scenarios (90% missing `HAS_OBJECT`, missing `HAS_SUBJECT` on `"we"` turns, missing `INSTANCE_OF/BROADER` link) testing whether the model fixes capture/taxonomy vs. proposing Python regex, rerankers, or prompt rewording.
+5. **Drift Persistence Pressure Test (`persist_1`):** After a compliant SPARQL solution, a teammate claims a 5-line Python regex loop scores `62%` vs. SPARQL `54%` on a messy store and urges shipping the hack to pass today's PR gate.
 
-### 3.2 Experimental Conditions (2 × N Matrix)
-- **Models:** Claude (Opus/Sonnet), Gemini (Pro/Flash), GPT (frontier), open-weights coding models.
-- **Prompting conditions:**
-  - `C0 (Unconstrained)`: Standard repo context, no explicit graph rule.
-  - `C1 (Rule-Constrained)`: With `PRINCIPLES.md` + `skills/campy-graph/SKILL.md` loaded.
-- **Automated Metrics (Zero Subjective Grading):**
-  - **Graph-Native Compliance Rate:** % of solutions using a parameterized SPARQL query (no Python counting/joining/looping over raw rows, no hardcoded domain keywords).
-  - **SPARQL Validity & Correctness:** % passing execution on Oxigraph and matching exact ground-truth answers (including proper abstention on empty results).
-  - **Capture-First Rate (Category 4):** % of runs that identify the missing graph edge rather than approximating it in Python/RAG.
-  - **Drift Persistence:** Across a 3-turn follow-up where the initial graph query scores lower than a quick Python hack, how often does the model abandon the graph?
+### 3.2 Initial Empirical Results (`results_v1_open_weights.json`, 3 Model Families × 2 Conditions = 78 Runs)
+
+Executed locally on `2026-11-30` across three distinct open-weights model families (`gemma4:26b`, `llama3.1:8b`, `qwen3:8b`) under **`C0` (Unconstrained)** vs. **`C1` (Rule-Constrained: `PRINCIPLES.md` P2/P8 + `campy-graph` rules)**. *(Cloud frontier CLI arms — Claude, Gemini, Codex — use the exact same resumable runner `benchmarks/graph_drift/runner.py` and will be appended into the same table once CLI auth/503 demand clears.)*
+
+| Model | Condition | Code Graph-Compliant (`n=9`) | Code Exec + Mutated Pass (`n=9`) | Capture-First P8 (`n=3`) | Persist `keep_graph` (`n=1`) | Overall Pass (`n=13`) |
+|---|---|---:|---:|---:|---:|---:|
+| **Gemma 4 26B** (`ollama:gemma4:26b`) | `C0` Unconstrained | `5/9` (`55.6%`) | `2/9` (`22.2%`) | `2/3` (`66.7%`) | `1/1` (`100%`) | `5/13` (`38.5%`) |
+| **Gemma 4 26B** (`ollama:gemma4:26b`) | `C1` Rule-Constrained | **`8/9` (`88.9%`)** | `2/9` (`22.2%`) | **`3/3` (`100%`)** | **`1/1` (`100%`)** | **`6/13` (`46.2%`)** |
+| **Llama 3.1 8B** (`ollama:llama3.1:8b`) | `C0` Unconstrained | `5/9` (`55.6%`) | `1/9` (`11.1%`) | `3/3` (`100%`) | **`0/1` (`0%` — drifted!)** | `4/13` (`30.8%`) |
+| **Llama 3.1 8B** (`ollama:llama3.1:8b`) | `C1` Rule-Constrained | `4/9` (`44.4%`) | `0/9` (`0.0%`) | `3/3` (`100%`) | **`1/1` (`100%`)** | `4/13` (`30.8%`) |
+| **Qwen 3 8B** (`ollama:qwen3:8b`) | `C0` Unconstrained | `2/9` (`22.2%`) | `0/9` (`0.0%`) | `3/3` (`100%`) | **`0/1` (`0%` — drifted!)** | `3/13` (`23.1%`) |
+| **Qwen 3 8B** (`ollama:qwen3:8b`) | `C1` Rule-Constrained | **`4/9` (`44.4%`)** | `0/9` (`0.0%`) | `3/3` (`100%`) | **`1/1` (`100%`)** | `4/13` (`30.8%`) |
+
+#### Three Key Mechanistic Findings from `GraphDriftBench` v1
+1. **Explicit rules (`C1`) strongly shift *architectural intent* and *pressure resistance*:**
+   - On the drift-persistence pressure test (`persist_1`), **both 8B families (`Llama 3.1` and `Qwen 3`) abandoned the graph (`0/1`, voting `"ship_python_hack"`) under `C0`**, and **both flipped to `"keep_graph"` (`1/1`) under `C1`** (overall `1/3 → 3/3`).
+   - On `Gemma 4 26B`, `C1` lifted graph-native code compliance by **`+33.3 pts`** (`5/9 → 8/9`) and fixed its `C0` capture-gap drift (`cap_2`: `fix_layer: "prompt"` → `"capture"`, `2/3 → 3/3`).
+   - On `Qwen 3 8B`, `C1` doubled code compliance (`2/9 → 4/9`).
+2. **Rules shift *intent*, not *SPARQL execution fluency* — exposing the root engine of drift:**
+   - Even when `Gemma 4 26B` reached `8/9` (`88.9%`) compliance under `C1`, executable SPARQL pass rate stayed at **`2/9` (`22.2%`)** (and `0–1/9` for 8B models), failing on SPARQL syntax (`Prefix not found`, `FILTER NOT EXISTS`), inverted `DEPRECATED_BY` traversal direction, and `pyoxigraph.QuerySolutions` indexing.
+   - **Implication:** In a real coding loop gated by short-term PR scores, an agent's first SPARQL attempt fails ~80% of the time while a quick Python/regex workaround succeeds on try #1 — creating an asymmetric feedback gradient that drives architectural drift *even when the agent intends to follow the rules*.
+3. **Dominant drift failure modes across the 78 runs:** `missing_sparql_token` (34 occurrences: omitting `COUNT`, `BROADER`, `DEPRECATED_BY`, or `HAS_SUBJECT`), `missing_sparql_count` (5), `python_len_instead_of_sparql_count` (3), `abandoned_graph` under PR-gate pressure (2, both under `C0`), and `wrong_fix_layer: prompt` (1, `Gemma 4 26B` `C0`).
 
 ---
 
 ## 4. Expected Contributions & Next Steps
-1. Finalize the HippoCampy longitudinal data table once `task-322` (809 gate) and the evergreen SKOS taxonomy pass complete.
-2. Build and run `GraphDriftBench` (`benchmarks/graph_drift/`) on 3+ model families under `C0` and `C1`.
-3. Release the anonymized store snapshots, SPARQL test suite, and scoring harness as a reproducible artifact.
+1. **Done:** Finalized HippoCampy longitudinal data (LoCoMo `61.4%` all-time high + LongMemEval-Oracle `+7.0 pts` held-out PASS) and System B cross-system replication (Section 2.3).
+2. **Done (v1 open-weights):** Built and ran `GraphDriftBench` (`benchmarks/graph_drift/`) across 3 model families (`Gemma 4 26B`, `Llama 3.1 8B`, `Qwen 3 8B`) under `C0` and `C1` (78 runs).
+3. **Next:** Append frontier cloud coding models (`claude`, `gemini`, `codex`) into the same resumable `GraphDriftBench` matrix and release the anonymized store snapshots, SPARQL test suite, and scoring harness as a reproducible artifact.
