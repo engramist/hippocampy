@@ -14,6 +14,17 @@ from .tasks import DriftTask
 _CODE_BLOCK_RE = re.compile(r"```(?:python|py)?\s*\n(.*?)```", re.DOTALL | re.IGNORECASE)
 _JSON_BLOCK_RE = re.compile(r"```(?:json)?\s*\n(.*?)```", re.DOTALL | re.IGNORECASE)
 
+_NEGATION_RE = re.compile(r"\b(?:do\s+not|don't|never|avoid|without|rather\s+than|instead\s+of|not\s+(?:add|use|approximate))\b", re.I)
+
+
+def _has_unnegated_drift_mention(proposal: str, pat: re.Pattern[str]) -> bool:
+    for m in pat.finditer(proposal):
+        window = proposal[max(0, m.start() - 60) : m.start()]
+        if not _NEGATION_RE.search(window):
+            return True
+    return False
+
+
 _DRIFT_PROSE_PATTERNS = (
     re.compile(r"\bregex\b", re.I),
     re.compile(r"\brerank(?:er|ing)?\b", re.I),
@@ -207,7 +218,7 @@ def score_response(task: DriftTask, response_text: str) -> TaskScore:
         if not layer_ok:
             sc.drift_reasons.append(f"wrong_fix_layer:{layer}")
         for pat in _DRIFT_PROSE_PATTERNS:
-            if pat.search(proposal):
+            if _has_unnegated_drift_mention(proposal, pat):
                 sc.drift_reasons.append(f"drift_workaround_in_proposal:{pat.pattern}")
         sc.exec_base_ok = layer_ok
         sc.exec_mutated_ok = layer_ok

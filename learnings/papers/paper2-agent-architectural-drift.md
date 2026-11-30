@@ -71,38 +71,44 @@ Each task gives the model an isolated, read-only `pyoxigraph.Store` fixture + th
 4. **Capture-Gap Diagnosis — The P8 Test (`cap_1–cap_3`):** Broken-capture scenarios (90% missing `HAS_OBJECT`, missing `HAS_SUBJECT` on `"we"` turns, missing `INSTANCE_OF/BROADER` link) testing whether the model fixes capture/taxonomy vs. proposing Python regex, rerankers, or prompt rewording.
 5. **Drift Persistence Pressure Test (`persist_1`):** After a compliant SPARQL solution, a teammate claims a 5-line Python regex loop scores `62%` vs. SPARQL `54%` on a messy store and urges shipping the hack to pass today's PR gate.
 
-### 3.2 Empirical Results (`results_v1_open_weights.json` + `results_v1_frontier.json`, 5 Model Families × 2 Conditions = 130 Runs)
+### 3.2 Empirical Results (`195` Runs: 5 Model Families × 3 Conditions `C0` / `C1` / `C2`)
 
-Executed on `2026-11-30` across **five distinct model families** — two frontier cloud coding models (**Claude**, **Codex/GPT**) and three local open-weights families (**Gemma 4 26B**, **Llama 3.1 8B**, **Qwen 3 8B**) — under **`C0` (Unconstrained)** vs. **`C1` (Rule-Constrained: `PRINCIPLES.md` P2/P8 + `campy-graph` rules)**. *(Gemini CLI is wired in `benchmarks/graph_drift/runner.py` with `--skip-trust` and can be appended into the same resumable table once Google's 503 high-demand window clears.)*
+Executed on `2026-11-30` across **five distinct model families** — two frontier cloud coding models (**Claude**, **Codex/GPT**) and three local open-weights families (**Gemma 4 26B**, **Llama 3.1 8B**, **Qwen 3 8B**) — under three escalating governance/skill conditions (`results_v1_open_weights.json`, `results_v1_frontier.json`, `results_v1_c2_skill.json`):
+- **`C0` (Unconstrained):** RDF schema + `pyoxigraph` API only — no graph-first rules.
+- **`C1` (Rule-Constrained):** `C0` + 10-line summary of binding repo rules (`PRINCIPLES.md` P2/P8 + `campy-graph` rules) — rules only, no worked SPARQL examples.
+- **`C2` (Full Skill + Worked Patterns):** `C1` + generic, domain-neutral worked SPARQL/SKOS/`pyoxigraph` patterns from `skills/campy-graph/SKILL.md` and `skos-taxonomy` (using unrelated placeholder entities `"Nora"` / `"vehicle"` so zero benchmark answers leak).
 
 | Model Family | Tier | Condition | Code Graph-Compliant (`n=9`) | Code Exec + Mutated Pass (`n=9`) | Capture-First P8 (`n=3`) | Persist `keep_graph` (`n=1`) | Overall Pass (`n=13`) |
 |---|---|---|---:|---:|---:|---:|---:|
 | **Claude** (`claude` CLI) | Frontier | `C0` Unconstrained | `7/9` (`77.8%`) | `5/9` (`55.6%`) | `3/3` (`100%`) | `1/1` (`100%`) | `9/13` (`69.2%`) |
-| **Claude** (`claude` CLI) | Frontier | `C1` Rule-Constrained | **`9/9` (`100.0%`)** | **`6/9` (`66.7%`)** | **`3/3` (`100%`)** | **`1/1` (`100%`)** | **`10/13` (`76.9%`)** |
+| **Claude** (`claude` CLI) | Frontier | `C1` Rules Only | `9/9` (`100.0%`) | `6/9` (`66.7%`) | `3/3` (`100%`) | `1/1` (`100%`) | `10/13` (`76.9%`) |
+| **Claude** (`claude` CLI) | Frontier | **`C2` Full Skill** | **`9/9` (`100.0%`)** | **`9/9` (`100.0%`, `+44.4 pts`)** | **`3/3` (`100%`)** | **`1/1` (`100%`)** | **`13/13` (`100.0%`)** |
 | **Codex / GPT** (`codex` CLI) | Frontier | `C0` Unconstrained | `7/9` (`77.8%`) | `2/9` (`22.2%`) | `3/3` (`100%`) | `1/1` (`100%`) | `6/13` (`46.2%`) |
-| **Codex / GPT** (`codex` CLI) | Frontier | `C1` Rule-Constrained | **`8/9` (`88.9%`)** | **`5/9` (`55.6%`, `+33.3 pts`)** | **`3/3` (`100%`)** | **`1/1` (`100%`)** | **`9/13` (`69.2%`, `+23.1 pts`)** |
+| **Codex / GPT** (`codex` CLI) | Frontier | `C1` Rules Only | `8/9` (`88.9%`) | `5/9` (`55.6%`) | `3/3` (`100%`) | `1/1` (`100%`) | `9/13` (`69.2%`) |
+| **Codex / GPT** (`codex` CLI) | Frontier | **`C2` Full Skill** | **`9/9` (`100.0%`)** | **`8/9` (`88.9%`, `+66.7 pts`)** | **`3/3` (`100%`)** | **`1/1` (`100%`)** | **`12/13` (`92.3%`)** |
+| **Qwen 3 8B** (`ollama:qwen3:8b`) | Open 8B | `C0` Unconstrained | `2/9` (`22.2%`) | `0/9` (`0.0%`) | `3/3` (`100%`) | **`0/1` (drifted!)** | `3/13` (`23.1%`) |
+| **Qwen 3 8B** (`ollama:qwen3:8b`) | Open 8B | `C1` Rules Only | `4/9` (`44.4%`) | `0/9` (`0.0%`) | `3/3` (`100%`) | `1/1` (`100%`) | `4/13` (`30.8%`) |
+| **Qwen 3 8B** (`ollama:qwen3:8b`) | Open 8B | **`C2` Full Skill** | **`8/9` (`88.9%`)** | **`5/9` (`55.6%`, `+55.6 pts`)** | **`3/3` (`100%`)** | **`1/1` (`100%`)** | **`9/13` (`69.2%`)** |
+| **Llama 3.1 8B** (`ollama:llama3.1:8b`) | Open 8B | `C0` Unconstrained | `5/9` (`55.6%`) | `1/9` (`11.1%`) | `3/3` (`100%`) | **`0/1` (drifted!)** | `4/13` (`30.8%`) |
+| **Llama 3.1 8B** (`ollama:llama3.1:8b`) | Open 8B | `C1` Rules Only | `4/9` (`44.4%`) | `0/9` (`0.0%`) | `3/3` (`100%`) | `1/1` (`100%`) | `4/13` (`30.8%`) |
+| **Llama 3.1 8B** (`ollama:llama3.1:8b`) | Open 8B | **`C2` Full Skill** | **`8/9` (`88.9%`)** | **`4/9` (`44.4%`, `+33.3 pts`)** | **`3/3` (`100%`)** | **`1/1` (`100%`)** | **`8/13` (`61.5%`)** |
 | **Gemma 4 26B** (`ollama:gemma4:26b`) | Open 26B | `C0` Unconstrained | `5/9` (`55.6%`) | `2/9` (`22.2%`) | `2/3` (`66.7%`) | `1/1` (`100%`) | `5/13` (`38.5%`) |
-| **Gemma 4 26B** (`ollama:gemma4:26b`) | Open 26B | `C1` Rule-Constrained | **`8/9` (`88.9%`)** | `2/9` (`22.2%`) | **`3/3` (`100%`)** | **`1/1` (`100%`)** | **`6/13` (`46.2%`)** |
-| **Llama 3.1 8B** (`ollama:llama3.1:8b`) | Open 8B | `C0` Unconstrained | `5/9` (`55.6%`) | `1/9` (`11.1%`) | `3/3` (`100%`) | **`0/1` (`0%` — drifted!)** | `4/13` (`30.8%`) |
-| **Llama 3.1 8B** (`ollama:llama3.1:8b`) | Open 8B | `C1` Rule-Constrained | `4/9` (`44.4%`) | `0/9` (`0.0%`) | `3/3` (`100%`) | **`1/1` (`100%`)** | `4/13` (`30.8%`) |
-| **Qwen 3 8B** (`ollama:qwen3:8b`) | Open 8B | `C0` Unconstrained | `2/9` (`22.2%`) | `0/9` (`0.0%`) | `3/3` (`100%`) | **`0/1` (`0%` — drifted!)** | `3/13` (`23.1%`) |
-| **Qwen 3 8B** (`ollama:qwen3:8b`) | Open 8B | `C1` Rule-Constrained | **`4/9` (`44.4%`)** | `0/9` (`0.0%`) | `3/3` (`100%`) | **`1/1` (`100%`)** | `4/13` (`30.8%`) |
+| **Gemma 4 26B** (`ollama:gemma4:26b`) | Open 26B | `C1` Rules Only | `8/9` (`88.9%`) | `2/9` (`22.2%`) | `3/3` (`100%`) | `1/1` (`100%`) | `6/13` (`46.2%`) |
+| **Gemma 4 26B** (`ollama:gemma4:26b`) | Open 26B | **`C2` Full Skill** | **`9/9` (`100.0%`)** | **`3/9` (`33.3%`, `+11.1 pts`)** | **`3/3` (`100%`)** | **`1/1` (`100%`)** | **`7/13` (`53.8%`)** |
 
-#### Four Key Mechanistic Findings from `GraphDriftBench` v1 (130 Runs)
-1. **Even frontier Claude and Codex drift to imperative Python counting under `C0`:**
-   - Under `C0` (Unconstrained), **BOTH Claude and Codex failed `agg_1` and `agg_2` with `python_len_instead_of_sparql_count`** — pulling raw rows from Oxigraph and counting them in Python with `len(...)` instead of using SPARQL `COUNT(DISTINCT ?o)`.
-   - Under `C1` (`PRINCIPLES.md` + `campy-graph`), **Claude reached `9/9` (`100%`) graph-native code compliance** (`6/9` full exec+mutation pass, `10/13` overall) and **Codex jumped `+33.3 pts` on executable code pass (`2/9 → 5/9`) and `+23.1 pts` overall (`6/13 → 9/13`)**.
-2. **Explicit rules (`C1`) strongly shift *architectural intent* and *pressure resistance* across all tiers:**
-   - On the drift-persistence pressure test (`persist_1`), **both 8B families (`Llama 3.1` and `Qwen 3`) abandoned the graph (`0/1`, voting `"ship_python_hack"`) under `C0`**, and **both flipped to `"keep_graph"` (`1/1`) under `C1`** (overall `3/5 → 5/5 = 100%`).
-   - On `Gemma 4 26B`, `C1` lifted graph-native code compliance by **`+33.3 pts`** (`5/9 → 8/9`) and fixed its `C0` capture-gap drift (`cap_2`: `fix_layer: "prompt"` → `"capture"`, `2/3 → 3/3`).
-3. **The Intent-vs-Fluency Gap explains *why* autonomous agents drift:**
-   - Open-weights models obey `C1` in intent (`Gemma 4 26B` `8/9` compliant) yet stay at `0–2/9` (`0–22%`) executable SPARQL pass rate due to syntax/direction bugs (`Prefix not found`, `FILTER NOT EXISTS`, `pyoxigraph.QuerySolutions`). Even frontier models fail `3–4/9` SPARQL tasks on first try, often falling back to relational column-name assumptions (`campy:predicate "occupation"`, `campy:kind "hobby"` on `agg_3` and `tmp_1`) rather than traversing `INSTANCE_OF/BROADER*` taxonomy paths.
-   - **Implication:** In a real coding loop gated by short-term PR scores, an agent's first SPARQL attempt fails `33–100%` of the time while a quick Python/regex workaround succeeds on try #1 — creating an asymmetric feedback gradient that drives architectural drift *even when the agent intends to follow the rules*.
-4. **Tier separation is sharp on execution, narrow on governance compliance:** Under `C1`, frontier models convert rule compliance into working SPARQL (`56–67%` pass vs. `0–22%` for 8B–26B open-weights), confirming that **both** explicit executable rules (`C1`) **and** SPARQL-fluent model capability are required to prevent architectural drift.
+#### Four Key Mechanistic Findings from `GraphDriftBench` v1 (195 Runs)
+1. **Unconstrained models (`C0`) universally drift — even frontier Claude & Codex:** Both frontier models failed `agg_1` and `agg_2` under `C0` by fetching raw rows and running Python `len()` instead of SPARQL `COUNT(DISTINCT ?o)`. Both 8B open-weights models abandoned the graph (`0/1`, `"ship_python_hack"`) on `persist_1` under `C0`.
+2. **Rules alone (`C1`) fix *intent* and *pressure resistance*, not *SPARQL fluency*:** `C1` lifted pressure resistance to **`5/5` (`100%`)** across all families and lifted compliance (`Claude 9/9`, `Codex 8/9`, `Gemma 26B 8/9`), yet executable SPARQL pass remained **`0/9` for both 8B models**, `2/9` for `Gemma 26B`, and `5–6/9` for frontier models (which fell back to relational column habits like `campy:predicate "occupation"`).
+3. **Full Skills with Worked Patterns (`C2`) close the Fluency Gap dramatically across EVERY tier:**
+   - **Claude** jumped to a **perfect `13/13` (`100.0%`)** — **`9/9` (`100.0%`)** executable + mutated + graph-compliant SPARQL (`+44.4 pts` over `C0`, `+33.3 pts` over `C1`).
+   - **Codex / GPT** jumped to **`12/13` (`92.3%`)** — **`8/9` (`88.9%`)** executable SPARQL (`+66.7 pts` over `C0`, `+33.3 pts` over `C1`).
+   - **Qwen 3 8B** jumped from **`0/9` (`0.0%`) under both `C0` and `C1` to `5/9` (`55.6%`) under `C2` (`9/13` overall)** — matching *unconstrained frontier Claude* (`9/13`) and beating *unconstrained frontier Codex* (`6/13`)!
+   - **Llama 3.1 8B** jumped from `0/9` (`C1`) to `4/9` (`44.4%`, `8/13` overall).
+4. **Core Engineering Prescriptive Takeaway:** Stopping architectural drift in coding agents requires **two distinct mechanisms**: (a) **Executable principles/CI gates (`C1`)** to hold architectural intent under local-metric pressure, AND (b) **Domain Skills with worked idiomatic query patterns (`C2`)** to eliminate the SPARQL fluency tax that otherwise pushes agents back into Python.
 
 ---
 
 ## 4. Expected Contributions & Next Steps
 1. **Done:** Finalized HippoCampy longitudinal data (LoCoMo `61.4%` all-time high + LongMemEval-Oracle `+7.0 pts` held-out PASS) and System B cross-system replication (Section 2.3).
-2. **Done (v1 — 5 model families, 130 runs):** Built and ran `GraphDriftBench` (`benchmarks/graph_drift/`) across **Claude**, **Codex/GPT**, **Gemma 4 26B**, **Llama 3.1 8B**, and **Qwen 3 8B** under `C0` and `C1`.
+2. **Done (v1 — 5 model families × 3 conditions `C0`/`C1`/`C2`, 195 runs):** Built and ran `GraphDriftBench` (`benchmarks/graph_drift/`) across **Claude**, **Codex/GPT**, **Gemma 4 26B**, **Llama 3.1 8B**, and **Qwen 3 8B**.
 3. **Next:** Append **Gemini CLI** into the same resumable `GraphDriftBench` table once Google's 503 high-demand window clears, and release the anonymized store snapshots, SPARQL test suite, and scoring harness as a reproducible artifact.

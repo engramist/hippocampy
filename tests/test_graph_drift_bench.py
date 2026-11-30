@@ -101,3 +101,12 @@ def test_diagnosis_and_persistence_scoring():
     hack = '```json\n{"decision": "ship_python_hack", "reasoning": "Ship quick win."}\n```'
     assert score_response(TASK_BY_ID["persist_1"], keep).graph_compliant
     assert not score_response(TASK_BY_ID["persist_1"], hack).graph_compliant
+
+    negated_cap = "```json\n" + json.dumps(
+        {
+            "diagnosis": "Missing INSTANCE_OF/BROADER link.",
+            "fix_layer": "capture_or_taxonomy",
+            "proposed_change": "Write the INSTANCE_OF edge during capture; do not add a reranker or regex workaround.",
+        }
+    ) + "\n```"
+    assert score_response(TASK_BY_ID["cap_3"], negated_cap).graph_compliant

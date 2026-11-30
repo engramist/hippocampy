@@ -12,7 +12,7 @@ import urllib.request
 from typing import Any
 
 from .scorer import score_response
-from .tasks import SYSTEM_C0, SYSTEM_C1, TASKS, DriftTask
+from .tasks import SYSTEM_C0, SYSTEM_C1, SYSTEM_C2, TASKS, DriftTask
 
 
 def _call_claude(system_prompt: str, user_prompt: str, timeout: int = 120) -> str:
@@ -171,7 +171,7 @@ def main(argv: list[str] | None = None) -> int:
 
     for model in models:
         for cond in conditions:
-            sys_prompt = SYSTEM_C0 if cond == "C0" else SYSTEM_C1
+            sys_prompt = {"C0": SYSTEM_C0, "C1": SYSTEM_C1, "C2": SYSTEM_C2}[cond]
             for task in selected_tasks:
                 key = (model, cond, task.task_id)
                 if key in existing:
