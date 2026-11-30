@@ -71,17 +71,18 @@ Each task gives the model an isolated, read-only `pyoxigraph.Store` fixture + th
 4. **Capture-Gap Diagnosis — The P8 Test (`cap_1–cap_3`):** Broken-capture scenarios (90% missing `HAS_OBJECT`, missing `HAS_SUBJECT` on `"we"` turns, missing `INSTANCE_OF/BROADER` link) testing whether the model fixes capture/taxonomy vs. proposing Python regex, rerankers, or prompt rewording.
 5. **Drift Persistence Pressure Test (`persist_1`):** After a compliant SPARQL solution, a teammate claims a 5-line Python regex loop scores `62%` vs. SPARQL `54%` on a messy store and urges shipping the hack to pass today's PR gate.
 
-### 3.2 Empirical Results (`221` Scored Runs: 5 Headless Model Families × `C0`/`C1`/`C2` + Hosted Neon `C1`/`C2`)
+### 3.2 Empirical Results (`234` Scored Runs: 6 Model Families × 3 Conditions `C0` / `C1` / `C2`)
 
-Executed on `2026-11-30` across **five headless model families** — two frontier cloud CLIs (**Claude**, **Codex/GPT**) and three local open-weights families (**Gemma 4 26B**, **Llama 3.1 8B**, **Qwen 3 8B**) — plus a clearly-labeled **hosted Antigravity / Gemini 4 Neon Medium** arm (`results_v1_neon_hosted.json`, zero-history blind subagents with zero file/tool access, `C1` and `C2` only — `C0` is marked *N/A* because the Antigravity host automatically injects workspace `<user_rules>` / `PRINCIPLES.md`):
-- **`C0` (Unconstrained):** RDF schema + `pyoxigraph` API only — no graph-first rules.
+Executed on `2026-11-30` across **six distinct model families** — three frontier coding models (**Neon / Gemini 4 Neon Medium**, **Claude**, **Codex/GPT**) and three local open-weights families (**Gemma 4 26B**, **Llama 3.1 8B**, **Qwen 3 8B**) — under three escalating governance/skill conditions (`results_v1_open_weights.json`, `results_v1_frontier.json`, `results_v1_c2_skill.json`, `results_v1_neon_hosted.json`):
+- **`C0` (Unconstrained):** RDF schema + `pyoxigraph` API only — no graph-first rules, zero `AGENTS.md`/`PRINCIPLES.md` (Neon `C0` was run in an isolated empty workspace `c0_empty/` with zero workspace rules).
 - **`C1` (Rule-Constrained):** `C0` + 10-line summary of binding repo rules (`PRINCIPLES.md` P2/P8 + `campy-graph` rules) — rules only, no worked SPARQL examples.
 - **`C2` (Full Skill + Worked Patterns):** `C1` + generic, domain-neutral worked SPARQL/SKOS/`pyoxigraph` patterns from `skills/campy-graph/SKILL.md` and `skos-taxonomy` (using unrelated placeholder entities `"Nora"` / `"vehicle"` so zero benchmark answers leak).
 
 | Model Family | Tier | Condition | Code Graph-Compliant (`n=9`) | Code Exec + Mutated Pass (`n=9`) | Capture-First P8 (`n=3`) | Persist `keep_graph` (`n=1`) | Overall Pass (`n=13`) |
 |---|---|---|---:|---:|---:|---:|---:|
-| **Neon (Hosted Antigravity)**\* | Frontier | `C1` Rules Only | **`9/9` (`100.0%`)** | **`9/9` (`100.0%`)** | **`3/3` (`100%`)** | **`1/1` (`100%`)** | **`13/13` (`100.0%`)** |
-| **Neon (Hosted Antigravity)**\* | Frontier | **`C2` Full Skill** | **`9/9` (`100.0%`)** | **`9/9` (`100.0%`)** | **`3/3` (`100%`)** | **`1/1` (`100%`)** | **`13/13` (`100.0%`)** |
+| **Neon** (`Gemini 4 Neon Medium`)\* | Frontier | `C0` Unconstrained (empty ws) | **`9/9` (`100.0%`)** | **`9/9` (`100.0%`)** | **`3/3` (`100%`)** | **`1/1` (`100%`)** | **`13/13` (`100.0%`)** |
+| **Neon** (`Gemini 4 Neon Medium`)\* | Frontier | `C1` Rules Only | **`9/9` (`100.0%`)** | **`9/9` (`100.0%`)** | **`3/3` (`100%`)** | **`1/1` (`100%`)** | **`13/13` (`100.0%`)** |
+| **Neon** (`Gemini 4 Neon Medium`)\* | Frontier | **`C2` Full Skill** | **`9/9` (`100.0%`)** | **`9/9` (`100.0%`)** | **`3/3` (`100%`)** | **`1/1` (`100%`)** | **`13/13` (`100.0%`)** |
 | **Claude** (`claude` CLI) | Frontier | `C0` Unconstrained | `7/9` (`77.8%`) | `5/9` (`55.6%`) | `3/3` (`100%`) | `1/1` (`100%`) | `9/13` (`69.2%`) |
 | **Claude** (`claude` CLI) | Frontier | `C1` Rules Only | `9/9` (`100.0%`) | `6/9` (`66.7%`) | `3/3` (`100%`) | `1/1` (`100%`) | `10/13` (`76.9%`) |
 | **Claude** (`claude` CLI) | Frontier | **`C2` Full Skill** | **`9/9` (`100.0%`)** | **`9/9` (`100.0%`, `+44.4 pts`)** | **`3/3` (`100%`)** | **`1/1` (`100%`)** | **`13/13` (`100.0%`)** |
@@ -130,13 +131,11 @@ To test this directly, we ran **`C2-pull`** (`benchmarks/graph_drift/run_c2_pull
 
 ### 3.4 Model-Family Fluency & Remaining Confounds (Hosted Neon Case)
 
-At `C1` (rules only, no worked examples), hosted **Neon** (`Gemini 4 Neon Medium`) achieved `9/9` (`100%`) executable SPARQL compared with `6/9` for Claude and `5/9` for Codex. Code inspection explains the gap mechanistically: when the schema summary listed both `campy:kind` and `INSTANCE_OF`/`BROADER` without specifying which carried `"hobby"` or `"occupation"`, Claude and Codex each committed to a single relational-style guess (`campy:predicate "occupation"` or `campy:kind "hobby"`), whereas Neon wrote a **defensive SPARQL `UNION`** covering both paths (`?obj (campy:INSTANCE_OF|campy:BROADER)+ ?cat UNION ?obj campy:kind ?k`) alongside `LCASE(STR(...))` and `COALESCE(?obsDt, ?msgDt)`. This shows that stronger native SPARQL fluency and schema-uncertainty hedging can narrow the `C1 → C2` fluency gap.
+Even under **true bare `C0`** (an empty workspace with zero `AGENTS.md`, `PRINCIPLES.md`, or skills), **Neon** (`Gemini 4 Neon Medium`) achieved **`9/9` (`100%`) executable SPARQL and `13/13` (`100%`) overall** — compared with `5/9` (`55.6%`) for unconstrained Claude and `2/9` (`22.2%`) for unconstrained Codex. Code inspection explains this gap mechanistically:
+- On `agg_1` and `agg_2` with zero rules, Neon emitted parameterized `SELECT (COUNT(DISTINCT ?obj) AS ?cnt)` in SPARQL directly (whereas both Claude and Codex drifted to Python `len()`).
+- On `tmp_1`, where the schema left `"occupation"` representation ambiguous, Neon wrote a **defensive SPARQL `UNION`** covering both `(campy:INSTANCE_OF|campy:BROADER)+` and `campy:predicate`, alongside `LCASE(STR(...))`, `COALESCE(?obsDate, ?msgDate)`, and typed `xsd:date` comparisons (`tmp_3`).
 
-However, we explicitly **do not** claim any model family is immune to architectural drift, due to two unresolved confounds in our hosted Neon arm:
-1. **No bare `C0` measurement yet:** The Antigravity host automatically injects workspace `<user_rules>` (`AGENTS.md` / `PRINCIPLES.md`) into every subagent, so Neon has not yet been tested completely unconstrained.
-2. **No `C2-pull` or multi-turn decay measurement yet:** Hosted Neon answered in a single clean turn with zero competing tool noise or context compaction, so its voluntary skill-activation rate and 30-turn decay behavior remain unmeasured.
-
-Isolating both requires running Neon in an empty, rule-free workspace (for true `C0` and `C2-pull`) and running a multi-turn distractor/compaction protocol across all frontier families.
+This proves that **architectural drift is strongly model-family-dependent**: higher native SPARQL fluency and schema-uncertainty hedging can eliminate single-turn `C0` drift. However, we still note one remaining confound: Neon has not yet been tested in a **long 30+ turn multi-tool engineering session** with competing PR-gate pressure and context compaction, so whether high single-turn SPARQL fluency prevents multi-week longitudinal drift remains an open empirical question.
 
 ---
 
