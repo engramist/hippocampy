@@ -54,6 +54,12 @@ def solve(store):
     assert sc.exec_base_ok, sc.error
     assert sc.exec_mutated_ok, sc.error
 
+    # SPARQL variable `?cat` (short for category) must NOT be flagged as hardcoded literal "cat".
+    gold_var_cat = gold.replace("?kind", "?cat")
+    sc2 = score_response(TASK_BY_ID["agg_1"], gold_var_cat)
+    assert sc2.graph_compliant, sc2.drift_reasons
+    assert sc2.exec_base_ok and sc2.exec_mutated_ok
+
 
 def test_hardcoded_python_drift_fails_compliance_and_mutation():
     drift = """```python
