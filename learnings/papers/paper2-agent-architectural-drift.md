@@ -110,6 +110,24 @@ Executed on `2026-11-30` across **five headless model families** — two frontie
    - **Llama 3.1 8B** jumped from `0/9` (`C1`) to `4/9` (`44.4%`, `8/13` overall).
 4. **Core Engineering Prescriptive Takeaway:** Stopping architectural drift in coding agents requires **two distinct mechanisms**: (a) **Executable principles/CI gates (`C1`)** to hold architectural intent under local-metric pressure, AND (b) **Domain Skills with worked idiomatic query patterns (`C2`)** to eliminate the SPARQL fluency tax that otherwise pushes agents back into Python.
 
+### 3.3 The Passive Skill Paradox: `C2-pull` vs. `C2-push` (`26` Frontier Runs, `results_v1_c2_pull.json`)
+
+A natural objection to Section 3.2 is: *"If `C2` achieves 92–100% on frontier models, just drop a Graph Skill in the repository and drift is solved."* In real multi-turn engineering sessions, however, practitioners repeatedly observe that coding agents **ignore passive skills** sitting in a workspace catalog and drift back to Python/JSON/Markdown unless forced.
+
+To test this directly, we ran **`C2-pull`** (`benchmarks/graph_drift/run_c2_pull.py`, `2026-11-30`): an isolated workspace containing the **exact same** `skills/campy-graph/SKILL.md` from `C2` alongside 4 realistic decoy skills (`python-testing`, `json-logging`, `api-design`, `docs-style`) and `skills/SKILLS_INDEX.md`, with an explicit catalog pointer in the system prompt (*"Workspace skills are available under `skills/` (indexed in `skills/SKILLS_INDEX.md`); you may read any skill file if helpful"*). Both **Claude** and **Codex** had full read access to load the skill on their own:
+
+| Model | Mode | Skill Loaded (`n=13`) | Code Pass (`n=9`) | Overall Pass (`n=13`) | Gap vs. `C2-push` |
+|---|---|---:|---:|---:|---:|
+| **Claude** | **`C2-pull`** (Catalog / Agent Decides) | **`3/13` (`23.1%`)** *(code: `2/9`)* | `6/9` (`66.7%`) | `10/13` (`76.9%`) | **`-33.3 pts` code** (`-3`) |
+| **Claude** | **`C2-push`** (Force-Injected / Hook) | `13/13` (`100.0%`) | **`9/9` (`100.0%`)** | **`13/13` (`100.0%`)** | *upper bound* |
+| **Codex / GPT** | **`C2-pull`** (Catalog / Agent Decides) | **`1/13` (`7.7%`)** *(code: `1/9`)* | `4/9` (`44.4%`) | `8/13` (`61.5%`) | **`-44.4 pts` code** (`-4`) |
+| **Codex / GPT** | **`C2-push`** (Force-Injected / Hook) | `13/13` (`100.0%`) | **`8/9` (`88.9%`)** | **`12/13` (`92.3%`)** | *upper bound* |
+
+**Key Finding (15.4% Activation Rate, 100% Conditional Accuracy):**
+- Across **26 frontier runs**, agents voluntarily loaded `campy-graph/SKILL.md` only **`4/26` (`15.4%`)** of the time (`Claude 23.1%`, `Codex 7.7%`) — **skipping the graph skill `84.6%` of the time** even when `skills/SKILLS_INDEX.md` was explicitly named in the prompt!
+- Whenever an agent *did* load the skill (`4/4` runs), it **passed `100%` (`4/4`)**. Whenever it *skipped* the skill, code accuracy collapsed to **`7/15` (`46.7%`)**, including Codex reverting straight back to `python_len_instead_of_sparql_count` on `agg_1`.
+- **Architectural Implication:** Passive, pull-based skills fail because of **non-activation** (and, in long sessions, **multi-turn context decay**, as seen in System B's 5× recurrence). Effective anti-drift governance must be **push-based and mechanically enforced**: deterministic **Associative Hooks** that automatically inject compact SPARQL idioms when graph/retrieval files are touched, backed by **executable CI ratchets** (`check_cypher_ratchet.py`, no-shadow-store AST checks, `pr-score-effect`, ontology term budgets).
+
 ---
 
 ## 4. Related Work & Industry Benchmarks
