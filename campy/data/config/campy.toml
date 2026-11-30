@@ -135,6 +135,9 @@ graph_linking = true
 # contract lines, shaped by the question analysis); graph_count is not built while it is on. Off until gated.
 # CAMPY_GRAPH_FACTS=1 turns it on.
 # graph_facts = false  # in no profile
+# Restrict graph_facts to specific question_analysis shapes (e.g. ["when"]); empty = all shapes.
+# CAMPY_GRAPH_FACTS_SHAPES=when restricts it via env.
+# graph_facts_shapes = []  # in no profile
 # Specificity-first query_hits object selection: drops over-broad hub Concepts (> MAX_FACTS live facts for the
 # subject) in SPARQL via GROUP BY / HAVING before reading query_hits.facts. Needs graph_facts. Off until gated.
 # CAMPY_GRAPH_FACTS_SELECTIVE_OBJECTS=1 turns it on.

@@ -36,6 +36,9 @@ _DEFAULT_CONFIG = {
         # subject-anchored query_hits.* rows enter the bundle as a `graph_facts` section in the fact contract's
         # fixed-shape lines, shaped by the question analysis. When on, the graph_count section is not built.
         "graph_facts": False,
+        # Shape gate for graph_facts (default empty = all shapes; env CAMPY_GRAPH_FACTS_SHAPES=when restricts
+        # graph_facts to the listed question_analysis shapes so non-matching shapes keep the normal bundle).
+        "graph_facts_shapes": [],
         # Specificity-first query_hits object selection (default OFF; env CAMPY_GRAPH_FACTS_SELECTIVE_OBJECTS=1;
         # in no profile until gated; needs graph_facts): drops over-broad hub Concepts (> MAX_FACTS live facts for the
         # subject) in SPARQL via GROUP BY / HAVING before reading query_hits.facts.
@@ -389,6 +392,12 @@ ENV_OVERRIDES: dict[str, tuple[str, str, object]] = {
     "CAMPY_GRAPH_COUNT": ("retrieval", "graph_count", _parse_bool),
     # Step 3: the query_hits rows as a fixed-shape bundle section (replaces graph_count when on).
     "CAMPY_GRAPH_FACTS": ("retrieval", "graph_facts", _parse_bool),
+    # Comma-separated question_analysis shapes allowed to emit graph_facts (empty = all shapes).
+    "CAMPY_GRAPH_FACTS_SHAPES": (
+        "retrieval",
+        "graph_facts_shapes",
+        lambda v: [s.strip().lower() for s in str(v).split(",") if s.strip()],
+    ),
     # Specificity-first object Concept selection for graph_facts (drops over-broad hubs in SPARQL).
     "CAMPY_GRAPH_FACTS_SELECTIVE_OBJECTS": ("retrieval", "graph_facts_selective_objects", _parse_bool),
     # 2026-11-17: the answer instruction style (cite | legacy | cite_answer); cite is the default.
