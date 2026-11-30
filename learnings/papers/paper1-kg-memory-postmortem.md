@@ -94,6 +94,7 @@ We show that naive KG failure is not a flaw of graph representation or SPARQL in
 - **Dated-Only Shape-Gated `graph_facts` Gate (`task-683`, PR #531, 2026-11-26):**
   - Restricting `graph_facts` to `["when"]` (`CAMPY_GRAPH_FACTS_SHAPES=when`) achieved a **new all-time high of `61.4%` (`497/809`)** (`+0.37 pts` / `+3` vs. `b18on` `494/809`; **`+1.36 pts` / `+11`** vs. `pv2on` `486/809`; beat or tied `b18on` on `4/5` conversations).
   - Reproduced the exact **`80.1%` (`109/136`, `+5.1 pts`)** accuracy on `dated` queries, lifted **Cat-2 Temporal to `69.6%` (`+3.5 pts` vs. `b18on`, `+4.7 pts` vs. `pv2on`)**, recovered **Cat-1 Multi-Hop to `33.3%` (`+3.9 pts` vs. `b18on`, `+7` recovered over all-shape)**, kept **Cat-3 Open-Domain at `39.2%` (`+0.0`)**, and held **Cat-5 Abstention at `78.4%` (`+5.4 pts`)**.
+- **Precision vs. Recall Boundary (`task-948`, PR #533, 2026-11-29):** Adding deterministic `altLabels v2` + spaCy/WordNet `HAS_ACTION` (`1,626` observations linked on CPU at `$0` GPU) pushed pure-SPARQL Step Q hits to **`403 / 809` (`49.8%`, `3.63×` baseline 8B `111/809`)**, but end-to-end 809 accuracy dipped from `61.4% (497)` to `60.7% (491)` (`-6`, killed; Cat-5 held at `78.4%`) because broader verb/altLabel matches diluted precision on `dated` (`-2`) and Single-Hop (`-4`). Takeaway: pure-SPARQL recall is now near `50%`, and precision gating (`pv2twhen`) beats broader recall when feeding an 8B reader.
 
 ---
 
