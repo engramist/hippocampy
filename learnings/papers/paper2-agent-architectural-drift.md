@@ -128,6 +128,16 @@ To test this directly, we ran **`C2-pull`** (`benchmarks/graph_drift/run_c2_pull
 - Whenever an agent *did* load the skill (`4/4` runs), it **passed `100%` (`4/4`)**. Whenever it *skipped* the skill, code accuracy collapsed to **`7/15` (`46.7%`)**, including Codex reverting straight back to `python_len_instead_of_sparql_count` on `agg_1`.
 - **Architectural Implication:** Passive, pull-based skills fail because of **non-activation** (and, in long sessions, **multi-turn context decay**, as seen in System B's 5× recurrence). Effective anti-drift governance must be **push-based and mechanically enforced**: deterministic **Associative Hooks** that automatically inject compact SPARQL idioms when graph/retrieval files are touched, backed by **executable CI ratchets** (`check_cypher_ratchet.py`, no-shadow-store AST checks, `pr-score-effect`, ontology term budgets).
 
+### 3.4 Model-Family Fluency & Remaining Confounds (Hosted Neon Case)
+
+At `C1` (rules only, no worked examples), hosted **Neon** (`Gemini 4 Neon Medium`) achieved `9/9` (`100%`) executable SPARQL compared with `6/9` for Claude and `5/9` for Codex. Code inspection explains the gap mechanistically: when the schema summary listed both `campy:kind` and `INSTANCE_OF`/`BROADER` without specifying which carried `"hobby"` or `"occupation"`, Claude and Codex each committed to a single relational-style guess (`campy:predicate "occupation"` or `campy:kind "hobby"`), whereas Neon wrote a **defensive SPARQL `UNION`** covering both paths (`?obj (campy:INSTANCE_OF|campy:BROADER)+ ?cat UNION ?obj campy:kind ?k`) alongside `LCASE(STR(...))` and `COALESCE(?obsDt, ?msgDt)`. This shows that stronger native SPARQL fluency and schema-uncertainty hedging can narrow the `C1 → C2` fluency gap.
+
+However, we explicitly **do not** claim any model family is immune to architectural drift, due to two unresolved confounds in our hosted Neon arm:
+1. **No bare `C0` measurement yet:** The Antigravity host automatically injects workspace `<user_rules>` (`AGENTS.md` / `PRINCIPLES.md`) into every subagent, so Neon has not yet been tested completely unconstrained.
+2. **No `C2-pull` or multi-turn decay measurement yet:** Hosted Neon answered in a single clean turn with zero competing tool noise or context compaction, so its voluntary skill-activation rate and 30-turn decay behavior remain unmeasured.
+
+Isolating both requires running Neon in an empty, rule-free workspace (for true `C0` and `C2-pull`) and running a multi-turn distractor/compaction protocol across all frontier families.
+
 ---
 
 ## 4. Related Work & Industry Benchmarks
