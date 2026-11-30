@@ -106,8 +106,8 @@ entities = true
 # only as the person in "X and I" or after "with". Off until gated; in no profile. CAMPY_OBSERVATION_GROUP_ANCHOR=1.
 # group_anchor = false  # 2026-11-15
 # Evergreen SKOS taxonomy: singular kind normalization, INSTANCE_OF linking, and WordNet BROADER chains up to
-# the upper-ontology ceiling (with B541 cycle protection). Off until gated; CAMPY_EVERGREEN_TAXONOMY=1 turns it on.
-# evergreen_taxonomy = false  # in no profile
+# the upper-ontology ceiling (with B541 cycle protection). On since 2026-11-30; CAMPY_EVERGREEN_TAXONOMY=0 turns it off.
+# evergreen_taxonomy = true  # default on (from _DEFAULT_CONFIG)
 # B499: newer attribute value supersedes older by string rule. Off; owl_properties replaces it.
 supersede = false
 # Entity-resolved typed capture (3-turn coreference, closed entities, P8 person-anchored subjects).
@@ -134,17 +134,17 @@ graph_linking = true
 # subject-anchored graph query (needs object_roles and ownership_rule). On since B575.
 # CAMPY_GRAPH_COUNT=0 turns it off.
 # graph_count = true  # B524; default on since B575 (from _DEFAULT_CONFIG)
-# Step 3 of the e2e plan: the subject-anchored query_hits rows enter the bundle as a graph_facts section (fact
-# contract lines, shaped by the question analysis); graph_count is not built while it is on. Off until gated.
-# CAMPY_GRAPH_FACTS=1 turns it on.
-# graph_facts = false  # in no profile
-# Restrict graph_facts to specific question_analysis shapes (e.g. ["when"]); empty = all shapes.
-# CAMPY_GRAPH_FACTS_SHAPES=when restricts it via env.
-# graph_facts_shapes = []  # in no profile
+# Graph-First dated answering: subject-anchored query_hits rows enter the bundle as a graph_facts section for shapes
+# allowed by graph_facts_shapes (default ["when"]; non-matching shapes fall back to graph_count).
+# On since 2026-11-30 (LoCoMo pv2twhen 61.4%, LongMemEval-Oracle +7.0 pts PASS); CAMPY_GRAPH_FACTS=0 turns it off.
+# graph_facts = true  # default on (from _DEFAULT_CONFIG)
+# Restrict graph_facts to specific question_analysis shapes (default ["when"]; empty = all shapes).
+# CAMPY_GRAPH_FACTS_SHAPES=when overrides via env.
+# graph_facts_shapes = ["when"]  # default on (from _DEFAULT_CONFIG)
 # Specificity-first query_hits object selection: drops over-broad hub Concepts (> MAX_FACTS live facts for the
-# subject) in SPARQL via GROUP BY / HAVING before reading query_hits.facts. Needs graph_facts. Off until gated.
-# CAMPY_GRAPH_FACTS_SELECTIVE_OBJECTS=1 turns it on.
-# graph_facts_selective_objects = false  # in no profile
+# subject) in SPARQL via GROUP BY / HAVING before reading query_hits.facts. On since 2026-11-30.
+# CAMPY_GRAPH_FACTS_SELECTIVE_OBJECTS=0 turns it off.
+# graph_facts_selective_objects = true  # default on (from _DEFAULT_CONFIG)
 # Object-text matching: the question's words are matched by sentence vector against the object text of the subject's
 # own live facts (top 3 per word, cosine >= 0.75); matched facts are read with the exact-label ones in the graph_facts
 # section. Needs graph_facts. Off until gated. CAMPY_OBJECT_TEXT_MATCH=1 turns it on.
