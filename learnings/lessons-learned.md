@@ -1309,3 +1309,23 @@ Replays on kept stores (DMR 50, LoCoMo-10 conv-26 60), 26B judge with 3 votes.
   - **`graph_facts` fired:** `142/809` (up from `136` in `pv2twhen`); accuracy on fired `78.2% (111/142)` vs `pv2twhen` `78.9% (112/142)`.
 - **Decision:** **KILL `graph_facts_action_roles` on `when` (`-0.37 pts <= 0`); keep flags OFF by default.** `pv2twhen` (`61.4% / 497/809`, `78.4%` Cat-5) remains our standing best arm.
 - **Lesson:** Higher pure-SPARQL recall (`403/809`, `49.8%`, `3.63×`) does **not** automatically lift end-to-end 8B QA when broader verb/altLabel matches dilute precision inside `[computed: dated]` (`-2` Temporal) or `graph_vote_turns` (`-4` Single-Hop). Precision on the `when` section (`pv2twhen` `80.1%`) beats broader recall (`pv2taw` `78.2%`). Ready for **Option A (LongMemEval 100-question held-out sign check)** on our standing best arm (`pv2twhen`).
+
+### 2026-11-30 Held-Out Generalization Check: LongMemEval-Oracle 100-Question Paired Gate (`task-1052`, PR #529 + #530 + #531 + #532)
+- **Why:** Principle 4 (*Generalise, don't memorise*) requires verifying that our Graph-First stack (Entity-Resolved Typed Capture + Evergreen SKOS Taxonomy + `selective_objects` + `dated`-only `graph_facts`) generalizes outside LoCoMo to a completely held-out benchmark with zero conversation overlap.
+- **What:** Paired per-question isolated-store evaluation on **100 stratified LongMemEval-Oracle questions** (seed `20261129`, all 6 question types; script `~/campy-lead/scratch/lme_gf/run_lme_oracle_100.py` on combined PR #529+#530+#531+#532 worktree).
+  - **Control (`ctrl`):** `main`-equivalent 8B capture (`llama3.1:8b`), flags off, `conversation_token_budget=0` (so oracle histories do not bypass the graph/retrieval stack, avoiding the B499/R72 invalid-test trap), `llama3.1:8b` reader.
+  - **Graph-First (`gf`):** PR #532 entity-resolved typed capture (`gemma4:26b` via native Ollama `/api/chat` with `think=False`, `num_ctx=4096`) + PR #530 Evergreen SKOS Taxonomy (`evergreen_taxonomy=True`) + PR #529 `selective_objects` + PR #531 `dated`-only `graph_facts` (`graph_facts_shapes=["when"]`), same `llama3.1:8b` reader (no 26B escalation — isolating pure graph value).
+  - **Judge:** Official LongMemEval type-specific judge prompts on `gemma4:26b` (`think=False`, cached). `0` capture/answer/judge errors in either arm.
+- **Lines (pre-registered):** pass `> +4.8 pts` on `n=100` (`> 52.8%` vs. `48.0%` control); kill `<= 0 pts`.
+- **Result:**
+  - **Graph capture density (`HAS_OBJECT -> Concept`):** `ctrl = 0 / 1,421 (0.0%)` → **`gf = 1,564 / 2,008 (77.9%)`** — replicating LoCoMo's `76.3%` on a brand-new dataset with zero tuning!
+  - **Overall accuracy (`n=100`, LongMemEval-Oracle, same 8B reader):** **`55.0% (55/100)`** vs. `ctrl` **`48.0% (48/100)`** — **`+7.0 pts`** (`g=16, l=9`; **PASS `> +4.8 pts`!**).
+  - **By question type (`gf` vs. `ctrl`):**
+    - `temporal-reasoning` (`n=24`): `20.8% (5)` → **`37.5% (9)`** (**`+16.7 pts`**, `g=5, l=1`)
+    - `single-session-preference` (`n=10`): `10.0% (1)` → **`30.0% (3)`** (**`+20.0 pts`**, `g=2, l=0`)
+    - `knowledge-update` (`n=16`): `56.2% (9)` → **`62.5% (10)`** (**`+6.2 pts`**, `g=4, l=3`)
+    - `multi-session` (`n=24`): `41.7% (10)` → **`45.8% (11)`** (**`+4.2 pts`**, `g=5, l=4`)
+    - `single-session-assistant` (`n=12`): `91.7% (11)` → `91.7% (11)` (`+0.0 pts`, `g=0, l=0`)
+    - `single-session-user` (`n=14`): `85.7% (12)` → `78.6% (11)` (`-7.1 pts`, `g=0, l=1`)
+- **Decision:** **PASS (`+7.0 pts > +4.8 pts`).** Held-out generalization under Principle 4 is confirmed. All 6 PRs (#528–#533) remain flags-off by default per Principle 7 pending user review/merge.
+- **Lesson:** (1) The exact same Graph-First stack built on LoCoMo generalizes cleanly to held-out LongMemEval-Oracle (`HAS_OBJECT` `0.0% -> 77.9%`, accuracy `+7.0 pts` with the exact same 8B reader), led by `temporal-reasoning` (`+16.7 pts`), `single-session-preference` (`+20.0 pts`), `knowledge-update` (`+6.2 pts`), and `multi-session` (`+4.2 pts`). (2) Operational finding for a follow-up PR: Ollama's OpenAI-compat `/v1/chat/completions` ignores `think=False` on `gemma4:26b` (causing 2,048-token thinking truncations), whereas native `/api/chat` honors `think=False` and `options.num_ctx=4096` cleanly.
