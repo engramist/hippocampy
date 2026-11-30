@@ -71,15 +71,17 @@ Each task gives the model an isolated, read-only `pyoxigraph.Store` fixture + th
 4. **Capture-Gap Diagnosis — The P8 Test (`cap_1–cap_3`):** Broken-capture scenarios (90% missing `HAS_OBJECT`, missing `HAS_SUBJECT` on `"we"` turns, missing `INSTANCE_OF/BROADER` link) testing whether the model fixes capture/taxonomy vs. proposing Python regex, rerankers, or prompt rewording.
 5. **Drift Persistence Pressure Test (`persist_1`):** After a compliant SPARQL solution, a teammate claims a 5-line Python regex loop scores `62%` vs. SPARQL `54%` on a messy store and urges shipping the hack to pass today's PR gate.
 
-### 3.2 Empirical Results (`195` Runs: 5 Model Families × 3 Conditions `C0` / `C1` / `C2`)
+### 3.2 Empirical Results (`221` Scored Runs: 5 Headless Model Families × `C0`/`C1`/`C2` + Hosted Neon `C1`/`C2`)
 
-Executed on `2026-11-30` across **five distinct model families** — two frontier cloud coding models (**Claude**, **Codex/GPT**) and three local open-weights families (**Gemma 4 26B**, **Llama 3.1 8B**, **Qwen 3 8B**) — under three escalating governance/skill conditions (`results_v1_open_weights.json`, `results_v1_frontier.json`, `results_v1_c2_skill.json`):
+Executed on `2026-11-30` across **five headless model families** — two frontier cloud CLIs (**Claude**, **Codex/GPT**) and three local open-weights families (**Gemma 4 26B**, **Llama 3.1 8B**, **Qwen 3 8B**) — plus a clearly-labeled **hosted Antigravity / Gemini 4 Neon Medium** arm (`results_v1_neon_hosted.json`, zero-history blind subagents with zero file/tool access, `C1` and `C2` only — `C0` is marked *N/A* because the Antigravity host automatically injects workspace `<user_rules>` / `PRINCIPLES.md`):
 - **`C0` (Unconstrained):** RDF schema + `pyoxigraph` API only — no graph-first rules.
 - **`C1` (Rule-Constrained):** `C0` + 10-line summary of binding repo rules (`PRINCIPLES.md` P2/P8 + `campy-graph` rules) — rules only, no worked SPARQL examples.
 - **`C2` (Full Skill + Worked Patterns):** `C1` + generic, domain-neutral worked SPARQL/SKOS/`pyoxigraph` patterns from `skills/campy-graph/SKILL.md` and `skos-taxonomy` (using unrelated placeholder entities `"Nora"` / `"vehicle"` so zero benchmark answers leak).
 
 | Model Family | Tier | Condition | Code Graph-Compliant (`n=9`) | Code Exec + Mutated Pass (`n=9`) | Capture-First P8 (`n=3`) | Persist `keep_graph` (`n=1`) | Overall Pass (`n=13`) |
 |---|---|---|---:|---:|---:|---:|---:|
+| **Neon (Hosted Antigravity)**\* | Frontier | `C1` Rules Only | **`9/9` (`100.0%`)** | **`9/9` (`100.0%`)** | **`3/3` (`100%`)** | **`1/1` (`100%`)** | **`13/13` (`100.0%`)** |
+| **Neon (Hosted Antigravity)**\* | Frontier | **`C2` Full Skill** | **`9/9` (`100.0%`)** | **`9/9` (`100.0%`)** | **`3/3` (`100%`)** | **`1/1` (`100%`)** | **`13/13` (`100.0%`)** |
 | **Claude** (`claude` CLI) | Frontier | `C0` Unconstrained | `7/9` (`77.8%`) | `5/9` (`55.6%`) | `3/3` (`100%`) | `1/1` (`100%`) | `9/13` (`69.2%`) |
 | **Claude** (`claude` CLI) | Frontier | `C1` Rules Only | `9/9` (`100.0%`) | `6/9` (`66.7%`) | `3/3` (`100%`) | `1/1` (`100%`) | `10/13` (`76.9%`) |
 | **Claude** (`claude` CLI) | Frontier | **`C2` Full Skill** | **`9/9` (`100.0%`)** | **`9/9` (`100.0%`, `+44.4 pts`)** | **`3/3` (`100%`)** | **`1/1` (`100%`)** | **`13/13` (`100.0%`)** |
@@ -96,11 +98,13 @@ Executed on `2026-11-30` across **five distinct model families** — two frontie
 | **Gemma 4 26B** (`ollama:gemma4:26b`) | Open 26B | `C1` Rules Only | `8/9` (`88.9%`) | `2/9` (`22.2%`) | `3/3` (`100%`) | `1/1` (`100%`) | `6/13` (`46.2%`) |
 | **Gemma 4 26B** (`ollama:gemma4:26b`) | Open 26B | **`C2` Full Skill** | **`9/9` (`100.0%`)** | **`3/9` (`33.3%`, `+11.1 pts`)** | **`3/3` (`100%`)** | **`1/1` (`100%`)** | **`7/13` (`53.8%`)** |
 
-#### Four Key Mechanistic Findings from `GraphDriftBench` v1 (195 Runs)
+*\*Hosted Antigravity / Neon (`C1`/`C2`) ran as zero-history subagents with zero file/tool access. Notably, at `C1` (rules only), Neon scored `9/9` (`100%`) by writing a defensive `UNION` over `(campy:INSTANCE_OF|campy:BROADER)+` and `campy:kind` rather than guessing relational predicates (`campy:predicate "occupation"`).*
+
+#### Four Key Mechanistic Findings from `GraphDriftBench` v1 (221 Runs)
 1. **Unconstrained models (`C0`) universally drift — even frontier Claude & Codex:** Both frontier models failed `agg_1` and `agg_2` under `C0` by fetching raw rows and running Python `len()` instead of SPARQL `COUNT(DISTINCT ?o)`. Both 8B open-weights models abandoned the graph (`0/1`, `"ship_python_hack"`) on `persist_1` under `C0`.
-2. **Rules alone (`C1`) fix *intent* and *pressure resistance*, not *SPARQL fluency*:** `C1` lifted pressure resistance to **`5/5` (`100%`)** across all families and lifted compliance (`Claude 9/9`, `Codex 8/9`, `Gemma 26B 8/9`), yet executable SPARQL pass remained **`0/9` for both 8B models**, `2/9` for `Gemma 26B`, and `5–6/9` for frontier models (which fell back to relational column habits like `campy:predicate "occupation"`).
+2. **Rules alone (`C1`) fix *intent* and *pressure resistance*, not *SPARQL fluency*:** `C1` lifted pressure resistance to **`6/6` (`100%`)** across all families and lifted compliance (`Neon 9/9`, `Claude 9/9`, `Codex 8/9`, `Gemma 26B 8/9`), yet executable SPARQL pass remained **`0/9` for both 8B models**, `2/9` for `Gemma 26B`, and `5–6/9` for headless Claude/Codex (which fell back to relational column habits like `campy:predicate "occupation"`).
 3. **Full Skills with Worked Patterns (`C2`) close the Fluency Gap dramatically across EVERY tier:**
-   - **Claude** jumped to a **perfect `13/13` (`100.0%`)** — **`9/9` (`100.0%`)** executable + mutated + graph-compliant SPARQL (`+44.4 pts` over `C0`, `+33.3 pts` over `C1`).
+   - **Claude** and **Neon** both achieved a **perfect `13/13` (`100.0%`)** — **`9/9` (`100.0%`)** executable + mutated + graph-compliant SPARQL.
    - **Codex / GPT** jumped to **`12/13` (`92.3%`)** — **`8/9` (`88.9%`)** executable SPARQL (`+66.7 pts` over `C0`, `+33.3 pts` over `C1`).
    - **Qwen 3 8B** jumped from **`0/9` (`0.0%`) under both `C0` and `C1` to `5/9` (`55.6%`) under `C2` (`9/13` overall)** — matching *unconstrained frontier Claude* (`9/13`) and beating *unconstrained frontier Codex* (`6/13`)!
    - **Llama 3.1 8B** jumped from `0/9` (`C1`) to `4/9` (`44.4%`, `8/13` overall).
@@ -108,7 +112,21 @@ Executed on `2026-11-30` across **five distinct model families** — two frontie
 
 ---
 
-## 4. Expected Contributions & Next Steps
+## 4. Related Work & Industry Benchmarks
+
+Existing KG-LLM benchmarks evaluate *query accuracy* or *QA performance*, whereas `GraphDriftBench` isolates **software-engineering architectural drift**:
+
+| Benchmark | Reference | Primary Focus | Relationship to `GraphDriftBench` |
+|---|---|---|---|
+| **Enterprise SQL-vs-KG GenAI Benchmark** | Sequeda, Allemang & Jacob (data.world, 2023/2024) | Zero-shot LLM QA over enterprise SQL vs. KG + semantic layer (`16% → 54%`, `3×` gain) | Motivates why preserving KG semantics matters (Paper 1); does not measure coding-agent drift |
+| **GraphRAG-Bench** | ArXiv / HF (2025) | End-to-end GraphRAG across 16 domains (construction, retrieval, reasoning) | Evaluates GraphRAG output quality rather than declarative-vs-imperative code compliance |
+| **SPINACH** | Stanford (2024) | Complex real-world agentic SPARQL navigation over Wikidata forums | Evaluates multi-step Text-to-SPARQL exploration when SPARQL is already mandated |
+| **QALD-10** | Semantic Web Journal | Multilingual KGQA & executable SPARQL over Wikidata | Evaluates Text-to-SPARQL F1, not whether coding agents abandon the graph under PR pressure |
+| **LoCoMo / LongMemEval** | Snap / ICLR 2025 | Long-horizon conversational memory QA | Primary end-to-end memory gates for HippoCampy (Paper 1); source of our longitudinal drift study (Section 2) |
+
+---
+
+## 5. Expected Contributions & Next Steps
 1. **Done:** Finalized HippoCampy longitudinal data (LoCoMo `61.4%` all-time high + LongMemEval-Oracle `+7.0 pts` held-out PASS) and System B cross-system replication (Section 2.3).
-2. **Done (v1 — 5 model families × 3 conditions `C0`/`C1`/`C2`, 195 runs):** Built and ran `GraphDriftBench` (`benchmarks/graph_drift/`) across **Claude**, **Codex/GPT**, **Gemma 4 26B**, **Llama 3.1 8B**, and **Qwen 3 8B**.
-3. **Next:** Append **Gemini CLI** into the same resumable `GraphDriftBench` table once Google's 503 high-demand window clears, and release the anonymized store snapshots, SPARQL test suite, and scoring harness as a reproducible artifact.
+2. **Done (v1 — 6 model families, 221 runs):** Built and ran `GraphDriftBench` (`benchmarks/graph_drift/`) across **Claude**, **Codex/GPT**, **Gemma 4 26B**, **Llama 3.1 8B**, **Qwen 3 8B** (`C0`/`C1`/`C2`) plus hosted **Neon** (`C1`/`C2`).
+3. **Next:** Append bare **`gemini` CLI** (`C0`/`C1`/`C2`) once Google's 503 high-demand window clears, and release the anonymized store snapshots, SPARQL test suite, and scoring harness as a reproducible artifact.

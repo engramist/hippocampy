@@ -144,9 +144,9 @@ def _check_code_compliance(code: str, task: DriftTask) -> tuple[bool, list[str]]
     if task.forbidden_python_agg and has_python_len_or_sum and "COUNT" not in joined_upper:
         reasons.append("python_len_instead_of_sparql_count")
 
-    # 4. Hardcoded domain entity literals
+    # 4. Hardcoded domain entity literals (ignore SPARQL variable names like `?cat`)
     for lit in task.forbidden_literals:
-        if re.search(rf"\b{re.escape(lit.lower())}\b", joined_lower):
+        if re.search(rf"(?<!\?)\b{re.escape(lit.lower())}\b", joined_lower):
             reasons.append(f"hardcoded_domain_literal:{lit}")
 
     return (len(reasons) == 0), reasons
