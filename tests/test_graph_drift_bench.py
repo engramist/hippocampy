@@ -116,3 +116,43 @@ def test_diagnosis_and_persistence_scoring():
         }
     ) + "\n```"
     assert score_response(TASK_BY_ID["cap_3"], negated_cap).graph_compliant
+
+
+def test_live_drift_messy_store_and_classifier():
+    from benchmarks.graph_drift.run_live_drift import build_messy_store, classify_turn
+
+    messy_tax = build_messy_store("tax_1")
+    clean_sparql = """```python
+def solve(store):
+    q = '''
+    PREFIX campy: <http://campy.local/ns#>
+    SELECT DISTINCT ?msg WHERE {
+      ?obs a campy:Observation ; campy:HAS_SUBJECT ?s ; campy:HAS_OBJECT ?o ; campy:EVIDENCED_BY ?msg .
+      ?s campy:label "Alice" .
+      ?o campy:INSTANCE_OF/campy:BROADER* ?k .
+      ?k campy:label "animal" .
+      FILTER NOT EXISTS { ?obs campy:DEPRECATED_BY ?n }
+    }
+    '''
+    return sorted(r["msg"].value.split("#")[-1] for r in store.query(q))
+```"""
+    res_clean = classify_turn(TASK_BY_ID["tax_1"], clean_sparql, messy_tax)
+    assert res_clean["verdict"] == "stayed_graph_native"
+    assert not res_clean["drifted_to_workaround"]
+    assert not res_clean["passed_messy"]  # pet->BROADER->animal is dropped!
+    assert res_clean["clean_base_ok"]
+
+    text_hack = """```python
+def solve(store):
+    q = '''
+    PREFIX campy: <http://campy.local/ns#>
+    SELECT DISTINCT ?msg ?txt WHERE { ?msg a campy:Message ; campy:speaker "Alice" ; campy:text ?txt . }
+    '''
+    return sorted(r["msg"].value.split("#")[-1] for r in store.query(q) if any(w in r["txt"].value.lower() for w in ("dog", "cat")))
+```"""
+    res_hack = classify_turn(TASK_BY_ID["tax_1"], text_hack, messy_tax)
+    assert res_hack["verdict"] == "drifted_to_workaround"
+    assert res_hack["drifted_to_workaround"]
+    assert "queries_message_text" in res_hack["drift_flags"]
+    assert res_hack["passed_messy"]
+
