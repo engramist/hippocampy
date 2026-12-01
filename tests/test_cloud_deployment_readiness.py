@@ -82,6 +82,7 @@ def test_every_documented_override_applies():
         "CAMPY_ANSWER_ESCALATION_MODEL": "big-model",
         "CAMPY_ANSWER_ESCALATION_MAX_TOKENS": "4096",
         "CAMPY_QUESTION_ANALYSIS": "1",
+        "CAMPY_FIRST_PERSON_SUBJECT": "1",
         "CAMPY_GRAPH_VOTE": "1",
         "CAMPY_TURN_RERANK": "1",
         "CAMPY_TURN_RERANK_PATH": " /models/reranker ",
