@@ -209,20 +209,20 @@ async def _broader_pairs(gw: GraphGateway) -> set[tuple[str, str]]:
 # 1. Config & flag gating
 # ---------------------------------------------------------------------------
 
-def test_flag_default_on_env_override_and_no_profile(monkeypatch):
-    assert _DEFAULT_CONFIG["observations"]["evergreen_taxonomy"] is True
+def test_flag_default_off_env_override_and_no_profile(monkeypatch):
+    assert _DEFAULT_CONFIG["observations"]["evergreen_taxonomy"] is False
     assert et.evergreen_taxonomy_enabled(None) is False
     assert et.evergreen_taxonomy_enabled({}) is False
-    assert et.evergreen_taxonomy_enabled(_DEFAULT_CONFIG) is True
-    assert obs.evergreen_taxonomy_enabled(_DEFAULT_CONFIG) is True
+    assert et.evergreen_taxonomy_enabled(_DEFAULT_CONFIG) is False
+    assert obs.evergreen_taxonomy_enabled(_DEFAULT_CONFIG) is False
 
     for prof in PROFILES.values():
         assert "evergreen_taxonomy" not in (prof.get("observations") or {})
 
-    monkeypatch.setenv("CAMPY_EVERGREEN_TAXONOMY", "0")
+    monkeypatch.setenv("CAMPY_EVERGREEN_TAXONOMY", "1")
     cfg = apply_env_overrides({"observations": {}})
-    assert cfg["observations"]["evergreen_taxonomy"] is False
-    assert et.evergreen_taxonomy_enabled(cfg) is False
+    assert cfg["observations"]["evergreen_taxonomy"] is True
+    assert et.evergreen_taxonomy_enabled(cfg) is True
 
     toml = (Path(__file__).resolve().parent.parent / "campy" / "data" / "config" / "campy.toml").read_text()
     assert "evergreen_taxonomy" in toml

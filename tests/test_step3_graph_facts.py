@@ -48,11 +48,11 @@ async def section(db, q, s="open", config=ON):
     return await gf.build_graph_facts_section(db, q, config, analysis=shape(s))
 
 
-def test_flag_default_on_and_env():
-    assert _DEFAULT_CONFIG["retrieval"]["graph_facts"] is True
-    assert gf.graph_facts_enabled(_DEFAULT_CONFIG)
-    cfg = apply_env_overrides({"retrieval": {}}, environ={"CAMPY_GRAPH_FACTS": "0"})
-    assert not gf.graph_facts_enabled(cfg)
+def test_flag_default_off_and_env():
+    assert _DEFAULT_CONFIG["retrieval"]["graph_facts"] is False
+    assert not gf.graph_facts_enabled(_DEFAULT_CONFIG)
+    cfg = apply_env_overrides({"retrieval": {}}, environ={"CAMPY_GRAPH_FACTS": "1"})
+    assert gf.graph_facts_enabled(cfg)
 
 
 async def test_flag_off_gives_no_section(db, gw):
@@ -114,11 +114,9 @@ async def test_graph_facts_shape_gate_flag_and_fallback(db, gw):
     from campy.brain.brainstem.config import _DEFAULT_CONFIG, apply_env_overrides
     from campy.brain.thalamus.bundle_compiler import compile_bundle
 
-    assert _DEFAULT_CONFIG["retrieval"]["graph_facts_shapes"] == ["when"]
-    assert gf.allowed_graph_facts_shapes(_DEFAULT_CONFIG) == ("when",)
-    assert gf.graph_facts_shape_allowed(_DEFAULT_CONFIG, shape("when")) is True
-    assert gf.graph_facts_shape_allowed(_DEFAULT_CONFIG, shape("open")) is False
-    assert gf.graph_facts_shape_allowed({"retrieval": {"graph_facts_shapes": []}}, shape("open")) is True
+    assert _DEFAULT_CONFIG["retrieval"]["graph_facts_shapes"] == []
+    assert gf.allowed_graph_facts_shapes(_DEFAULT_CONFIG) == ()
+    assert gf.graph_facts_shape_allowed(_DEFAULT_CONFIG, shape("open")) is True
 
     cfg = apply_env_overrides({"retrieval": {}}, environ={"CAMPY_GRAPH_FACTS_SHAPES": "when, latest"})
     assert gf.allowed_graph_facts_shapes(cfg) == ("when", "latest")
@@ -146,10 +144,10 @@ async def test_graph_facts_shape_gate_flag_and_fallback(db, gw):
 async def test_selective_objects_flag_and_broad_hub_filtering(db, gw, monkeypatch):
     from campy.brain.brainstem.config import _DEFAULT_CONFIG, apply_env_overrides
 
-    assert _DEFAULT_CONFIG["retrieval"]["graph_facts_selective_objects"] is True
-    assert gf.selective_objects_enabled(_DEFAULT_CONFIG)
-    cfg = apply_env_overrides({"retrieval": {}}, environ={"CAMPY_GRAPH_FACTS_SELECTIVE_OBJECTS": "0"})
-    assert not gf.selective_objects_enabled(cfg)
+    assert _DEFAULT_CONFIG["retrieval"]["graph_facts_selective_objects"] is False
+    assert not gf.selective_objects_enabled(_DEFAULT_CONFIG)
+    cfg = apply_env_overrides({"retrieval": {}}, environ={"CAMPY_GRAPH_FACTS_SELECTIVE_OBJECTS": "1"})
+    assert gf.selective_objects_enabled(cfg)
 
     _, facts = await build(db, gw)
     # Question matches both c-guitar (1 live fact) and k-pet (2 live facts); union = 3 facts.
