@@ -230,7 +230,7 @@ async def compile_bundle(
     analysis = None
     analysis_dict = None
     if question_analysis_enabled(config):
-        analysis = await analyse_for_bundle(db, query)
+        analysis = await analyse_for_bundle(db, query, config=config)
         analysis_dict = analysis.to_dict() if analysis is not None else None
 
     # Stage 1: Exact facts

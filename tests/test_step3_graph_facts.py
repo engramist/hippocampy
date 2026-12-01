@@ -162,3 +162,24 @@ async def test_selective_objects_flag_and_broad_hub_filtering(db, gw, monkeypatc
     assert sec is not None
     assert sec.source_node_ids == [facts["guitar"]]
     assert "guitar" in sec.content[0]["text"]
+
+
+async def test_first_person_subject_enables_graph_facts_on_first_person_queries(db, gw):
+    from campy.brain.thalamus.question_analysis import QuestionAnalysis
+
+    _, facts = await build(db, gw)
+    # Ask a first-person question without naming "Nora"; pass analysis with subject_id="c-nora".
+    q = "When did I buy my guitar?"
+    fp_analysis = QuestionAnalysis(question=q, text=q, shape="when", subject_id="c-nora", subject="Nora")
+
+    # Flag OFF: query_hits.subject finds no named person -> None
+    assert await gf.build_graph_facts_section(db, q, ON, analysis=fp_analysis) is None
+
+    # Flag ON: falls back to analysis.subject_id -> emits [computed: dated] section for guitar!
+    cfg_fp = {"retrieval": {"graph_facts": True, "graph_facts_shapes": ["when"], "first_person_subject": True}}
+    sec = await gf.build_graph_facts_section(db, q, cfg_fp, analysis=fp_analysis)
+    assert sec is not None
+    assert sec.source_node_ids == [facts["guitar"]]
+    assert "guitar" in sec.content[0]["text"]
+    assert "subject_id" in sec.reads
+

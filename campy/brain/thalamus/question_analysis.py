@@ -49,6 +49,7 @@ TIME_HEADS = frozenset("date day year month week time season".split())
 NOT_KIND = META_NOUNS | frozenset({"time", "thing", "number", "reason", "idea", "advice", "amount", "ones", "people_in_general"})
 RECENCY = frozenset("current currently latest newest now nowadays presently".split())
 BEFORE_AFTER = frozenset("before after since until".split())
+FIRST_PERSON = frozenset("i me my mine myself".split())
 IRREG = {"people": "person", "children": "child", "men": "man", "women": "woman", "feet": "foot", "mice": "mouse"}
 CONNECT = frozenset("of the and in a an for to at on de la von van & '".split())
 STOP_AFTER = frozenset("in at on to from with for by about during into over under as than while when".split())
@@ -69,6 +70,11 @@ SHAPES = ("count", "list", "latest", "when", "before_after", "yes_no", "open")
 def question_analysis_enabled(config: dict | None) -> bool:
     """`[retrieval] question_analysis` (default false; env `CAMPY_QUESTION_ANALYSIS=1` turns it on)."""
     return bool(((config or {}).get("retrieval") or {}).get("question_analysis", False))
+
+
+def first_person_subject_enabled(config: dict | None) -> bool:
+    """`[retrieval] first_person_subject` (default false; env `CAMPY_FIRST_PERSON_SUBJECT=1` turns it on)."""
+    return bool(((config or {}).get("retrieval") or {}).get("first_person_subject", False))
 
 
 @dataclass(frozen=True)
@@ -279,7 +285,13 @@ def _fts_terms(text: str):
     return fts_content_terms(text)
 
 
-def analyse_question(question: str, lex: QuestionLexicon, nlp=None) -> QuestionAnalysis:
+def analyse_question(
+    question: str,
+    lex: QuestionLexicon,
+    nlp=None,
+    *,
+    first_person_subject: bool = False,
+) -> QuestionAnalysis:
     """The one analysis of a question. Pure: no I/O, no model; `nlp` is a spaCy pipeline (default: the NER step's)."""
     nlp = nlp or _default_nlp()
     text = first_sentence(question)
@@ -312,6 +324,17 @@ def analyse_question(question: str, lex: QuestionLexicon, nlp=None) -> QuestionA
             i = hit[1]
         else:
             i += 1
+
+    # First-person subject resolution (behind [retrieval] first_person_subject):
+    # when no named person appears and the graph holds a strong "User" Person Concept,
+    # resolve first-person pronouns (I/me/my/mine/myself) to that closed-set Concept.
+    if first_person_subject and not mentions:
+        user_cid = lex.persons.get("user")
+        if user_cid and user_cid not in lex.weak_person_ids:
+            for idx, tok in enumerate(toks):
+                if low[idx] in FIRST_PERSON and tok.tag_ in ("PRP", "PRP$"):
+                    mentions.append((idx, idx + 1, user_cid, "user"))
+                    person_idx.add(idx)
 
     # --- wh word and the wh noun phrase ---------------------------------------
     wh_i = next((k for k, w in enumerate(low) if w in WH), None)
@@ -568,13 +591,17 @@ def analyse_question(question: str, lex: QuestionLexicon, nlp=None) -> QuestionA
         kind_match=kind_match, concepts=tuple(concepts), bound=bound, dates=dates)
 
 
-async def analyse_for_bundle(db, query: str) -> QuestionAnalysis | None:
+async def analyse_for_bundle(db, query: str, config: dict | None = None) -> QuestionAnalysis | None:
     """Load the lexicon and analyse `query`; None (and a warning) when anything fails, so the stages fall
     back to their own parsing exactly as with the flag off."""
     try:
         from campy.brain.hippocampus.graph.gateway import get_gateway
 
-        analysis = analyse_question(query, await load_lexicon(get_gateway(db)))
+        analysis = analyse_question(
+            query,
+            await load_lexicon(get_gateway(db)),
+            first_person_subject=first_person_subject_enabled(config),
+        )
         _logger.info("question_analysis %s", analysis.log_fields())
         return analysis
     except Exception as e:

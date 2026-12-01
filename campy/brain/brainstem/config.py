@@ -52,6 +52,10 @@ _DEFAULT_CONFIG = {
         # question is analysed once (shape, subject, kind, the Concepts it names) at the top of the bundle
         # compile and the stages read that instead of parsing it themselves. Gate: with the profile (B545).
         "question_analysis": True,
+        # First-person subject resolution (default OFF; env CAMPY_FIRST_PERSON_SUBJECT=1 turns it on):
+        # when a question names no third-person Concept and contains a first-person pronoun (I/me/my/mine/myself),
+        # resolve the subject to the graph's closed-set strong "User" Person Concept if present.
+        "first_person_subject": False,
         # B548 (default ON since B575; env CAMPY_GRAPH_VOTE=0 turns it off): the graph's
         # list (evidence turns of the subject's Observations that match the kind asked or the entities named)
         # joins vector and lexical in conversation seed selection. Needs question_analysis. Gate: with the
@@ -418,6 +422,8 @@ ENV_OVERRIDES: dict[str, tuple[str, str, object]] = {
     "CAMPY_OBJECT_TEXT_MATCH": ("retrieval", "object_text_match", _parse_bool),
     # B547: the question is analysed once; stages read the analysis (bundle section `reads`, `bundle.analysis`).
     "CAMPY_QUESTION_ANALYSIS": ("retrieval", "question_analysis", _parse_bool),
+    # First-person pronoun -> strong "User" Person Concept resolution when no named person appears.
+    "CAMPY_FIRST_PERSON_SUBJECT": ("retrieval", "first_person_subject", _parse_bool),
     # B548: the graph votes in conversation seed selection (needs question_analysis).
     "CAMPY_GRAPH_VOTE": ("retrieval", "graph_vote", _parse_bool),
     # B578: the turn reranker (off by default) and the local folder its model is read from.
@@ -536,7 +542,7 @@ PROFILE_STAYS_ON = (
     ("observations", "object_roles"), ("observations", "ownership_rule"), ("observations", "kind_hygiene"),
     ("observations", "wordnet_kinds"), ("observations", "vocab_steward"), ("observations", "typed_objects"),
     ("observations", "evidence_entity_links"),
-    ("retrieval", "graph_count"), ("retrieval", "question_analysis"), ("retrieval", "graph_vote"),
+    ("retrieval", "graph_count"), ("retrieval", "question_analysis"), ("retrieval", "first_person_subject"), ("retrieval", "graph_vote"),
     # B578: on by default (window mode); reported so a run records whether the reranker was on.
     ("retrieval", "turn_rerank"), ("retrieval", "turn_rerank_mode"),
 )

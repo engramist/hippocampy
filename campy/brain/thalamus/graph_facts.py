@@ -139,13 +139,19 @@ async def build_graph_facts_section(db, query: str, config: dict, analysis=None)
         from campy.brain.hippocampus.graph.gateway import get_gateway
         from campy.brain.hippocampus.graph.queries.query_hits import question_terms
         from campy.brain.thalamus.bundle_compiler import BundleSection
+        from campy.brain.thalamus.question_analysis import first_person_subject_enabled
 
         gw = get_gateway(db)
         pairs = question_terms(query)
         subj = await gw.run("query_hits.subject", pairs=pairs)
-        if not subj:
+        used_analysis_subject = False
+        if subj:
+            sid, subject = subj[0]["sid"], str(subj[0].get("label") or "")
+        elif first_person_subject_enabled(config) and getattr(analysis, "subject_id", None):
+            sid, subject = str(analysis.subject_id), str(getattr(analysis, "subject", None) or "")
+            used_analysis_subject = True
+        else:
             return None
-        sid, subject = subj[0]["sid"], str(subj[0].get("label") or "")
         if selective_objects_enabled(config):
             terms = [t for t, _ in question_terms(query, lemmatize=True)]
             obj_rows = await gw.run("query_hits.selective_objects", terms=terms, sid=sid, max_facts=MAX_FACTS)
@@ -175,7 +181,7 @@ async def build_graph_facts_section(db, query: str, config: dict, analysis=None)
             content=[{"text": text, "type": "GraphFacts", "confidence": 0.9, "pathway_strength": 0.9}],
             source_node_ids=list(dict.fromkeys(str(r["observation_id"]) for r in rows if r.get("observation_id"))),
             token_estimate=max(1, len(text) // 4),
-            reads=["shape"] if analysis is not None else [],
+            reads=(["shape", "subject_id"] if used_analysis_subject else ["shape"]) if analysis is not None else [],
         )
     except Exception as e:
         _logger.warning("Error in build_graph_facts_section: %s", e)
