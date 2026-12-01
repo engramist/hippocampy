@@ -10,10 +10,10 @@ Compares three arms on the exact same stratified 100 LongMemEval-Oracle question
        ``turn_dates=True``, ``skos_vocab=True``; ``shacl_gate=False`` for parity)
        captured with ``llama3.1:8b``, answered with ``llama3.1:8b``
        (``graph_facts=OFF``).
-  2. ``gf_no_graph`` (26B capture ablation — isolates capture vs. graph stack):
+  2. ``gf_no_graph_facts`` (26B capture ablation — isolates capture vs. ``graph_facts``):
        Reuses ``stores/gf/`` (26B ``entity_resolved_capture`` + ``evergreen_taxonomy``)
-       answered with ``llama3.1:8b`` and ALL Graph-First retrieval/answering flags
-       OFF (``graph_facts=OFF``, ``graph_facts_selective_objects=OFF``).
+       answered with ``llama3.1:8b`` with Observation/graph-linking retrieval still ON
+       and only ``graph_facts=OFF``, ``graph_facts_selective_objects=OFF``.
   3. ``gf`` (full Graph-First stack):
        26B ``entity_resolved_capture`` + ``evergreen_taxonomy`` +
        ``graph_facts=ON`` (``CAMPY_GRAPH_FACTS_SHAPES=when``,
@@ -57,10 +57,10 @@ from campy.brain.temporal_lobe.observations import entity_resolved as er_mod
 from campy.brain.temporal_lobe.observations import extract as ext_mod
 from campy.brain.thalamus import ask as ask_mod
 
-DEFAULT_DATA_PATH = Path("/Users/djshelton/Desktop/GitProjects/campy-benchmarks/data/longmemeval_oracle.json")
-DEFAULT_CB_PATH = Path("/Users/djshelton/Desktop/GitProjects/worktrees/cb-gate")
-DEFAULT_RERANK_MODEL = "/Users/djshelton/campy-lead/models/ms-marco-MiniLM-L-6-v2"
-DEFAULT_ROOT = Path("/Users/djshelton/campy-lead/scratch/lme_gf")
+DEFAULT_DATA_PATH = Path(os.environ.get("LME_DATA_PATH", "data/longmemeval_oracle.json"))
+DEFAULT_CB_PATH = Path(os.environ.get("CAMPY_BENCHMARKS_PATH", "../campy-benchmarks"))
+DEFAULT_RERANK_MODEL = os.environ.get("CAMPY_TURN_RERANK_PATH", "cross-encoder/ms-marco-MiniLM-L-6-v2")
+DEFAULT_ROOT = Path(os.environ.get("LME_EVAL_ROOT", "scratch/lme_gf"))
 
 P = "PREFIX campy:<https://campy.dev/ns#>\n"
 
@@ -382,8 +382,8 @@ async def main() -> None:
     ap.add_argument(
         "--arms",
         nargs="+",
-        default=["ctrl_v2", "gf_no_graph", "gf"],
-        choices=["ctrl_v2", "gf_no_graph", "gf"],
+        default=["ctrl_v2", "gf_no_graph_facts", "gf"],
+        choices=["ctrl_v2", "gf_no_graph_facts", "gf"],
     )
     ap.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     ap.add_argument("--data-path", type=Path, default=DEFAULT_DATA_PATH)
@@ -418,7 +418,7 @@ async def main() -> None:
         ollama_stop("llama3.1:8b")
 
     # Phase 2: Capture gf if requested (skips already-captured stores via .captured.json)
-    if "gf" in args.arms or "gf_no_graph" in args.arms:
+    if "gf" in args.arms or "gf_no_graph_facts" in args.arms:
         gf_cfg = build_gf_config()
         llm_26b = NativeOllamaClient("gemma4:26b")
         gf_meta = []
@@ -438,7 +438,7 @@ async def main() -> None:
     recs_by_arm: dict[str, list[dict]] = {}
     arm_specs = {
         "ctrl_v2": ("ctrl_v2", args.root / "ctrl_v2_answers.jsonl", False),
-        "gf_no_graph": ("gf", args.root / "gf_no_graph_answers.jsonl", False),
+        "gf_no_graph_facts": ("gf", args.root / "gf_no_graph_facts_answers.jsonl", False),
         "gf": ("gf", args.root / "gf_answers.jsonl", True),
     }
     for arm in args.arms:
@@ -474,16 +474,16 @@ async def main() -> None:
         gained = sum(1 for q in cv if not cv[q]["judge"] and gv[q]["judge"])
         lost = sum(1 for q in cv if cv[q]["judge"] and not gv[q]["judge"])
         print(f"  Delta [gf vs ctrl_v2]: {gained - lost:+d} (gained={gained}, lost={lost})")
-    if "gf_no_graph" in verdicts_by_arm and "gf" in verdicts_by_arm:
-        nv, gv = verdicts_by_arm["gf_no_graph"], verdicts_by_arm["gf"]
+    if "gf_no_graph_facts" in verdicts_by_arm and "gf" in verdicts_by_arm:
+        nv, gv = verdicts_by_arm["gf_no_graph_facts"], verdicts_by_arm["gf"]
         gained = sum(1 for q in nv if not nv[q]["judge"] and gv[q]["judge"])
         lost = sum(1 for q in nv if nv[q]["judge"] and not gv[q]["judge"])
-        print(f"  Delta [gf vs gf_no_graph]: {gained - lost:+d} (gained={gained}, lost={lost})")
-    if "ctrl_v2" in verdicts_by_arm and "gf_no_graph" in verdicts_by_arm:
-        cv, nv = verdicts_by_arm["ctrl_v2"], verdicts_by_arm["gf_no_graph"]
+        print(f"  Delta [gf vs gf_no_graph_facts]: {gained - lost:+d} (gained={gained}, lost={lost})")
+    if "ctrl_v2" in verdicts_by_arm and "gf_no_graph_facts" in verdicts_by_arm:
+        cv, nv = verdicts_by_arm["ctrl_v2"], verdicts_by_arm["gf_no_graph_facts"]
         gained = sum(1 for q in cv if not cv[q]["judge"] and nv[q]["judge"])
         lost = sum(1 for q in cv if cv[q]["judge"] and not nv[q]["judge"])
-        print(f"  Delta [gf_no_graph vs ctrl_v2]: {gained - lost:+d} (gained={gained}, lost={lost})")
+        print(f"  Delta [gf_no_graph_facts vs ctrl_v2]: {gained - lost:+d} (gained={gained}, lost={lost})")
 
     print("\n  Per-category breakdown:")
     for qt in QUOTAS:
