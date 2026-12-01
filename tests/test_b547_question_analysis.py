@@ -559,3 +559,55 @@ def test_the_shipped_template_does_not_write_the_key():
     text = (pathlib.Path(qa.__file__).parents[2] / "data" / "config" / "campy.toml").read_text()
     lines = [l for l in text.splitlines() if "question_analysis" in l and "=" in l]
     assert lines and all(l.lstrip().startswith("#") for l in lines)
+
+
+# --- first-person subject resolution (behind flag) ---------------------------------------------
+
+def test_first_person_subject_flag_default_off_and_env(monkeypatch):
+    assert _DEFAULT_CONFIG["retrieval"]["first_person_subject"] is False
+    assert qa.first_person_subject_enabled({}) is False
+    monkeypatch.setenv("CAMPY_FIRST_PERSON_SUBJECT", "1")
+    cfg = apply_env_overrides({"retrieval": {"first_person_subject": False}})
+    assert qa.first_person_subject_enabled(cfg) is True
+
+
+def test_first_person_subject_resolves_strong_user_only_when_no_named_person():
+    lex_with_user = qa.QuestionLexicon(
+        index={"user": ("c-user",), "alice": ("c-alice",), "bike": ("c-bike",)},
+        labels={"c-user": "User", "c-alice": "Alice", "c-bike": "bike"},
+        persons={"user": "c-user", "alice": "c-alice"},
+        weak_person_ids=frozenset(),
+    )
+    # Flag OFF: first-person stays unresolved
+    a_off = analyse_question("When did I buy my bike?", lex_with_user, first_person_subject=False)
+    assert a_off.subject_id is None and a_off.shape == "when"
+
+    # Flag ON: resolves to strong "User" Concept
+    a_on = analyse_question("When did I buy my bike?", lex_with_user, first_person_subject=True)
+    assert a_on.subject_id == "c-user" and a_on.subject == "User"
+    assert a_on.anchor_ids == ("c-user",) and a_on.shape == "when"
+
+    # Flag ON + named third-person: keeps the named person, does NOT override with User
+    a_named = analyse_question("When did Alice buy my bike?", lex_with_user, first_person_subject=True)
+    assert a_named.subject_id == "c-alice" and a_named.subject == "Alice"
+
+    # Flag ON + no "User" in closed person set (e.g., LoCoMo): stays unresolved
+    lex_no_user = qa.QuestionLexicon(
+        index={"alice": ("c-alice",), "bike": ("c-bike",)},
+        labels={"c-alice": "Alice", "c-bike": "bike"},
+        persons={"alice": "c-alice"},
+        weak_person_ids=frozenset(),
+    )
+    a_none = analyse_question("When did I buy my bike?", lex_no_user, first_person_subject=True)
+    assert a_none.subject_id is None
+
+    # Flag ON + weak "User" (only NER PERSON): does NOT resolve
+    lex_weak_user = qa.QuestionLexicon(
+        index={"user": ("c-user",)},
+        labels={"c-user": "User"},
+        persons={"user": "c-user"},
+        weak_person_ids=frozenset({"c-user"}),
+    )
+    a_weak = analyse_question("When did I buy my bike?", lex_weak_user, first_person_subject=True)
+    assert a_weak.subject_id is None
+
