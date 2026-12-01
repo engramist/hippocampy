@@ -32,18 +32,17 @@ _DEFAULT_CONFIG = {
         # X have") adds a `graph_count` bundle section computed by a subject-anchored graph query (needs the
         # B522 object_roles and B523 ownership_rule edges). Gate pending.
         "graph_count": True,
-        # Step 3 / Graph-First dated answering (default ON since 2026-11-30; env CAMPY_GRAPH_FACTS=0 turns it off):
-        # subject-anchored query_hits.* rows enter the bundle as a `graph_facts` section for shapes allowed by
-        # `graph_facts_shapes` (default `["when"]`; non-matching shapes keep `graph_count`).
-        # Gated on LoCoMo 809 (`pv2twhen` 61.4% all-time high, `dated` 80.1% +5.1 pts, Cat-5 78.4%) and held-out
-        # LongMemEval-Oracle (`task-1052`, +7.0 pts PASS, `temporal-reasoning` +16.7 pts).
-        "graph_facts": True,
-        # Shape gate for graph_facts (default ["when"] = dated-only; env CAMPY_GRAPH_FACTS_SHAPES= restricts or clears).
-        "graph_facts_shapes": ["when"],
-        # Specificity-first query_hits object selection (default ON since 2026-11-30; env
-        # CAMPY_GRAPH_FACTS_SELECTIVE_OBJECTS=0 turns it off): drops over-broad hub Concepts (> MAX_FACTS live facts
-        # for the subject) in SPARQL via GROUP BY / HAVING before reading query_hits.facts.
-        "graph_facts_selective_objects": True,
+        # Step 3 of the e2e plan (default OFF; env CAMPY_GRAPH_FACTS=1 turns it on; in no profile until gated): the
+        # subject-anchored query_hits.* rows enter the bundle as a `graph_facts` section in the fact contract's
+        # fixed-shape lines, shaped by the question analysis. When on, the graph_count section is not built.
+        "graph_facts": False,
+        # Shape gate for graph_facts (default empty = all shapes; env CAMPY_GRAPH_FACTS_SHAPES=when restricts
+        # graph_facts to the listed question_analysis shapes so non-matching shapes keep the normal bundle).
+        "graph_facts_shapes": [],
+        # Specificity-first query_hits object selection (default OFF; env CAMPY_GRAPH_FACTS_SELECTIVE_OBJECTS=1;
+        # in no profile until gated; needs graph_facts): drops over-broad hub Concepts (> MAX_FACTS live facts for the
+        # subject) in SPARQL via GROUP BY / HAVING before reading query_hits.facts.
+        "graph_facts_selective_objects": False,
         # Object-text matching (default OFF; env CAMPY_OBJECT_TEXT_MATCH=1 turns it on; in no profile until gated;
         # needs graph_facts): the question's words are matched by sentence vector against the object text of the
         # subject's own live facts (top 3 per word, cosine >= 0.75); the matched facts are read with the exact-label
@@ -231,11 +230,10 @@ _DEFAULT_CONFIG = {
         # already proposes about "we" gets the speaker as subject (group_subject = true), by rule; the prompt is untouched
         # and no relation ("my ...") Concept is made. A partner only as the PERSON X in "X and I" or after "with".
         "group_anchor": False,
-        # Evergreen SKOS taxonomy (default ON since 2026-11-30; env CAMPY_EVERGREEN_TAXONOMY=0 turns it off):
+        # Evergreen SKOS taxonomy (default OFF; env CAMPY_EVERGREEN_TAXONOMY=1; in no profile until gated):
         # normalizes object/kind labels to singular lemmas, links Concept -INSTANCE_OF-> Kind, and walks
         # WordNet hypernyms up to the mid-level ceiling with B541 cycle protection.
-        # Gated on LoCoMo 809 (`pv2twhen` 61.4% all-time high) and held-out LongMemEval-Oracle (+7.0 pts PASS).
-        "evergreen_taxonomy": True,
+        "evergreen_taxonomy": False,
         "supersede": False,        # B499: newer attribute value supersedes older (CAMPY_OBSERVATIONS_SUPERSEDE=1)
         # B538 (default ON; env CAMPY_TURN_DATES=0 turns it off): every user turn's relative time
         # expressions ("yesterday", "last week") are resolved by rule against the turn's date at
