@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from campy_hook import format_context_snippets, load_manifest, match_triggers
+from campy_hook import builtin_repo_triggers, format_context_snippets, load_manifest, match_triggers
 
 
 def _read_payload() -> dict:
@@ -61,7 +61,7 @@ def main() -> int:
         _emit("", mode)
         return 0
 
-    manifest = load_manifest()
+    manifest = load_manifest() + builtin_repo_triggers()
     matches = match_triggers(manifest, "PreToolUse", tool_name, content)
     _emit(format_context_snippets(matches), mode)
     return 0

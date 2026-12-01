@@ -44,3 +44,43 @@ def test_format_context_snippets_uses_context_snippet_and_node_type():
 
     assert "Lesson: deploy-safety" in text
     assert "Run smoke tests first." in text
+
+
+def test_builtin_campy_graph_push_trigger_fires_on_graph_paths_only(tmp_path):
+    module = _load_module()
+    # Unrelated repo without skills/campy-graph/SKILL.md -> no built-in trigger
+    assert module.builtin_repo_triggers(str(tmp_path)) == []
+
+    # Repo with skills/campy-graph/SKILL.md -> push-based PreToolUse guardrail activates
+    skill_dir = tmp_path / "skills" / "campy-graph"
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text("# campy-graph\n")
+    sub = tmp_path / "campy" / "brain" / "thalamus"
+    sub.mkdir(parents=True)
+
+    triggers = module.builtin_repo_triggers(str(sub))
+    assert len(triggers) == 1
+    assert triggers[0]["name"] == "campy-graph-guardrail"
+
+    # Matches graph/capture/retrieval file edits
+    hit = module.match_triggers(
+        triggers,
+        "PreToolUse",
+        tool_name="Edit",
+        content='{"file_path": "campy/brain/thalamus/graph_facts.py"}',
+        cwd=str(tmp_path),
+    )
+    assert [m["name"] for m in hit] == ["campy-graph-guardrail"]
+    rendered = module.format_context_snippets(hit)
+    assert "campy:INSTANCE_OF/campy:BROADER*" in rendered
+    assert "DEPRECATED_BY" in rendered
+
+    # Does NOT fire on unrelated docs/UI edits
+    miss = module.match_triggers(
+        triggers,
+        "PreToolUse",
+        tool_name="Edit",
+        content='{"file_path": "README.md"}',
+        cwd=str(tmp_path),
+    )
+    assert miss == []
