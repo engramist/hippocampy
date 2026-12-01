@@ -19,6 +19,51 @@ DEFAULT_SESSION_MESSAGE = (
     "before starting work."
 )
 
+CAMPY_GRAPH_PATH_PATTERN = (
+    r"campy/brain/(?:thalamus|hippocampus|temporal_lobe)|"
+    r"observations/|graph/queries/|oxigraph_client|SPARQL"
+)
+
+CAMPY_GRAPH_SNIPPET = (
+    "Push-injected from skills/campy-graph/SKILL.md (Graph-First P2/P8):\n"
+    "1. Graph computes: count, sum, latest, list, exists, before/after, and taxonomy "
+    "subsumption MUST run as registered NamedQuery SPARQL anchored on the subject Concept "
+    "(never Python len()/loops/regex over rows or text).\n"
+    "2. SKOS taxonomy: traverse `?obj campy:INSTANCE_OF/campy:BROADER* ?kind` (never hardcode "
+    "domain entity names or match `campy:predicate` for categories).\n"
+    "3. Liveness & provenance: `FILTER NOT EXISTS { ?o campy:archived true } "
+    "FILTER NOT EXISTS { ?o campy:DEPRECATED_BY ?newer }`, return `campy:EVIDENCED_BY`.\n"
+    "4. Capture gaps (P8): if an edge is missing, fix capture/taxonomy first — never "
+    "approximate it in Python or a reranker. Read skills/campy-graph/SKILL.md for full schema."
+)
+
+
+def _find_repo_skill(cwd: str | None = None) -> Path | None:
+    """Walk upward from cwd to find a repo-local skills/campy-graph/SKILL.md."""
+    start = Path(cwd or os.getcwd()).resolve()
+    for base in (start, *start.parents):
+        candidate = base / "skills" / "campy-graph" / "SKILL.md"
+        if candidate.is_file():
+            return candidate
+        if (base / ".git").exists():
+            break
+    return None
+
+
+def builtin_repo_triggers(cwd: str | None = None) -> list[dict]:
+    """Return built-in push-based Associative Hook triggers for the current repo."""
+    if _find_repo_skill(cwd) is None:
+        return []
+    return [
+        {
+            "name": "campy-graph-guardrail",
+            "node_type": "Graph Skill",
+            "hook_type": "PreToolUse",
+            "pattern": CAMPY_GRAPH_PATH_PATTERN,
+            "context_snippet": CAMPY_GRAPH_SNIPPET,
+        }
+    ]
+
 
 def load_manifest() -> list[dict]:
     """Load trigger manifest entries from disk."""
