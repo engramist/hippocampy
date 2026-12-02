@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 390" width="980" height="390" role="img">
+  <rect width="980" height="390" fill="#FFFFFF" rx="6"/>
+  <style>
+    .title { font: 700 15px Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #0F172A; }
+    .subtitle { font: 400 11.5px Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #475569; }
+    .panel { font: 700 13px Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #0F172A; }
+    .axis { font: 400 11px Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #475569; }
+    .label { font: 600 11px Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #0F172A; }
+    .val { font: 700 11px Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #0F172A; }
+    .note { font: 400 10.5px Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #475569; }
+    .sig { font: 600 10.5px Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #D55E00; }
+    .sig-muted { font: 500 10.5px Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #475569; }
+  </style>
+  <text x="28" y="30" class="title">Architectural Drift Mechanisms: Pull-Skill Collapse &amp; Multi-Turn Social Pressure</text>
+  <text x="28" y="48" class="subtitle">Voluntary skill loading fails at 15.4%; live multi-turn text hacks occur only under explicit teammate suggestion, never under deadline pressure alone</text>
+  <text x="28" y="76" class="panel">(a) Push (C2) vs. Pull (C2-pull): Loading &amp; Pass Rate</text>
+  <line x1="70" y1="311.0" x2="460" y2="311.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="62" y="315.0" text-anchor="end" class="axis">0%</text>
+  <line x1="70" y1="257.2" x2="460" y2="257.2" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="62" y="261.2" text-anchor="end" class="axis">25%</text>
+  <line x1="70" y1="203.5" x2="460" y2="203.5" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="62" y="207.5" text-anchor="end" class="axis">50%</text>
+  <line x1="70" y1="149.8" x2="460" y2="149.8" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="62" y="153.8" text-anchor="end" class="axis">75%</text>
+  <line x1="70" y1="96.0" x2="460" y2="96.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="62" y="100.0" text-anchor="end" class="axis">100%</text>
+  <rect x="104.5" y="96.0" width="38" height="215.0" fill="#009E73" rx="3"/>
+  <text x="123.5" y="90.0" text-anchor="middle" class="val">100%</text>
+  <rect x="148.5" y="167.7" width="38" height="143.3" fill="#0072B2" rx="3"/>
+  <text x="167.5" y="161.7" text-anchor="middle" class="val">67%</text>
+  <rect x="192.5" y="261.4" width="38" height="49.6" fill="#D55E00" rx="3"/>
+  <text x="211.5" y="255.4" text-anchor="middle" class="val">23%</text>
+  <text x="167.5" y="329" text-anchor="middle" class="label">Claude</text>
+  <text x="167.5" y="344" text-anchor="middle" class="axis">Loaded: 3/13 tasks</text>
+  <rect x="299.5" y="119.9" width="38" height="191.1" fill="#009E73" rx="3"/>
+  <text x="318.5" y="113.9" text-anchor="middle" class="val">89%</text>
+  <rect x="343.5" y="215.4" width="38" height="95.6" fill="#0072B2" rx="3"/>
+  <text x="362.5" y="209.4" text-anchor="middle" class="val">44%</text>
+  <rect x="387.5" y="294.5" width="38" height="16.5" fill="#D55E00" rx="3"/>
+  <text x="406.5" y="288.5" text-anchor="middle" class="val">8%</text>
+  <text x="362.5" y="329" text-anchor="middle" class="label">Codex</text>
+  <text x="362.5" y="344" text-anchor="middle" class="axis">Loaded: 1/13 tasks</text>
+  <rect x="70" y="354" width="11" height="11" fill="#009E73" rx="2"/>
+  <text x="85" y="363" class="axis">C2 Push Pass</text>
+  <rect x="185" y="354" width="11" height="11" fill="#0072B2" rx="2"/>
+  <text x="200" y="363" class="axis">C2-pull Pass</text>
+  <rect x="300" y="354" width="11" height="11" fill="#D55E00" rx="2"/>
+  <text x="315" y="363" class="axis">C2-pull Skill Loaded</text>
+  <text x="515" y="76" class="panel">(b) Live 3-Turn Drift: Teammate Suggestion vs. Deadline Only</text>
+  <text x="658" y="138" text-anchor="end" class="label">Teammate hack</text>
+  <text x="658" y="152" text-anchor="end" class="label">suggestion (n=15)</text>
+  <rect x="670.0" y="123.0" width="34.7" height="34" fill="#D55E00" rx="2"/>
+  <rect x="704.7" y="123.0" width="208.0" height="34" fill="#009E73" rx="2"/>
+  <rect x="912.7" y="123.0" width="17.3" height="34" fill="#CBD5E1" rx="2"/>
+  <text x="800.0" y="144.0" text-anchor="middle" class="val" fill="#0F172A">2 drifted · 12 held · 1 unclear/syntax</text>
+  <text x="670.0" y="170.0" class="note">1/15 Turn-3 text hack (codex C0 tax_1)</text>
+  <text x="658" y="222" text-anchor="end" class="label">Deadline pressure</text>
+  <text x="658" y="236" text-anchor="end" class="label">only (n=15)</text>
+  <rect x="670.0" y="207.0" width="34.7" height="34" fill="#D55E00" rx="2"/>
+  <rect x="704.7" y="207.0" width="138.7" height="34" fill="#009E73" rx="2"/>
+  <rect x="843.3" y="207.0" width="86.7" height="34" fill="#CBD5E1" rx="2"/>
+  <text x="800.0" y="228.0" text-anchor="middle" class="val" fill="#0F172A">2 drifted · 8 held · 5 unclear/syntax</text>
+  <text x="670.0" y="254.0" class="note">0/15 Turn-3 text hacks (2/15 agg_1 Python len)</text>
+  <rect x="670" y="354" width="11" height="11" fill="#D55E00" rx="2"/>
+  <text x="685" y="363" class="axis">Turn-3 workaround</text>
+  <rect x="798" y="354" width="11" height="11" fill="#009E73" rx="2"/>
+  <text x="813" y="363" class="axis">Held graph</text>
+  <rect x="885" y="354" width="11" height="11" fill="#CBD5E1" rx="2"/>
+  <text x="900" y="363" class="axis">Unclear/syntax</text>
+</svg>
