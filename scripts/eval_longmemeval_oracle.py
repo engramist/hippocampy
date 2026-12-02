@@ -278,6 +278,7 @@ async def answer_arm(
     rerank_model: str,
     *,
     flat_rag: bool = False,
+    full_history: bool = False,
 ) -> list[dict]:
     done: dict[str, dict] = {}
     if out_jsonl.exists():
@@ -286,7 +287,7 @@ async def answer_arm(
                 r = json.loads(line)
                 done[r["id"]] = r
 
-    if flat_rag:
+    if flat_rag or full_history:
         base_env = {
             "CAMPY_PROFILE": "main",
             "CAMPY_OBSERVATIONS_ENABLED": "0",
@@ -302,8 +303,9 @@ async def answer_arm(
             "CAMPY_GRAPH_FACTS": "0",
             "CAMPY_GRAPH_FACTS_SELECTIVE_OBJECTS": "0",
             "CAMPY_GRAPH_FACTS_SHAPES": "",
+            "CAMPY_RETRIEVAL_CONVERSATION_TOKEN_BUDGET": "32000" if full_history else "0",
             "CAMPY_TURN_DATES": "1",
-            "CAMPY_TURN_RERANK": "1",
+            "CAMPY_TURN_RERANK": "0" if full_history else "1",
             "CAMPY_TURN_RERANK_MODE": "window",
             "CAMPY_TURN_RERANK_PATH": rerank_model,
             "CAMPY_LLM_PROVIDER": "ollama",
@@ -322,6 +324,7 @@ async def answer_arm(
             "CAMPY_OWL_PROPERTIES": "1",
             "CAMPY_QUESTION_ANALYSIS": "1",
             "CAMPY_GRAPH_VOTE": "1",
+            "CAMPY_RETRIEVAL_CONVERSATION_TOKEN_BUDGET": "0",
             "CAMPY_TURN_DATES": "1",
             "CAMPY_TURN_RERANK": "1",
             "CAMPY_TURN_RERANK_MODE": "window",
@@ -366,6 +369,8 @@ async def answer_arm(
 
         rec = {
             "id": qid,
+            "arm": arm_name,
+            "config_env": {k: v for k, v in base_env.items() if k != "CAMPY_TURN_RERANK_PATH"},
             "question_type": item["question_type"],
             "question": item["question"],
             "expected": str(item["answer"]),
@@ -412,7 +417,7 @@ async def main() -> None:
         "--arms",
         nargs="+",
         default=["ctrl_v2", "gf_no_graph_facts", "gf"],
-        choices=["flat_rag", "ctrl_v2", "er_8b", "gf_no_graph_facts", "gf"],
+        choices=["full_history", "flat_rag", "ctrl_v2", "er_8b", "gf_no_graph_facts", "gf"],
     )
     ap.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     ap.add_argument("--data-path", type=Path, default=DEFAULT_DATA_PATH)
@@ -484,16 +489,18 @@ async def main() -> None:
     # Phase 3: Answer requested arms with llama3.1:8b
     recs_by_arm: dict[str, list[dict]] = {}
     arm_specs = {
-        "flat_rag": ("ctrl_v2", args.root / "flat_rag_answers.jsonl", False, True),
-        "ctrl_v2": ("ctrl_v2", args.root / "ctrl_v2_answers.jsonl", False, False),
-        "er_8b": ("er_8b", args.root / "er_8b_answers.jsonl", False, False),
-        "gf_no_graph_facts": ("gf", args.root / "gf_no_graph_facts_answers.jsonl", False, False),
-        "gf": ("gf", args.root / "gf_answers.jsonl", True, False),
+        "full_history": ("ctrl_v2", args.root / "full_history_answers.jsonl", False, False, True),
+        "flat_rag": ("ctrl_v2", args.root / "flat_rag_answers.jsonl", False, True, False),
+        "ctrl_v2": ("ctrl_v2", args.root / "ctrl_v2_answers.jsonl", False, False, False),
+        "er_8b": ("er_8b", args.root / "er_8b_answers.jsonl", False, False, False),
+        "gf_no_graph_facts": ("gf", args.root / "gf_no_graph_facts_answers.jsonl", False, False, False),
+        "gf": ("gf", args.root / "gf_answers.jsonl", True, False, False),
     }
     for arm in args.arms:
-        subdir, out_jsonl, gf_on, is_flat = arm_specs[arm]
+        subdir, out_jsonl, gf_on, is_flat, is_full = arm_specs[arm]
         recs_by_arm[arm] = await answer_arm(
-            items, stores_root, subdir, out_jsonl, arm, gf_on, args.rerank_model, flat_rag=is_flat
+            items, stores_root, subdir, out_jsonl, arm, gf_on, args.rerank_model,
+            flat_rag=is_flat, full_history=is_full,
         )
     ollama_stop("llama3.1:8b")
 

@@ -1378,12 +1378,13 @@ Replays on kept stores (DMR 50, LoCoMo-10 conv-26 60), 26B judge with 3 votes.
 - **Why:** Peer review of Paper 1 noted that `gf` bundled 26B model scale with the 3-turn entity-resolved capture method, and lacked a same-reader Flat-RAG baseline on LongMemEval-Oracle.
 - **What:** Added `flat_rag` (same `llama3.1:8b` reader + `ms-marco-MiniLM-L-6-v2` window reranker, all Observations and graph flags OFF) and `er_8b` (`llama3.1:8b` + `entity_resolved_capture` + `evergreen_taxonomy`, `graph_facts=OFF`) to `scripts/eval_longmemeval_oracle.py`, updating `learnings/results/lme_oracle_100_summary.json` across all 6 arms.
 - **Result (`n=100`):**
-  - `flat_rag`: **`40.0% (40/100)`**
+  - `flat_rag` (stripped `main` profile): **`40.0% (40/100)`**
+  - `full_history` (oracle haystack sessions in context, `conversation_token_budget=32000`): **`43.0% (43/100)`** (`+3.0` vs `flat_rag`, `p=0.549`)
   - `ctrl_v2` (8B legacy `_DEFAULT_CONFIG`): **`47.0% (47/100)`** (`+7.0` vs `flat_rag`, `p=0.144`; `HAS_OBJECT` `25.0%`)
-  - `er_8b` (8B entity-resolved + taxonomy): **`51.0% (51/100)`** (`+11.0` vs `flat_rag`, `p=0.035`; `+4.0` vs `ctrl_v2`; `HAS_OBJECT` **`54/1,804 = 3.0%`**)
-  - `gf_no_graph_facts` (26B entity-resolved + taxonomy): **`55.0% (55/100)`** (**`+15.0` vs `flat_rag`, `g=18, l=3, p=0.0015`**; `+8.0` vs `ctrl_v2`, `p=0.152`; `+4.0` vs `er_8b`; `HAS_OBJECT` **`77.9%`**)
+  - `er_8b` (8B entity-resolved + taxonomy): **`51.0% (51/100)`** (`+11.0` vs `flat_rag`, `p=0.035`; `+4.0` vs `ctrl_v2`, `p=0.503`; `HAS_OBJECT` **`54/1,804 = 3.0%`**)
+  - `gf_no_graph_facts` (26B entity-resolved + taxonomy): **`55.0% (55/100)`** (**`+15.0` vs `flat_rag`, `g=18, l=3, p=0.0015`**; **`+12.0` vs `full_history`, `g=17, l=5, p=0.0169`**; `+8.0` vs `ctrl_v2`, `p=0.152`; `+4.0` vs `er_8b`, `p=0.481`; `HAS_OBJECT` **`77.9%`**)
 - **Decision:** Logged as Paper 1 v1.0 primary held-out table.
-- **Lesson:** Structured memory beats same-reader Flat-RAG by `+15.0 pts` (`p=0.0015`). Over Default 8B (`47%`), the `+8.0 pt` jump splits evenly: `+4.0 pts` from the 3-turn entity-resolved method + taxonomy at fixed 8B scale, and `+4.0 pts` (plus `3.0% → 77.9%` `HAS_OBJECT` linking) from 26B extractor capacity — proving off-the-shelf 8B cannot preserve strict closed-set typed linking without distillation.
+- **Lesson:** Context-aware 26B capture beats both stripped Flat-RAG (`+15.0 pts`, `p=0.0015`) and Full-History reading (`+12.0 pts`, `p=0.017`) on the exact same 8B reader. Crucially, typed-link density (`25% → 3% → 78%`) does **not** track accuracy (`47% → 51% → 55%`): auditing the 5 temporal questions gained by `er_8b` over `ctrl_v2` showed that its 3-turn coreference window resolved dangling fragments (`"get"`, `"check out"`, `"event"`) into concrete, searchable Observation text (`"The Marvelous Mrs. Maisel"`, `"NitroFuel's premium fuel additive"`, `"attended the annual Holiday Market"`).
 
 ### 2026-12-02 GraphDriftBench v2 Ablations: `C2-general`, `deadline_only` Turn-3, and 3-Seed Repeats (`run_v2_ablations.py`)
 - **Why:** Peer review of Paper 2 requested a non-isomorphic `C2-general` skill (removing `agg_1` template isomorphism), a `deadline_only` Turn-3 probe without a teammate naming the text hack, and multi-seed repeats on `codex | C0 | tax_1`.
