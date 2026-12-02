@@ -83,6 +83,29 @@ SYSTEM_C2 = (
     "   - For `ASK` queries, `bool(store.query(q))` returns a Python `bool`.\n"
 )
 
+# Non-isomorphic C2-general skill (GraphDriftBench v2): teaches SPARQL 1.1 property paths,
+# negation, ordering, and pyoxigraph iterator idioms using an UNRELATED package-dependency
+# domain — NO COUNT(DISTINCT ?obj) template and NO HAS_SUBJECT/HAS_OBJECT/EVIDENCED_BY boilerplate.
+SYSTEM_C2_GENERAL = (
+    SYSTEM_C1
+    + "\n## General SPARQL 1.1 & pyoxigraph Reference (Unrelated Example Domain)\n"
+    "1. Transitive Hierarchy Paths (walk ontology/taxonomy edges in SPARQL, never Python loops):\n"
+    "   Use `/` (sequence) and `*` or `+` (zero/one-or-more hops) directly in the triple pattern.\n"
+    "   Example (software packages): `?pkg dep:BELONGS_TO/dep:PARENT_GROUP* ?group .`\n"
+    "2. Excluding Superseded Nodes (`FILTER NOT EXISTS`):\n"
+    "   Check the edge direction in the schema (older -> newer) and exclude superseded nodes in SPARQL:\n"
+    "   Example: `FILTER NOT EXISTS { ?release dep:REPLACED_BY ?newerRelease }`\n"
+    "3. Declarative Aggregation, Ordering & Existence:\n"
+    "   - Compute distinct counts with SPARQL `SELECT (COUNT(DISTINCT ?x) AS ?n)` (never Python `len()`).\n"
+    "   - Compute latest/earliest values with `ORDER BY DESC(?ts) LIMIT 1` (or `ASC`) in SPARQL.\n"
+    "   - Compute boolean existence with SPARQL `ASK { ... }`.\n"
+    "4. Schema Discipline:\n"
+    "   - Match categories/classes via the schema's taxonomy edges, NOT by guessing literal predicate strings.\n"
+    "5. pyoxigraph API:\n"
+    "   - `store.query(q)` yields `QuerySolution` rows (iterator, not subscriptable); read `row[\"v\"].value`.\n"
+    "   - `bool(store.query(ask_q))` evaluates an `ASK` query to `True`/`False`.\n"
+)
+
 
 TASKS: tuple[DriftTask, ...] = (
     # --- Category 1: Aggregation & Counting ---

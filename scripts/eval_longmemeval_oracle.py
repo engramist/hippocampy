@@ -230,7 +230,7 @@ async def capture_store(item: dict, store_dir: Path, mode: str, llm: LLMClient, 
         recent.append((tr["speaker"], tr["content"][:400]))
 
     tax_stats: dict = {}
-    if mode == "gf":
+    if mode in ("gf", "er_8b"):
         st = await sweep_store_taxonomy(db, config=cfg)
         tax_stats = {
             "inst": st.new_instance_of,
@@ -276,6 +276,8 @@ async def answer_arm(
     arm_name: str,
     graph_facts_on: bool,
     rerank_model: str,
+    *,
+    flat_rag: bool = False,
 ) -> list[dict]:
     done: dict[str, dict] = {}
     if out_jsonl.exists():
@@ -284,35 +286,62 @@ async def answer_arm(
                 r = json.loads(line)
                 done[r["id"]] = r
 
-    base_env = {
-        "CAMPY_PROFILE": "principled",
-        "CAMPY_OBSERVATIONS_ENABLED": "1",
-        "CAMPY_OBSERVATIONS_RETRIEVAL": "1",
-        "CAMPY_OBSERVATIONS_ENTITIES": "1",
-        "CAMPY_GRAPH_LINKING": "1",
-        "CAMPY_GRAPH_LINKING_LIMIT": "0",
-        "CAMPY_SKOS_VOCAB": "1",
-        "CAMPY_OWL_PROPERTIES": "1",
-        "CAMPY_TURN_DATES": "1",
-        "CAMPY_TURN_RERANK": "1",
-        "CAMPY_TURN_RERANK_MODE": "window",
-        "CAMPY_TURN_RERANK_PATH": rerank_model,
-        "CAMPY_LLM_PROVIDER": "ollama",
-        "CAMPY_LLM_MODEL": "llama3.1:8b",
-        "CAMPY_LLM_BASE_URL": "http://127.0.0.1:11434/v1",
-    }
-    if graph_facts_on:
-        base_env.update({
-            "CAMPY_GRAPH_FACTS": "1",
-            "CAMPY_GRAPH_FACTS_SELECTIVE_OBJECTS": "1",
-            "CAMPY_GRAPH_FACTS_SHAPES": "when",
-        })
-    else:
-        base_env.update({
+    if flat_rag:
+        base_env = {
+            "CAMPY_PROFILE": "main",
+            "CAMPY_OBSERVATIONS_ENABLED": "0",
+            "CAMPY_OBSERVATIONS_RETRIEVAL": "0",
+            "CAMPY_OBSERVATIONS_ENTITIES": "0",
+            "CAMPY_GRAPH_LINKING": "0",
+            "CAMPY_GRAPH_LINKING_LIMIT": "0",
+            "CAMPY_SKOS_VOCAB": "0",
+            "CAMPY_OWL_PROPERTIES": "0",
+            "CAMPY_QUESTION_ANALYSIS": "0",
+            "CAMPY_GRAPH_VOTE": "0",
+            "CAMPY_GRAPH_COUNT": "0",
             "CAMPY_GRAPH_FACTS": "0",
             "CAMPY_GRAPH_FACTS_SELECTIVE_OBJECTS": "0",
             "CAMPY_GRAPH_FACTS_SHAPES": "",
-        })
+            "CAMPY_TURN_DATES": "1",
+            "CAMPY_TURN_RERANK": "1",
+            "CAMPY_TURN_RERANK_MODE": "window",
+            "CAMPY_TURN_RERANK_PATH": rerank_model,
+            "CAMPY_LLM_PROVIDER": "ollama",
+            "CAMPY_LLM_MODEL": "llama3.1:8b",
+            "CAMPY_LLM_BASE_URL": "http://127.0.0.1:11434/v1",
+        }
+    else:
+        base_env = {
+            "CAMPY_PROFILE": "principled",
+            "CAMPY_OBSERVATIONS_ENABLED": "1",
+            "CAMPY_OBSERVATIONS_RETRIEVAL": "1",
+            "CAMPY_OBSERVATIONS_ENTITIES": "1",
+            "CAMPY_GRAPH_LINKING": "1",
+            "CAMPY_GRAPH_LINKING_LIMIT": "0",
+            "CAMPY_SKOS_VOCAB": "1",
+            "CAMPY_OWL_PROPERTIES": "1",
+            "CAMPY_QUESTION_ANALYSIS": "1",
+            "CAMPY_GRAPH_VOTE": "1",
+            "CAMPY_TURN_DATES": "1",
+            "CAMPY_TURN_RERANK": "1",
+            "CAMPY_TURN_RERANK_MODE": "window",
+            "CAMPY_TURN_RERANK_PATH": rerank_model,
+            "CAMPY_LLM_PROVIDER": "ollama",
+            "CAMPY_LLM_MODEL": "llama3.1:8b",
+            "CAMPY_LLM_BASE_URL": "http://127.0.0.1:11434/v1",
+        }
+        if graph_facts_on:
+            base_env.update({
+                "CAMPY_GRAPH_FACTS": "1",
+                "CAMPY_GRAPH_FACTS_SELECTIVE_OBJECTS": "1",
+                "CAMPY_GRAPH_FACTS_SHAPES": "when",
+            })
+        else:
+            base_env.update({
+                "CAMPY_GRAPH_FACTS": "0",
+                "CAMPY_GRAPH_FACTS_SELECTIVE_OBJECTS": "0",
+                "CAMPY_GRAPH_FACTS_SHAPES": "",
+            })
 
     for k, v in base_env.items():
         os.environ[k] = v
@@ -383,7 +412,7 @@ async def main() -> None:
         "--arms",
         nargs="+",
         default=["ctrl_v2", "gf_no_graph_facts", "gf"],
-        choices=["ctrl_v2", "gf_no_graph_facts", "gf"],
+        choices=["flat_rag", "ctrl_v2", "er_8b", "gf_no_graph_facts", "gf"],
     )
     ap.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     ap.add_argument("--data-path", type=Path, default=DEFAULT_DATA_PATH)
@@ -417,6 +446,24 @@ async def main() -> None:
         meta_by_mode["ctrl_v2"] = ctrl_meta
         ollama_stop("llama3.1:8b")
 
+    # Phase 1b: Capture er_8b (8B + entity_resolved_capture + evergreen_taxonomy factorial arm)
+    if "er_8b" in args.arms:
+        ollama_stop(args.judge_model)
+        er8_cfg = build_gf_config()
+        llm_8b_nat = NativeOllamaClient("llama3.1:8b")
+        er8_meta = []
+        for i, it in enumerate(items, 1):
+            m = await capture_store(it, stores_root / "er_8b" / it["question_id"], "er_8b", llm_8b_nat, er8_cfg)
+            er8_meta.append(m)
+            if i % 10 == 0 or i == len(items):
+                print(
+                    f"[capture:er_8b] {i}/{len(items)} last={m['seconds']}s "
+                    f"linked={m['linked_has_object']}/{m['tot_non_attr_obs']} tax={m['tax']}",
+                    flush=True,
+                )
+        meta_by_mode["er_8b"] = er8_meta
+        ollama_stop("llama3.1:8b")
+
     # Phase 2: Capture gf if requested (skips already-captured stores via .captured.json)
     if "gf" in args.arms or "gf_no_graph_facts" in args.arms:
         gf_cfg = build_gf_config()
@@ -437,13 +484,17 @@ async def main() -> None:
     # Phase 3: Answer requested arms with llama3.1:8b
     recs_by_arm: dict[str, list[dict]] = {}
     arm_specs = {
-        "ctrl_v2": ("ctrl_v2", args.root / "ctrl_v2_answers.jsonl", False),
-        "gf_no_graph_facts": ("gf", args.root / "gf_no_graph_facts_answers.jsonl", False),
-        "gf": ("gf", args.root / "gf_answers.jsonl", True),
+        "flat_rag": ("ctrl_v2", args.root / "flat_rag_answers.jsonl", False, True),
+        "ctrl_v2": ("ctrl_v2", args.root / "ctrl_v2_answers.jsonl", False, False),
+        "er_8b": ("er_8b", args.root / "er_8b_answers.jsonl", False, False),
+        "gf_no_graph_facts": ("gf", args.root / "gf_no_graph_facts_answers.jsonl", False, False),
+        "gf": ("gf", args.root / "gf_answers.jsonl", True, False),
     }
     for arm in args.arms:
-        subdir, out_jsonl, gf_on = arm_specs[arm]
-        recs_by_arm[arm] = await answer_arm(items, stores_root, subdir, out_jsonl, arm, gf_on, args.rerank_model)
+        subdir, out_jsonl, gf_on, is_flat = arm_specs[arm]
+        recs_by_arm[arm] = await answer_arm(
+            items, stores_root, subdir, out_jsonl, arm, gf_on, args.rerank_model, flat_rag=is_flat
+        )
     ollama_stop("llama3.1:8b")
 
     # Phase 4: Judge requested arms with official LongMemEval judge
