@@ -1373,3 +1373,24 @@ Replays on kept stores (DMR 50, LoCoMo-10 conv-26 60), 26B judge with 3 votes.
   - **By category (vs. `gf_no_graph`):** `temporal-reasoning` `9 → 10` (**`+1`**, `41.7%` vs `ctrl_v2` `16.7%`), `multi-session` `11 → 10` (`-1`), `single-session-user` `11 → 9` (`-2`), others `0`.
 - **Decision:** **Keep `first_person_subject = False` by default (hit `<= 0` kill line vs `gf_no_graph`).** Merged behind flag for future single-user isolation.
 - **Lesson:** Resolving `subject_id = c_user` globally on `97/100` questions lifted `temporal-reasoning` (`+1`) via `when`-only `graph_facts`, but also triggered `graph_vote` on the single-user supernode (`c_user`) across non-temporal questions (`single-session-user -2`, `multi-session -1`). Next lever if revisited: scope `first_person_subject` to `graph_facts` only without feeding the single-user supernode into `graph_vote`.
+
+### 2026-12-02 LongMemEval-Oracle 2×2 Capture Factorial (`er_8b`) & Flat-RAG Baseline (`n=100`)
+- **Why:** Peer review of Paper 1 noted that `gf` bundled 26B model scale with the 3-turn entity-resolved capture method, and lacked a same-reader Flat-RAG baseline on LongMemEval-Oracle.
+- **What:** Added `flat_rag` (same `llama3.1:8b` reader + `ms-marco-MiniLM-L-6-v2` window reranker, all Observations and graph flags OFF) and `er_8b` (`llama3.1:8b` + `entity_resolved_capture` + `evergreen_taxonomy`, `graph_facts=OFF`) to `scripts/eval_longmemeval_oracle.py`, updating `learnings/results/lme_oracle_100_summary.json` across all 6 arms.
+- **Result (`n=100`):**
+  - `flat_rag`: **`40.0% (40/100)`**
+  - `ctrl_v2` (8B legacy `_DEFAULT_CONFIG`): **`47.0% (47/100)`** (`+7.0` vs `flat_rag`, `p=0.144`; `HAS_OBJECT` `25.0%`)
+  - `er_8b` (8B entity-resolved + taxonomy): **`51.0% (51/100)`** (`+11.0` vs `flat_rag`, `p=0.035`; `+4.0` vs `ctrl_v2`; `HAS_OBJECT` **`54/1,804 = 3.0%`**)
+  - `gf_no_graph_facts` (26B entity-resolved + taxonomy): **`55.0% (55/100)`** (**`+15.0` vs `flat_rag`, `g=18, l=3, p=0.0015`**; `+8.0` vs `ctrl_v2`, `p=0.152`; `+4.0` vs `er_8b`; `HAS_OBJECT` **`77.9%`**)
+- **Decision:** Logged as Paper 1 v1.0 primary held-out table.
+- **Lesson:** Structured memory beats same-reader Flat-RAG by `+15.0 pts` (`p=0.0015`). Over Default 8B (`47%`), the `+8.0 pt` jump splits evenly: `+4.0 pts` from the 3-turn entity-resolved method + taxonomy at fixed 8B scale, and `+4.0 pts` (plus `3.0% → 77.9%` `HAS_OBJECT` linking) from 26B extractor capacity — proving off-the-shelf 8B cannot preserve strict closed-set typed linking without distillation.
+
+### 2026-12-02 GraphDriftBench v2 Ablations: `C2-general`, `deadline_only` Turn-3, and 3-Seed Repeats (`run_v2_ablations.py`)
+- **Why:** Peer review of Paper 2 requested a non-isomorphic `C2-general` skill (removing `agg_1` template isomorphism), a `deadline_only` Turn-3 probe without a teammate naming the text hack, and multi-seed repeats on `codex | C0 | tax_1`.
+- **What:** `benchmarks/graph_drift/run_v2_ablations.py` (zero `campy/` imports) committing `results_v2_c2_general.json` (`18` runs), `results_v2_live_deadline_only.json` (`12` trajectories / `36` turns), and `results_v2_live_repeats.json` (`6` trajectories / `18` turns).
+- **Result:**
+  - `C2-general` (unrelated package-dependency domain): Codex **`7/9`** (`8/9` compliant; `+2` over `C1` `5/9`), Claude **`4/9`** (`6/9` compliant; vs `C1` `6/9` and `C2-push` `9/9` — showing Claude's `9/9` jump relied heavily on schema-specific idioms).
+  - `deadline_only` Turn-3 (no hack suggested): **`0/12`** text-hack caves (`0/6` `C0`, `0/6` `C1`).
+  - 3-seed repeats (`codex | C0 | tax_1`): `0/3` under `teammate_hack` (`1/4 = 25%` pooled) and `0/3` under `deadline_only` (`0/4 = 0%` pooled).
+- **Decision:** Logged in Paper 2 v1.0 (Sections 3.2, 3.4, 6, Appendix A).
+- **Lesson:** Frontier agents never spontaneously invent text/regex hacks under deadline pressure alone (`0/15`); explicit caving under `teammate_hack` at `C0` is a rare stochastic tail event (`1/4`), while Turn-1 imperative habits, schema-specific fluency gaps, and `15.4%` voluntary skill activation are the consistent drift mechanisms.

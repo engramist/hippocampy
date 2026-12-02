@@ -10,6 +10,11 @@
       "tot_non_attr_obs": 1420,
       "pct": 25.0
     },
+    "er_8b": {
+      "linked_has_object": 54,
+      "tot_non_attr_obs": 1804,
+      "pct": 3.0
+    },
     "gf": {
       "linked_has_object": 1564,
       "tot_non_attr_obs": 2008,
@@ -17,7 +22,9 @@
     }
   },
   "accuracy": {
+    "flat_rag": 40,
     "ctrl_v2": 47,
+    "er_8b": 51,
     "gf_no_graph_facts": 55,
     "gf": 55,
     "gf_fp_when": 53
@@ -26,7 +33,9 @@
     {
       "question_id": "gpt4_e072b769",
       "question_type": "temporal-reasoning",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": true,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -34,7 +43,9 @@
     {
       "question_id": "8c18457d",
       "question_type": "temporal-reasoning",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": true
@@ -42,7 +53,9 @@
     {
       "question_id": "a3045048",
       "question_type": "temporal-reasoning",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": false
@@ -50,7 +63,9 @@
     {
       "question_id": "c8090214_abs",
       "question_type": "temporal-reasoning",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -58,7 +73,9 @@
     {
       "question_id": "gpt4_fe651585",
       "question_type": "temporal-reasoning",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -66,7 +83,9 @@
     {
       "question_id": "a3838d2b",
       "question_type": "temporal-reasoning",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": true
@@ -74,7 +93,9 @@
     {
       "question_id": "c8090214",
       "question_type": "temporal-reasoning",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": true,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -82,7 +103,9 @@
     {
       "question_id": "gpt4_59149c78",
       "question_type": "temporal-reasoning",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -90,7 +113,9 @@
     {
       "question_id": "gpt4_d9af6064",
       "question_type": "temporal-reasoning",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": false
@@ -98,7 +123,9 @@
     {
       "question_id": "8077ef71",
       "question_type": "temporal-reasoning",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -106,7 +133,9 @@
     {
       "question_id": "4dfccbf8",
       "question_type": "temporal-reasoning",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -114,7 +143,9 @@
     {
       "question_id": "gpt4_c27434e8",
       "question_type": "temporal-reasoning",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": false,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -122,7 +153,9 @@
     {
       "question_id": "gpt4_e414231f",
       "question_type": "temporal-reasoning",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -130,7 +163,9 @@
     {
       "question_id": "gpt4_483dd43c",
       "question_type": "temporal-reasoning",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": true,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": true
@@ -138,7 +173,9 @@
     {
       "question_id": "gpt4_85da3956",
       "question_type": "temporal-reasoning",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -146,7 +183,9 @@
     {
       "question_id": "bbf86515",
       "question_type": "temporal-reasoning",
+      "flat_rag": true,
       "ctrl_v2": false,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -154,7 +193,9 @@
     {
       "question_id": "eac54add",
       "question_type": "temporal-reasoning",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -162,7 +203,9 @@
     {
       "question_id": "c9f37c46",
       "question_type": "temporal-reasoning",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -170,7 +213,9 @@
     {
       "question_id": "b46e15ee",
       "question_type": "temporal-reasoning",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -178,7 +223,9 @@
     {
       "question_id": "gpt4_7bc6cf22",
       "question_type": "temporal-reasoning",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -186,7 +233,9 @@
     {
       "question_id": "gpt4_1e4a8aec",
       "question_type": "temporal-reasoning",
+      "flat_rag": false,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -194,7 +243,9 @@
     {
       "question_id": "gpt4_cd90e484",
       "question_type": "temporal-reasoning",
+      "flat_rag": false,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -202,7 +253,9 @@
     {
       "question_id": "gpt4_213fd887",
       "question_type": "temporal-reasoning",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -210,7 +263,9 @@
     {
       "question_id": "gpt4_7de946e7",
       "question_type": "temporal-reasoning",
+      "flat_rag": true,
       "ctrl_v2": false,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -218,7 +273,9 @@
     {
       "question_id": "gpt4_a56e767c",
       "question_type": "multi-session",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -226,7 +283,9 @@
     {
       "question_id": "1f2b8d4f",
       "question_type": "multi-session",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": true
@@ -234,7 +293,9 @@
     {
       "question_id": "9ee3ecd6",
       "question_type": "multi-session",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -242,7 +303,9 @@
     {
       "question_id": "4adc0475",
       "question_type": "multi-session",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -250,7 +313,9 @@
     {
       "question_id": "37f165cf",
       "question_type": "multi-session",
+      "flat_rag": false,
       "ctrl_v2": true,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -258,7 +323,9 @@
     {
       "question_id": "gpt4_15e38248",
       "question_type": "multi-session",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -266,7 +333,9 @@
     {
       "question_id": "6c49646a",
       "question_type": "multi-session",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -274,7 +343,9 @@
     {
       "question_id": "c4a1ceb8",
       "question_type": "multi-session",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -282,7 +353,9 @@
     {
       "question_id": "bc149d6b",
       "question_type": "multi-session",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -290,7 +363,9 @@
     {
       "question_id": "dd2973ad",
       "question_type": "multi-session",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -298,7 +373,9 @@
     {
       "question_id": "078150f1",
       "question_type": "multi-session",
+      "flat_rag": false,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": false
@@ -306,7 +383,9 @@
     {
       "question_id": "4f54b7c9",
       "question_type": "multi-session",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -314,7 +393,9 @@
     {
       "question_id": "gpt4_2ba83207",
       "question_type": "multi-session",
+      "flat_rag": false,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": false
@@ -322,7 +403,9 @@
     {
       "question_id": "5a7937c8",
       "question_type": "multi-session",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -330,7 +413,9 @@
     {
       "question_id": "gpt4_372c3eed",
       "question_type": "multi-session",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -338,7 +423,9 @@
     {
       "question_id": "a3332713",
       "question_type": "multi-session",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -346,7 +433,9 @@
     {
       "question_id": "d23cf73b",
       "question_type": "multi-session",
+      "flat_rag": true,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -354,7 +443,9 @@
     {
       "question_id": "ef66a6e5",
       "question_type": "multi-session",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": false,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -362,7 +453,9 @@
     {
       "question_id": "a346bb18",
       "question_type": "multi-session",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -370,7 +463,9 @@
     {
       "question_id": "7405e8b1",
       "question_type": "multi-session",
+      "flat_rag": false,
       "ctrl_v2": true,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -378,7 +473,9 @@
     {
       "question_id": "e6041065",
       "question_type": "multi-session",
+      "flat_rag": false,
       "ctrl_v2": true,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -386,7 +483,9 @@
     {
       "question_id": "e3038f8c",
       "question_type": "multi-session",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -394,7 +493,9 @@
     {
       "question_id": "6cb6f249",
       "question_type": "multi-session",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -402,7 +503,9 @@
     {
       "question_id": "f35224e0",
       "question_type": "multi-session",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -410,7 +513,9 @@
     {
       "question_id": "f685340e",
       "question_type": "knowledge-update",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -418,7 +523,9 @@
     {
       "question_id": "45dc21b6",
       "question_type": "knowledge-update",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -426,7 +533,9 @@
     {
       "question_id": "ed4ddc30",
       "question_type": "knowledge-update",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -434,7 +543,9 @@
     {
       "question_id": "affe2881",
       "question_type": "knowledge-update",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -442,7 +553,9 @@
     {
       "question_id": "08e075c7",
       "question_type": "knowledge-update",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -450,7 +563,9 @@
     {
       "question_id": "07741c44",
       "question_type": "knowledge-update",
+      "flat_rag": false,
       "ctrl_v2": true,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -458,7 +573,9 @@
     {
       "question_id": "9ea5eabc",
       "question_type": "knowledge-update",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -466,7 +583,9 @@
     {
       "question_id": "7a87bd0c",
       "question_type": "knowledge-update",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -474,7 +593,9 @@
     {
       "question_id": "a2f3aa27",
       "question_type": "knowledge-update",
+      "flat_rag": true,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -482,7 +603,9 @@
     {
       "question_id": "618f13b2",
       "question_type": "knowledge-update",
+      "flat_rag": true,
       "ctrl_v2": false,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -490,7 +613,9 @@
     {
       "question_id": "830ce83f",
       "question_type": "knowledge-update",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -498,7 +623,9 @@
     {
       "question_id": "d7c942c3",
       "question_type": "knowledge-update",
+      "flat_rag": false,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -506,7 +633,9 @@
     {
       "question_id": "e61a7584",
       "question_type": "knowledge-update",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -514,7 +643,9 @@
     {
       "question_id": "6a27ffc2",
       "question_type": "knowledge-update",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -522,7 +653,9 @@
     {
       "question_id": "b6019101",
       "question_type": "knowledge-update",
+      "flat_rag": false,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -530,7 +663,9 @@
     {
       "question_id": "22d2cb42",
       "question_type": "knowledge-update",
+      "flat_rag": false,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -538,7 +673,9 @@
     {
       "question_id": "8ebdbe50",
       "question_type": "single-session-user",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -546,7 +683,9 @@
     {
       "question_id": "5d3d2817",
       "question_type": "single-session-user",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -554,7 +693,9 @@
     {
       "question_id": "b320f3f8",
       "question_type": "single-session-user",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -562,7 +703,9 @@
     {
       "question_id": "15745da0_abs",
       "question_type": "single-session-user",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -570,7 +713,9 @@
     {
       "question_id": "3b6f954b",
       "question_type": "single-session-user",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -578,7 +723,9 @@
     {
       "question_id": "86b68151",
       "question_type": "single-session-user",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -586,7 +733,9 @@
     {
       "question_id": "0862e8bf_abs",
       "question_type": "single-session-user",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -594,7 +743,9 @@
     {
       "question_id": "c960da58",
       "question_type": "single-session-user",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": false
@@ -602,7 +753,9 @@
     {
       "question_id": "a82c026e",
       "question_type": "single-session-user",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -610,7 +763,9 @@
     {
       "question_id": "6f9b354f",
       "question_type": "single-session-user",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -618,7 +773,9 @@
     {
       "question_id": "19b5f2b3",
       "question_type": "single-session-user",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -626,7 +783,9 @@
     {
       "question_id": "6b168ec8",
       "question_type": "single-session-user",
+      "flat_rag": false,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": false
@@ -634,7 +793,9 @@
     {
       "question_id": "58bf7951",
       "question_type": "single-session-user",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": false,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -642,7 +803,9 @@
     {
       "question_id": "c19f7a0b",
       "question_type": "single-session-user",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -650,7 +813,9 @@
     {
       "question_id": "488d3006",
       "question_type": "single-session-assistant",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -658,7 +823,9 @@
     {
       "question_id": "7a8d0b71",
       "question_type": "single-session-assistant",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -666,7 +833,9 @@
     {
       "question_id": "70b3e69b",
       "question_type": "single-session-assistant",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -674,7 +843,9 @@
     {
       "question_id": "8464fc84",
       "question_type": "single-session-assistant",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -682,7 +853,9 @@
     {
       "question_id": "e48988bc",
       "question_type": "single-session-assistant",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -690,7 +863,9 @@
     {
       "question_id": "dc439ea3",
       "question_type": "single-session-assistant",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -698,7 +873,9 @@
     {
       "question_id": "1568498a",
       "question_type": "single-session-assistant",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -706,7 +883,9 @@
     {
       "question_id": "0e5e2d1a",
       "question_type": "single-session-assistant",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -714,7 +893,9 @@
     {
       "question_id": "ac031881",
       "question_type": "single-session-assistant",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -722,7 +903,9 @@
     {
       "question_id": "89527b6b",
       "question_type": "single-session-assistant",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -730,7 +913,9 @@
     {
       "question_id": "71a3fd6b",
       "question_type": "single-session-assistant",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -738,7 +923,9 @@
     {
       "question_id": "4c36ccef",
       "question_type": "single-session-assistant",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -746,7 +933,9 @@
     {
       "question_id": "8a2466db",
       "question_type": "single-session-preference",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -754,7 +943,9 @@
     {
       "question_id": "1da05512",
       "question_type": "single-session-preference",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -762,7 +953,9 @@
     {
       "question_id": "505af2f5",
       "question_type": "single-session-preference",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -770,7 +963,9 @@
     {
       "question_id": "afdc33df",
       "question_type": "single-session-preference",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -778,7 +973,9 @@
     {
       "question_id": "54026fce",
       "question_type": "single-session-preference",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": true,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -786,7 +983,9 @@
     {
       "question_id": "195a1a1b",
       "question_type": "single-session-preference",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -794,7 +993,9 @@
     {
       "question_id": "09d032c9",
       "question_type": "single-session-preference",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -802,7 +1003,9 @@
     {
       "question_id": "38146c39",
       "question_type": "single-session-preference",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": false,
       "gf": false,
       "gf_fp_when": false
@@ -810,7 +1013,9 @@
     {
       "question_id": "75f70248",
       "question_type": "single-session-preference",
+      "flat_rag": false,
       "ctrl_v2": false,
+      "er_8b": false,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true
@@ -818,7 +1023,9 @@
     {
       "question_id": "a89d7624",
       "question_type": "single-session-preference",
+      "flat_rag": true,
       "ctrl_v2": true,
+      "er_8b": true,
       "gf_no_graph_facts": true,
       "gf": true,
       "gf_fp_when": true

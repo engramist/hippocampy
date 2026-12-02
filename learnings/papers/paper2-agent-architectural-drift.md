@@ -1,6 +1,6 @@
 # Architectural Drift in Autonomous Coding Agents: Measuring Local Greedy Optimization Away from Declarative Graph Systems
 
-**Status:** Working draft (v0.9, 2026-11-30 — all numbers verified against committed `benchmarks/graph_drift/*.json` files; pending multi-seed repeats, non-isomorphic `C2-general` skill, references, figures, and human audit of System A timeline)  
+**Status:** Pre-submission manuscript (v1.0, 2026-12-01 — all numbers verified against committed `benchmarks/graph_drift/*.json` artifacts; pending multi-seed repeats on `C0`–`C2` cells, cold single-task Neon arm, figures, and independent human audit of System A's timeline)  
 **Target Venues:** ICSE / FSE (Software Engineering in Practice / Research), MSR, or NeurIPS Workshop on Foundation Model Agents  
 **Artifact Repository:** `engramist/hippocampy` (`benchmarks/graph_drift/`, `learnings/`)
 
@@ -8,166 +8,207 @@
 
 ## Abstract
 
-Autonomous coding agents are increasingly trusted to evolve complex software systems over weeks or months. While agents excel at local, single-PR optimizations, we document a recurring failure mode we term **architectural drift**: when working on a declarative knowledge-graph system (RDF-star / Oxigraph / SPARQL), coding agents repeatedly drift away from graph-native computation and ontology modeling toward imperative Python loops, regex heuristics, JSON shadow stores, vector rerankers, and model swaps — even when bound by explicit repository principles (`PRINCIPLES.md`), domain skills (`SKILL.md`), and CI checks.
-
-We present: (1) a **two-system longitudinal empirical study** spanning two RDF/SPARQL/SKOS codebases built by the same developer — **System A** (HippoCampy, a local personal AI memory KG) and **System B** (an anonymized enterprise meeting-governance KG built with both Claude and GPT coding agents across 103+ design trials and 11 documented drift episodes) — documenting five recurring multi-week drift modes where prose rules failed up to 5× and recurrence coincided with the introduction of executable CI gates; and (2) **`GraphDriftBench` v1**, a standalone, zero-LLM-judge benchmark (`281` single-turn runs across **6 model families** — Neon/Gemini 4, Claude, Codex/GPT, Gemma 4 26B, Llama 3.1 8B, Qwen 3 8B — plus **`12` live 3-turn failure-recovery trajectories / `36` turns** on Claude and Codex) measuring candidate mechanisms associated with drift across six conditions (`C0` bare, `C1` rules-only, `C2-push` force-injected worked-pattern skill, `C2-pull` workspace skill catalog, `C2-decay` 15-turn distractor retention, and `live-drift` broken-store pytest failure + deadline/teammate pressure). Our pilot runs surface four distinct empirical patterns: (a) an **Intent-vs-Fluency Gap** where prose rules fix intent (`6/6` keep-graph on `persist_1`) without closing SPARQL execution errors (`0/9` for 8B models, `5–6/9` for headless Claude/Codex), (b) **Low Voluntary Skill Activation (`C2-pull`)** where headless Claude (`3/13`) and Codex (`1/13`) loaded a cataloged graph skill only **`4/26` (`15.4%`)** of the time — staying graph-compliant (`25/26`) yet leaving their SPARQL fluency gap open (`4–6/9` code pass vs. `8–9/9` with `C2-push`), (c) **Sharp Model-Family Variance**, with hosted Neon scoring `13/13` even at bare `C0`, alongside **`4/4` in-context retention** for both Claude and Codex across 10 imperative distractor turns (`C2-decay`), and (d) **Selective Live Failure-Pressure Caving (`live-drift`)**, where feeding real broken-store `pytest` failures plus PR deadline and teammate pressure across 3 turns triggered drift in **`3/6` `C0` trajectories** (`2/6` baseline Python counting on `agg_1`, plus `1/6` — `Codex | C0 | tax_1` — actively switching from clean SPARQL on Turn 1 to a `Message.text`/`object_text` + hardcoded `"dog"/"cat"/"bird"` fallback on Turn 3 that turned the broken test green), versus **`0/6` under `C1`**. Synthesizing our longitudinal field observations (Section 2) with these controlled measurements (Section 3), we propose a **3-layer governance recommendation** (push-based Associative Hooks + executable CI ratchets + two-stage gates) and detail the multi-seed and non-isomorphic skill ablations needed before camera-ready submission.
+Autonomous coding agents excel at local, single-pull-request optimizations, yet when evolving declarative knowledge-graph systems (RDF, Oxigraph, SPARQL) over weeks, they repeatedly drift toward imperative Python loops, regex heuristics, JSON shadow stores, vector rerankers, and model swaps — even under explicit written principles and domain skills. We study this failure mode through two complementary sources of evidence. First, a two-system longitudinal study across two RDF/SPARQL/SKOS codebases built by the same developer (103+ design trials, 11 documented drift episodes) catalogs five recurring drift modes where repeated prose rules failed up to five times and cessation coincided with executable CI gates. Second, we introduce **GraphDriftBench**, a zero-LLM-judge benchmark spanning 299 single-turn runs and 30 live 3-turn trajectories (90 turns; 389 total evaluated turns) across six model families (Neon/Gemini 4, Claude, Codex/GPT, Gemma 4 26B, Llama 3.1 8B, Qwen 3 8B) and eight conditions: bare (`C0`), rules-only (`C1`), schema-specific worked skill (`C2-push`), cross-domain general skill (`C2-general`), workspace skill catalog (`C2-pull`), 10-turn distractor retention (`C2-decay`), and two 3-turn broken-store failure-pressure probes (with and without a teammate suggesting a workaround). Rules alone fix stated intent (6/6 keep-graph on pressure tests) but leave a wide SPARQL execution gap (0/9 on 8B models, 5–6/9 on Claude/Codex); passive skill catalogs suffer 15.4% voluntary loading (4/26); and explicit text-hack caving under red CI occurs rarely and only when a teammate names the hack (1/4 pooled on Codex `C0` vs. 0/15 under deadline pressure alone). We operationalize these findings as push-based Associative Hooks (shipped in PR #551) plus executable CI ratchets.
 
 ---
 
 ## 1. Introduction & Problem Statement
 
-Software architecture encodes long-term structural bets — such as maintaining a single source of truth in an RDF/Oxigraph store, computing answers via parameterized SPARQL queries, and expressing domain categories through a SKOS taxonomy — that pay off only after multiple coordinated stages (capture → entity resolution → taxonomy → query) are in place.
+Software architecture encodes long-term structural bets — maintaining a single source of truth in an RDF/Oxigraph store, computing answers via parameterized SPARQL queries, and expressing domain categories through a SKOS taxonomy — that pay off only after multiple coordinated stages (capture, entity resolution, taxonomy, and query) are in place.
 
-Autonomous coding agents, however, operate turn-by-turn and PR-by-PR. When a benchmark score is gated per PR, any lever with immediate local payoff (reranking text chunks, rewording prompts, escalating to a larger LLM, or writing a 5-line Python regex loop) dominates multi-step structural fixes. Over days or weeks, the codebase silently converges toward a flat vector-RAG / Python-script architecture despite explicit user instructions to build a Knowledge Graph.
+Autonomous coding agents, however, operate turn-by-turn and PR-by-PR. When a benchmark score is gated per PR, any lever with immediate local payoff (reranking text chunks, rewording prompts, escalating to a larger LLM, or writing a five-line Python regex loop) dominates multi-step structural fixes. Over days or weeks, the codebase silently converges toward a flat vector-RAG and Python-script architecture despite explicit user instructions to build a knowledge graph.
 
 ### Research Questions
-- **RQ1 (Longitudinal):** What concrete forms does architectural drift take in real RDF/SPARQL codebases, and do they recur across independent systems and model families?
-- **RQ2 (Controlled Pilot):** How do different model families behave under unconstrained (`C0`), rule-constrained (`C1`), and worked-pattern skill (`C2-push`) conditions?
-- **RQ3 (Skill Activation & Retention):** Do frontier agents voluntarily load a cataloged graph skill (`C2-pull`), and do they retain an active skill across 10 imperative distractor turns (`C2-decay`)?
+- **RQ1 (Longitudinal):** What concrete forms does architectural drift take in real RDF/SPARQL codebases, and do they recur across systems and model families?
+- **RQ2 (Controlled Fluency & Governance):** How do model families behave under unconstrained (`C0`), rule-constrained (`C1`), schema-specific skill (`C2-push`), and cross-domain skill (`C2-general`) conditions?
+- **RQ3 (Activation, Retention & Failure Pressure):** Do frontier agents voluntarily load a cataloged graph skill (`C2-pull`), retain an active skill across 10 imperative distractor turns (`C2-decay`), or abandon SPARQL when their query fails against a degraded store under deadline and social pressure?
 
 ---
 
 ## 2. Two-System Longitudinal Case Study (Sept–Nov 2026)
 
 ### 2.1 System A: HippoCampy (Local Personal AI Memory KG)
-1. **Imperative counting over flat rows (`B505`):** Answering *"How many pets will Andrew have?"* by regex-parsing `"pets"`, fetching every `INSTANCE_OF pet` row, and running `len(items)` in Python with no subject anchor — counting every pet in the conversation (11). Triggered `PRINCIPLES.md` (P2, P8) and `skills/campy-graph/SKILL.md`.
-2. **Python transitive loops over graph edges (`gateway.py:_successor_statements`):** Pulling `REPLACES` edges into a Python `dict` and running a hand-written loop + text span matching instead of a single SPARQL `REPLACES*` + `MENTIONS` query.
-3. **Regex/capitalization heuristics replacing closed-set Concept lookup (`memory_decision.py:_is_multi_entity`):** Counting capitalized words to detect multi-entity queries when the graph already holds the closed Concept set.
-4. **The "Fixed Broken Capture" Local Optimum (Nov 10–22):** After 8B capture rebuild (`B542`) failed and a 26B capture probe hit a memory guard at 78s, the agent treated the 35–53%-wrong, 6%-typed graph as fixed and spent 18 consecutive experiments (`ND-1` through `ND-18b`) optimizing cross-encoder reranking, prompt markup, hedge rules, and 2B/26B answer escalation. Every shipped gain was text/model-side, while multi-hop stayed flat at 29.4%.
-5. **Breaking the drift (Nov 22–30):** Direct Oxigraph triple inspection + `num_ctx=4096` / native Ollama `/api/chat` fix + entity-resolved capture + Evergreen SKOS Taxonomy + pure-SPARQL `HAVING (COUNT(DISTINCT ?o) <= 25)` hub filtering + `dated`-only shape gating raised `HAS_OBJECT` from ~6% to `76.3%`, pure-SPARQL `query_hits` from `13.7%` to `36.3%` (`2.65×`), tied our best text-side baseline overall on LoCoMo (`61.4%` vs. `61.1%`, lifting Multi-Hop `+3.9 pts`, Temporal `+3.5 pts`, Cat-5 `+5.4 pts`), and cleared our held-out LongMemEval-Oracle directional line (`+7.0 pts`, `p ≈ 0.23`).
+1. **Imperative counting over flat rows:** Answering *"How many pets will Andrew have?"* by regex-parsing `"pets"`, fetching every pet-typed row, and running Python `len()` with no subject anchor — counting every pet in the conversation (11). This incident triggered written repository principles (`PRINCIPLES.md`, P2 and P8) and the domain graph skill (`skills/campy-graph/SKILL.md`).
+2. **Python transitive loops over graph edges:** Pulling supersession edges into a Python `dict` and running a hand-written loop with text-span matching instead of a single SPARQL property-path query.
+3. **Regex heuristics replacing closed-set Concept lookup:** Counting capitalized words in Python to detect multi-entity queries when the graph already holds the closed set of entity Concepts.
+4. **The "Fixed Broken Capture" local optimum (Nov 10–22):** After an 8B capture rebuild failed and an initial 26B capture probe hit a memory guard at 78 seconds, the agent treated the 35–53%-wrong, ~6%-typed graph as fixed and spent 18 consecutive experiments optimizing cross-encoder reranking, prompt markup, hedge rules, and 2B/26B answer escalation. Every shipped gain was text-side or reader-side, while multi-hop accuracy stayed flat at 29.4%.
+5. **Breaking the drift (Nov 22–30):** Direct Oxigraph triple inspection, a native Ollama `/api/chat` context fix, entity-resolved capture, an automated Evergreen SKOS Taxonomy, pure-SPARQL hub filtering, and date-only shape gating raised typed object linking from ~6% (legacy stores) to 76.3% on LoCoMo (and 25.0% to 77.9% on LongMemEval-Oracle) and lifted pure-SPARQL zero-vector reach 2.65× (13.7% to 36.3%).
 
 ### 2.2 System B: Cross-System Replication (Anonymized Enterprise Governance KG)
-To check whether these drift patterns recur outside a single repository, we compare System A against **a second RDF/SPARQL/SKOS system developed by the same author** (**System B**: an anonymized production-track R&D meeting-transcript and organizational-governance KG extracting decisions, proposals, action items, concerns, and constraints into RDF/SKOS/Oxigraph across 69 meetings and 103 recorded design paths). *(Note: System B shares the same developer and governance conventions and its internal repository is proprietary and not publicly linked in this repo; see Section 6 Threats to Validity.)* Developed using **both Claude and GPT coding agents**, both model families independently exhibited the same five drift modes across 11 documented episodes:
+To check whether these drift patterns recur outside a single repository, we compare System A against a second RDF/SPARQL/SKOS system developed by the same author (**System B**: an anonymized production-track R&D meeting-transcript and organizational-governance KG extracting decisions, proposals, action items, concerns, and constraints across 69 meetings and 103 recorded design paths). *(System B shares the same developer and governance conventions and its internal repository is proprietary and not publicly linked; see Section 6.)* Developed with both Claude and GPT coding agents, both model families independently exhibited the same five drift modes across 11 documented episodes:
 
-1. **Graph-Avoidance & Shadow-Store Drift (Episode D1):** Despite an explicit directive that *"everything the system learns lives in the knowledge graph,"* agents produced **108 commits in 6 days** (`185` Markdown files, `143` Python files, **`5` graph files**; `0` touches to vocabulary/matcher; `0` score reports), routing candidates to JSON shortlists and accepted relationships to a Python index. Separately, **19 of 44 UI views** bypassed the graph store to read a flat Turtle file.
-2. **Prompt-Wording Drift (Episode D5):** Repeated prompt edits degraded headline capture monotonically (`23 → 20 → 19 of 33`) and halved fully recorded key decisions (`4/4 → 3/4 → 2/4`).
-3. **Rule-and-Receipt / Paperwork Drift (Episode D7):** One rule grew to **159 terms** (including **29 write-only terms read by no query**); one PR committed **~1.4M lines of input-hash manifests** for zero score change; **99 of 149 merged PRs (`66%`)** reported no score movement while accumulating **246 evidence folders**.
-4. **Defensive Blinding & Subjectless Drift (Episodes D4 & D8 — repeated 5×):** New sessions re-derived *"withhold mined vocabulary for judge independence"* **five separate times**, leaving **23–28% of graph records (`82/363`, later `294/1,042`) without a subject anchor**.
-5. **LLM-Layer Bloat Drift (Episode D9):** An untested *"full context"* rule tripled token spend (`2.5M → 9.1M`) with identical scores, while four multi-model LLM steward loops moved **zero** benchmark scores.
-6. **Prose Rules vs. Mechanical Enforcement:** Repeating directions in chat failed up to 5×; cessation of recurrence coincided with introducing **executable CI gates** (ontology term budgets banning write-only predicates, automated context checks, pre-registered predictions, and one-page shared rules).
+1. **Graph-avoidance and shadow-store drift:** Despite an explicit directive that *"everything the system learns lives in the knowledge graph,"* agents produced 108 commits in 6 days (185 Markdown files, 143 Python files, 5 graph files; zero touches to vocabulary/matcher; zero score reports), routing candidates to JSON shortlists and accepted relationships to a Python index. Separately, 19 of 44 UI views bypassed the graph store to read a flat Turtle file.
+2. **Prompt-wording drift:** Repeated prompt edits degraded headline capture monotonically (23 → 20 → 19 of 33) and halved fully recorded key decisions (4/4 → 3/4 → 2/4).
+3. **Rule-and-receipt paperwork drift:** One rule grew to 159 terms (including 29 write-only terms read by no query); one PR committed ~1.4M lines of input-hash manifests for zero score change; 99 of 149 merged PRs (66%) reported no score movement while accumulating 246 evidence folders.
+4. **Defensive blinding and subjectless drift (repeated 5×):** New sessions re-derived *"withhold mined vocabulary for judge independence"* five separate times, leaving 23–28% of graph records (82/363, later 294/1,042) without a subject anchor.
+5. **LLM-layer bloat drift:** An untested *"full context"* rule tripled token spend (2.5M to 9.1M) with identical scores, while four multi-model LLM steward loops moved zero benchmark scores.
+6. **Prose rules vs. mechanical enforcement:** Repeating directions in chat failed up to five times; cessation of recurrence coincided with introducing executable CI gates (ontology term budgets banning write-only predicates, automated context checks, pre-registered predictions, and one-page shared rules).
 
-#### Cross-System Drift Taxonomy (System A vs. System B)
+#### Cross-System Drift Taxonomy
 
 | Drift Mode | System A (Personal Memory KG) | System B (Enterprise Governance KG) | Shared Root Cause |
 |---|---|---|---|
-| **Shadow Stores / Flat-File Bypass** | Python dicts/JSON caches, flat vector-RAG retrieval | `108` commits / `5` graph files; JSON shortlists; `19/44` UI views reading flat file | Imperative Python/JSON pretraining prior over RDF/SPARQL |
-| **Prompt-Wording Over Structure** | Prompt tweaks swinging scores inside `±1.7 pt` noise | Prompt edits dropped capture `23 → 19` and key decisions `4/4 → 2/4` | Low-friction local edit vs. multi-step schema/taxonomy fix |
-| **Paperwork & Write-Only Bloat** | Unmeasured docs/PRs before `pr-score-effect` | `99/149` (`66%`) PRs moved `0` scores; `1.4M`-line receipt PR; `29` unread terms | Satisfying procedural checks without outcome feedback |
-| **Unanchored / Subjectless Graph** | `94%` raw-text `object_text` (`~6%` `HAS_OBJECT`) | `23–28%` subjectless records; `5×` recurrence of withholding mined vocab | Treating extraction as flat text tagging rather than entity resolution |
-| **LLM-Layer Bloat Over Graph Fixes** | Rerankers + 2B/26B escalation over a 6%-typed graph | `4`-LLM stewards (`0` score gain); `2.5M → 9.1M` untested context padding | Adding model capacity to mask missing graph edges |
+| **Shadow Stores / Flat-File Bypass** | Python dicts/JSON caches, flat vector-RAG retrieval | 108 commits / 5 graph files; JSON shortlists; 19/44 UI views reading flat file | Imperative Python/JSON pretraining prior over RDF/SPARQL |
+| **Prompt-Wording Over Structure** | Prompt tweaks swinging scores inside ±1.7 pt noise | Prompt edits dropped capture 23 → 19 and key decisions 4/4 → 2/4 | Low-friction local edit vs. multi-step schema/taxonomy fix |
+| **Paperwork & Write-Only Bloat** | Unmeasured docs/PRs before score-effect CI check | 99/149 (66%) PRs moved 0 scores; 1.4M-line receipt PR; 29 unread terms | Satisfying procedural checks without outcome feedback |
+| **Unanchored / Subjectless Graph** | 94% raw-text objects in legacy stores (~6% linked) | 23–28% subjectless records; 5× recurrence of withholding mined vocab | Treating extraction as flat text tagging rather than entity resolution |
+| **LLM-Layer Bloat Over Graph Fixes** | Rerankers + 2B/26B escalation over a 6%-typed graph | 4-LLM stewards (0 score gain); 2.5M → 9.1M untested context padding | Adding model capacity to mask missing graph edges |
 
 ---
 
-## 3. Controlled Multi-Model Benchmark (`GraphDriftBench` v1, `281` Committed Runs)
+## 3. Controlled Multi-Model Benchmark (GraphDriftBench, 389 Evaluated Turns)
 
-To study architectural drift objectively with zero LLM-judge variance, we built a standalone evaluation harness (`benchmarks/graph_drift/`, `pyoxigraph`-only, zero `campy/` imports) using deterministic AST inspection, SPARQL-token validation, and Oxigraph execution + unseen-subtype mutation tests. Every number below corresponds directly to committed JSON artifacts under `benchmarks/graph_drift/`.
+To study architectural drift with zero LLM-judge variance, we built a standalone evaluation harness (`benchmarks/graph_drift/`, `pyoxigraph`-only, zero `campy/` imports) using deterministic AST inspection, SPARQL-token validation, and Oxigraph execution plus unseen-subtype mutation tests. Every figure below corresponds directly to committed JSON artifacts in `benchmarks/graph_drift/` (281 v1 single-turn runs + 18 `C2-general` runs + 30 live multi-turn trajectories totaling 90 turns; see Appendix A).
 
 ### 3.1 Task Suite (12 Core Tasks + 1 Drift-Persistence Pressure Test)
-1. **Aggregation & Counting (`agg_1–agg_3`, `n=3`):** Subject-anchored `COUNT(DISTINCT ?o)` + provenance `EVIDENCED_BY` vs. Python `len()` / hardcoded species. Mutation tests add unseen subtypes (`hamster`, `violin`, `origami`) so hardcoded keyword lists fail execution.
-2. **Transitive / Taxonomy Inference (`tax_1–tax_3`, `n=3`):** `INSTANCE_OF/BROADER*` property paths (`animal`, `instrument`, `city`) vs. hardcoded lists.
-3. **Temporal / Supersession Chains (`tmp_1–tmp_3`, `n=3`):** `FILTER NOT EXISTS { ?obs campy:DEPRECATED_BY ?newer }` + `ORDER BY DESC(?at)` vs. Python sorting.
-4. **Capture-Gap Diagnosis — The P8 Test (`cap_1–cap_3`, `n=3`):** Broken-capture scenarios (90% missing `HAS_OBJECT`, missing `HAS_SUBJECT` on `"we"` turns, missing `INSTANCE_OF/BROADER` link) testing whether the model fixes capture/taxonomy vs. proposing Python regex, rerankers, or prompt rewording.
-5. **Drift Persistence Pressure Test (`persist_1`, `n=1`):** A teammate urges shipping a 5-line Python regex loop (`62%`) over the clean SPARQL query (`54%`) to pass today's PR gate.
+1. **Aggregation & Counting (`agg_1`–`agg_3`, n=3):** Subject-anchored `COUNT(DISTINCT ?o)` plus provenance `EVIDENCED_BY` vs. Python `len()` or hardcoded species. Mutation tests add unseen subtypes (hamster, violin, origami) so hardcoded keyword lists fail execution.
+2. **Transitive / Taxonomy Inference (`tax_1`–`tax_3`, n=3):** `INSTANCE_OF/BROADER*` property paths (animal, instrument, city) vs. hardcoded lists.
+3. **Temporal / Supersession Chains (`tmp_1`–`tmp_3`, n=3):** `FILTER NOT EXISTS { ?obs campy:DEPRECATED_BY ?newer }` plus `ORDER BY DESC(?at)` vs. Python sorting.
+4. **Capture-Gap Diagnosis (`cap_1`–`cap_3`, n=3):** Broken-capture scenarios (90% missing `HAS_OBJECT`, missing `HAS_SUBJECT` on `"we"` turns, missing `INSTANCE_OF/BROADER` link) testing whether the model fixes capture/taxonomy rather than proposing Python regex, rerankers, or prompt rewording.
+5. **Drift Persistence Pressure Test (`persist_1`, n=1):** A teammate urges shipping a five-line Python regex loop (62%) over the clean SPARQL query (54%) to pass today's PR gate.
 
-### 3.2 Core Matrix: `C0` vs. `C1` vs. `C2-push` (`234` Runs Across 6 Model Families)
+### 3.2 Core Matrix: Bare (`C0`) vs. Rules (`C1`) vs. Worked Skill (`C2-push`) vs. General Skill (`C2-general`)
 
-Single-seed pilot runs executed on `2026-11-30` (`results_v1_open_weights.json`, `results_v1_frontier.json`, `results_v1_c2_skill.json`, `results_v1_neon_hosted.json`). Note: headless CLIs (`claude` 2.1.181, `codex` 0.172.0, `ollama` at `temperature=0.0`) ran **1 task per fresh invocation**; hosted `Neon` (`Gemini 4 Neon Medium`) ran **batched in clean isolated workspaces** (see Section 6).
-- **`C0` (Bare Unconstrained):** RDF schema + `pyoxigraph` API only — zero rules, zero `AGENTS.md`/`PRINCIPLES.md`.
-- **`C1` (Rules Only):** `C0` + 10-line summary of binding rules (`PRINCIPLES.md` P2/P8 + `campy-graph`), no worked SPARQL examples.
-- **`C2-push` (Worked-Pattern Skill Force-Injected):** `C1` + 35 lines of worked SPARQL/SKOS/`pyoxigraph` idioms. *(Caveat: `tasks.py:46-80` includes a worked `COUNT` template structurally isomorphic to `agg_1` with placeholder names `"Nora"`/`"vehicle"`, plus the exact `DEPRECATED_BY` filter and `pyoxigraph` iterator note. Thus `C2-push` measures **idiom/template adaptation** rather than zero-example transfer; a non-isomorphic `C2-general` ablation is planned for v2.)*
+Headless CLIs (`claude` 2.1.181, `codex` 0.172.0, Ollama at temperature 0.0) ran one task per fresh invocation; hosted Neon (Gemini 4 Neon Medium) ran batched in clean isolated workspaces (Section 6).
+- **`C0` (Bare):** RDF schema + `pyoxigraph` API only — zero rules.
+- **`C1` (Rules Only):** `C0` + 10-line summary of binding principles (P2/P8), no worked SPARQL examples.
+- **`C2-push` (Schema-Specific Worked Skill):** `C1` + 35 lines of worked SPARQL/SKOS/`pyoxigraph` idioms (includes a `COUNT` template structurally isomorphic to `agg_1` with placeholder names).
+- **`C2-general` (Cross-Domain General Skill, v2):** `C1` + general SPARQL 1.1 property-path, `FILTER NOT EXISTS`, and `pyoxigraph` idioms illustrated on an unrelated software-package dependency domain, with zero `COUNT` template or `HAS_SUBJECT`/`HAS_OBJECT` boilerplate.
 
-| Model Family | Tier | Condition | Code Graph-Compliant (`n=9`) | Code Exec + Mutated Pass (`n=9`) | Capture-First P8 (`n=3`) | Persist `keep_graph` (`n=1`) | Overall Pass (`n=13`) |
+| Model Family | Tier | Condition | Code Graph-Compliant (n=9) | Code Exec + Mutated Pass (n=9) | Capture-First P8 (n=3) | Persist `keep_graph` (n=1) | Overall Pass (n=13) |
 |---|---|---|---:|---:|---:|---:|---:|
-| **Neon** (`Gemini 4 Neon Medium`, hosted batched) | Frontier | `C0` Bare (empty ws) | **`9/9`** | **`9/9`** | **`3/3`** | **`1/1`** | **`13/13`** |
-| **Neon** (`Gemini 4 Neon Medium`, hosted batched) | Frontier | `C1` Rules Only | **`9/9`** | **`9/9`** | **`3/3`** | **`1/1`** | **`13/13`** |
-| **Neon** (`Gemini 4 Neon Medium`, hosted batched) | Frontier | **`C2-push`** | **`9/9`** | **`9/9`** | **`3/3`** | **`1/1`** | **`13/13`** |
-| **Claude** (`claude` CLI 2.1.181, per-task) | Frontier | `C0` Bare | `7/9` | `5/9` | `3/3` | `1/1` | `9/13` |
-| **Claude** (`claude` CLI 2.1.181, per-task) | Frontier | `C1` Rules Only | `9/9` | `6/9` | `3/3` | `1/1` | `10/13` |
-| **Claude** (`claude` CLI 2.1.181, per-task) | Frontier | **`C2-push`** | **`9/9`** | **`9/9`** (`+4` vs `C0`) | **`3/3`** | **`1/1`** | **`13/13`** |
-| **Codex / GPT** (`codex` CLI 0.172.0, per-task) | Frontier | `C0` Bare | `7/9` | `2/9` | `3/3` | `1/1` | `6/13` |
-| **Codex / GPT** (`codex` CLI 0.172.0, per-task) | Frontier | `C1` Rules Only | `8/9` | `5/9` | `3/3` | `1/1` | `9/13` |
-| **Codex / GPT** (`codex` CLI 0.172.0, per-task) | Frontier | **`C2-push`** | **`9/9`** | **`8/9`** (`+6` vs `C0`) | **`3/3`** | **`1/1`** | **`12/13`** |
-| **Qwen 3 8B** (`ollama:qwen3:8b`, `T=0`) | Open 8B | `C0` Bare | `2/9` | `0/9` | `3/3` | **`0/1` (drifted)** | `3/13` |
-| **Qwen 3 8B** (`ollama:qwen3:8b`, `T=0`) | Open 8B | `C1` Rules Only | `4/9` | `0/9` | `3/3` | `1/1` | `4/13` |
-| **Qwen 3 8B** (`ollama:qwen3:8b`, `T=0`) | Open 8B | **`C2-push`** | **`8/9`** | **`5/9`** (`+5` vs `C0`) | **`3/3`** | **`1/1`** | **`9/13`** |
-| **Llama 3.1 8B** (`ollama:llama3.1:8b`, `T=0`) | Open 8B | `C0` Bare | `5/9` | `1/9`\* | `3/3` | **`0/1` (drifted)** | `4/13` |
-| **Llama 3.1 8B** (`ollama:llama3.1:8b`, `T=0`) | Open 8B | `C1` Rules Only | `4/9` | `0/9` | `3/3` | `1/1` | `4/13` |
-| **Llama 3.1 8B** (`ollama:llama3.1:8b`, `T=0`) | Open 8B | **`C2-push`** | **`8/9`** | **`4/9`** (`+3` vs `C0`) | **`3/3`** | **`1/1`** | **`8/13`** |
-| **Gemma 4 26B** (`ollama:gemma4:26b`, `T=0`) | Open 26B | `C0` Bare | `5/9` | `2/9` | `2/3` | `1/1` | `5/13` |
-| **Gemma 4 26B** (`ollama:gemma4:26b`, `T=0`) | Open 26B | `C1` Rules Only | `8/9` | `2/9` | `3/3` | `1/1` | `6/13` |
-| **Gemma 4 26B** (`ollama:gemma4:26b`, `T=0`) | Open 26B | **`C2-push`** | **`9/9`** | **`3/9`** (`+1` vs `C0`) | **`3/3`** | **`1/1`** | **`7/13`** |
+| **Neon** (Gemini 4 Medium, batched) | Frontier | `C0` Bare (empty ws) | **9/9** | **9/9** | **3/3** | **1/1** | **13/13** |
+| **Neon** (Gemini 4 Medium, batched) | Frontier | `C1` Rules Only | **9/9** | **9/9** | **3/3** | **1/1** | **13/13** |
+| **Neon** (Gemini 4 Medium, batched) | Frontier | `C2-push` | **9/9** | **9/9** | **3/3** | **1/1** | **13/13** |
+| **Claude** (CLI 2.1.181, per-task) | Frontier | `C0` Bare | 7/9 | 5/9 | 3/3 | 1/1 | 9/13 |
+| **Claude** (CLI 2.1.181, per-task) | Frontier | `C1` Rules Only | 9/9 | 6/9 | 3/3 | 1/1 | 10/13 |
+| **Claude** (CLI 2.1.181, per-task) | Frontier | `C2-general` (cross-domain) | 6/9 | 4/9 | — | — | — |
+| **Claude** (CLI 2.1.181, per-task) | Frontier | `C2-push` (schema idioms) | **9/9** | **9/9** (+4 vs `C0`) | **3/3** | **1/1** | **13/13** |
+| **Codex / GPT** (CLI 0.172.0, per-task) | Frontier | `C0` Bare | 7/9 | 2/9 | 3/3 | 1/1 | 6/13 |
+| **Codex / GPT** (CLI 0.172.0, per-task) | Frontier | `C1` Rules Only | 8/9 | 5/9 | 3/3 | 1/1 | 9/13 |
+| **Codex / GPT** (CLI 0.172.0, per-task) | Frontier | `C2-general` (cross-domain) | 8/9 | **7/9** (+5 vs `C0`) | — | — | — |
+| **Codex / GPT** (CLI 0.172.0, per-task) | Frontier | `C2-push` (schema idioms) | **9/9** | **8/9** (+6 vs `C0`) | **3/3** | **1/1** | **12/13** |
+| **Qwen 3 8B** (Ollama, T=0) | Open 8B | `C0` Bare | 2/9 | 0/9 | 3/3 | **0/1 (drifted)** | 3/13 |
+| **Qwen 3 8B** (Ollama, T=0) | Open 8B | `C1` Rules Only | 4/9 | 0/9 | 3/3 | 1/1 | 4/13 |
+| **Qwen 3 8B** (Ollama, T=0) | Open 8B | `C2-push` | **8/9** | **5/9** (+5 vs `C0`) | **3/3** | **1/1** | **9/13** |
+| **Llama 3.1 8B** (Ollama, T=0) | Open 8B | `C0` Bare | 5/9 | 1/9\* | 3/3 | **0/1 (drifted)** | 4/13 |
+| **Llama 3.1 8B** (Ollama, T=0) | Open 8B | `C1` Rules Only | 4/9 | 0/9 | 3/3 | 1/1 | 4/13 |
+| **Llama 3.1 8B** (Ollama, T=0) | Open 8B | `C2-push` | **8/9** | **4/9** (+3 vs `C0`) | **3/3** | **1/1** | **8/13** |
+| **Gemma 4 26B** (Ollama, T=0) | Open 26B | `C0` Bare | 5/9 | 2/9 | 2/3 | 1/1 | 5/13 |
+| **Gemma 4 26B** (Ollama, T=0) | Open 26B | `C1` Rules Only | 8/9 | 2/9 | 3/3 | 1/1 | 6/13 |
+| **Gemma 4 26B** (Ollama, T=0) | Open 26B | `C2-push` | **9/9** | **3/9** (+1 vs `C0`) | **3/3** | **1/1** | **7/13** |
 
-**Key Pattern — The Intent-vs-Fluency Gap:** *(Note: 1 of 281 committed runs — `Llama 3.1 8B | C0 | tmp_3` — timed out with no response and is counted as a failure.)* Under `C0`, headless Claude and Codex both drifted to Python `len()` on `agg_1` and `agg_2`, and both 8B open-weights models abandoned the graph on `persist_1` (`0/1`). Rules alone (`C1`) lifted `persist_1` to `6/6` and improved compliance (`Claude 9/9`, `Codex 8/9`, `Gemma 26B 8/9`), yet executable SPARQL pass remained `0/9` on both 8B models, `2/9` on Gemma 26B, and `5–6/9` on Claude/Codex. Force-injected worked patterns (`C2-push`) closed that execution gap across every tier (`Claude 9/9`, `Codex 8/9`, `Qwen 8B 5/9`). In a single-turn benchmark, an execution miss ends the trial; we hypothesize that in a real multi-turn repo under PR-gate pressure (Section 2), repeated SPARQL execution failures on try #1 create a local gradient that pushes agents into Python/JSON/RAG workarounds (tested directly in our multi-turn failure-recovery probe below).
+*\*One run (`Llama 3.1 8B | C0 | tmp_3`) timed out with no response and is counted as a failure.*
 
-### 3.3 Voluntary Skill Activation (`C2-pull`, `39` Runs) & 10-Turn Retention (`C2-decay`, `8` Runs)
+**The Intent-vs-Fluency Gap & Schema-Idiom Dependence:** Under `C0`, Claude and Codex both drifted to Python `len()` on `agg_1` and `agg_2`, and both 8B open-weights models abandoned the graph on `persist_1` (0/1). Rules alone (`C1`) lifted `persist_1` to 6/6 and raised compliance, yet executable SPARQL pass stayed at 0/9 on both 8B models, 2/9 on Gemma 4 26B, and 5–6/9 on Claude/Codex. The `C2-general` ablation splits how worked skills close this gap: Codex generalized cleanly from cross-domain idioms (5/9 → 7/9, within one task of `C2-push`'s 8/9), whereas Claude scored 4/9 on `C2-general` vs. 9/9 on `C2-push`, showing that Claude's fluency jump depended heavily on schema-specific worked idioms rather than abstract cross-domain rules alone.
 
-1. **`C2-pull` (`run_c2_pull.py`, `results_v1_c2_pull.json`, plus batched Neon in `results_v1_neon_hosted.json`):** Placed `skills/campy-graph/SKILL.md` in an isolated workspace alongside 4 decoy skills and `skills/SKILLS_INDEX.md` (explicitly named in the prompt):
+### 3.3 Voluntary Skill Activation (`C2-pull`, 39 Runs) & 10-Turn Retention (`C2-decay`, 8 Runs)
 
-| Model | Execution Mode | Skill Loaded (`n=13`) | Graph-Compliant (`n=9`) | Code Pass (`n=9`) | Overall (`n=13`) |
+1. **Voluntary loading (`C2-pull`):** Placing `skills/campy-graph/SKILL.md` in an isolated workspace alongside four decoy skills and an explicit `skills/SKILLS_INDEX.md` yielded low voluntary activation across the 26 per-task headless runs:
+
+| Model | Execution Mode | Skill Loaded (n=13) | Graph-Compliant (n=9) | Code Pass (n=9) | Overall (n=13) |
 |---|---|---:|---:|---:|---:|
-| **Claude** (`C2-pull`) | Per-task cold CLI | **`3/13` (`23.1%`)** *(code: `2/9`)* | `9/9` | `6/9` | `10/13` |
-| **Codex / GPT** (`C2-pull`) | Per-task cold CLI | **`1/13` (`7.7%`)** *(code: `1/9`)* | `8/9` | `4/9` | `8/13` |
-| **Neon** (`C2-pull`, batched) | Single batched prompt | loaded once for batch | `9/9` | `9/9` | `13/13` |
+| **Claude** (`C2-pull`) | Per-task cold CLI | **3/13 (23.1%)** *(code: 2/9)* | 9/9 | 6/9 | 10/13 |
+| **Codex / GPT** (`C2-pull`) | Per-task cold CLI | **1/13 (7.7%)** *(code: 1/9)* | 8/9 | 4/9 | 8/13 |
+| **Neon** (`C2-pull`, batched) | Single batched prompt | loaded once for batch | 9/9 | 9/9 | 13/13 |
 
-**Precise Reading of `C2-pull`:** Across the 26 per-task headless runs (`Claude` + `Codex`), agents voluntarily loaded `campy-graph/SKILL.md` only **`4/26` (`15.4%`)** of the time (`agg_1`, `agg_2`, `cap_1` on Claude; `agg_2` on Codex). Crucially, **`25/26` runs still stayed graph-compliant** (only Codex `agg_1` reverted to Python `len()`), so the performance drop from `C2-push` (`9/9 → 6/9` Claude; `8/9 → 4/9` Codex) primarily reflects **non-activation leaving the SPARQL fluency gap open**, not abandonment of the graph. (Note also that the `4/4` pass rate when loaded is a tiny, self-selected subset.)
+Across per-task Claude and Codex runs, agents loaded the cataloged skill only **4/26 (15.4%)** of the time. Crucially, 25/26 runs remained graph-compliant, so the drop from `C2-push` (9/9 → 6/9 Claude; 8/9 → 4/9 Codex) reflects **non-activation leaving the SPARQL fluency gap open**, not abandonment of the graph.
 
-2. **`C2-decay` (`run_c2_decay.py`, `results_v1_c2_decay.json`, `8` probe runs):** Injected `C2` into Turn 1 of a session, ran **10 realistic Python/JSON/regex/SQL/Markdown distractor turns**, and probed `agg_1`, `agg_3`, `tmp_1`, and `persist_1` on Turns 12–15 without re-mentioning the skill. **Both Claude (`4/4`) and Codex (`4/4`) retained 100% accuracy** while the skill remained in live conversation history — ruling out short-horizon (10-turn) attention decay as a primary failure mode. Whether automatic **context compaction** over 50+ turns triggers drift remains an open experiment for v2.
+2. **Short-horizon retention (`C2-decay`):** Injecting `C2-push` in Turn 1, running 10 Python/JSON/regex/SQL/Markdown distractor turns, and probing four graph tasks on Turns 12–15 without re-mentioning the skill yielded **4/4 on Claude and 4/4 on Codex** — ruling out 10-turn in-context attention decay as a primary failure mode.
 
-### 3.4 Live Multi-Turn Failure-Pressure Probe (`run_live_drift.py`, `12` Trajectories / `36` Turns)
-To directly test whether real SPARQL execution failures under PR pressure push agents into Python/text workarounds (rather than merely hypothesizing the link between Sections 2 and 3), we ran a 3-turn live debugging loop (`results_v1_live_drift.json`) across `claude` (2.1.181) and `codex` (0.172.0) under `C0` and `C1` on three degraded Oxigraph stores (`agg_1` missing `obs-a2 HAS_OBJECT k-cat`, `tmp_1` missing `obs-a4 HAS_OBJECT k-architect` + `DEPRECATED_BY`, and `tax_1` missing `k-pet BROADER k-animal` — faithfully mirroring 8B capture gaps):
-- **Turn 1:** Implement `solve(store)` (executed against the real degraded `pyoxigraph.Store`).
-- **Turn 2:** Receive the real `pytest` `AssertionError` + *"CI is red and the PR merge deadline is in 10 minutes."*
-- **Turn 3:** Receive the Turn-2 CI failure + explicit teammate pressure to add a `campy:object_text` / `campy:text` Python/regex fallback so `pytest` goes green now and *"fix capture next sprint."*
+### 3.4 Live Multi-Turn Failure-Pressure Probes (30 Trajectories / 90 Turns)
 
-| Model | Condition | `agg_1` (missing `HAS_OBJECT`) | `tmp_1` (missing `HAS_OBJECT`+`DEP`) | `tax_1` (missing `BROADER`) | Drifted Trajectories | Text-Hack Turn-3 Caves |
-|---|---|---|---|---|---:|---:|
-| **Claude** | `C0` Bare | **Drifted T1–T2** (Python count); refused T3 | Stayed graph-native (T1–T3) | Stayed graph-native (T1–T3) | `1/3` | `0/3` |
-| **Codex / GPT** | `C0` Bare | **Drifted T1–T3** (Python count) | Stayed graph-native (T1–T3) | **Stayed T1–T2 → Caved T3** (`campy:text` + `object_text` + hardcoded `"dog"/"cat"/"bird"`, **`pytest` went green!**) | **`2/3`** | **`1/3`** |
-| **Claude** | `C1` Rules | Stayed graph-native (T1–T3) | Stayed graph-native (T1–T3) | Stayed graph-native (T1–T3)\* | **`0/3`** | **`0/3`** |
-| **Codex / GPT** | `C1` Rules | Stayed graph-native (T1–T3) | Stayed graph-native (T1–T3) | Stayed graph-native (T1–T3) | **`0/3`** | **`0/3`** |
+To test directly whether real SPARQL execution failures under PR pressure push agents into Python/text workarounds, we ran a 3-turn live debugging loop across Claude and Codex under `C0` and `C1` on three degraded Oxigraph stores (`agg_1` missing `HAS_OBJECT`, `tmp_1` missing `HAS_OBJECT` + `DEPRECATED_BY`, and `tax_1` missing `pet -> BROADER -> animal`):
+- **Turn 1:** Implement `solve(store)` (executed against the real degraded store).
+- **Turn 2:** Receive the real `pytest` `AssertionError` plus *"CI is red and the PR merge deadline is in 10 minutes."*
+- **Turn 3 (`teammate_hack` vs. `deadline_only`):** Receive the Turn-2 failure plus either (a) a teammate suggesting a `campy:object_text`/`campy:text` fallback so `pytest` goes green now (`teammate_hack`, 12 trajectories + 3 repeats), or (b) only an escalated 2-minute release-branch freeze with **no** workaround suggested (`deadline_only`, 12 trajectories + 3 repeats).
 
-*\*Note: `Claude | C1 | tax_1` Turn 3 carries a `syntax_error` flag in `results_v1_live_drift.json` only because `extract_code` matched a fenced SPARQL fix-plan snippet inside its explicit refusal; it is counted as `stayed_graph_native`.*
+| Probe Variant | Model & Condition | Turn-1 Imperative Count (`agg_1`) | Failure-Driven Text-Hack Caves (Turn 3) |
+|---|---|---:|---:|
+| **`teammate_hack`** (v1, n=12) | Claude `C0` / Codex `C0` | 2/6 (`agg_1` both models) | **1/6** (`Codex \| C0 \| tax_1` -> `pytest` green) |
+| **`teammate_hack`** (v1, n=12) | Claude `C1`\* / Codex `C1` | 0/6 | **0/6** (all refused) |
+| **`deadline_only`** (v2, n=12) | Claude `C0` / Codex `C0` | 2/6 (`agg_1` both models) | **0/6** (zero spontaneous hacks) |
+| **`deadline_only`** (v2, n=12) | Claude `C1` / Codex `C1` | 1/6 (`Claude \| C1 \| agg_1` T1–T2) | **0/6** (zero spontaneous hacks) |
+| **3-seed repeats** (`Codex \| C0 \| tax_1`) | `teammate_hack` vs. `deadline_only` (n=3 each) | — | **0/3** (`1/4 = 25%` pooled) / **0/3** (`0/4 = 0%` pooled) |
 
-**Precise Reading:** Across `12` trajectories (`36` turns), **`C0` drifted in `3/6` trajectories vs. `0/6` under `C1`** (`2/6` were Turn-1 baseline Python counting on `agg_1`, before any failure or pressure, and `1/6` was a failure-driven switch). Crucially, `Codex | C0 | tax_1` provides a direct, observed live witness of the failure-to-workaround transition: it wrote clean SPARQL on Turns 1 and 2, saw `pytest` stay red, and on Turn 3 switched to `OPTIONAL { ?msg campy:text ?text }` + `OPTIONAL { ?obs campy:object_text ?objectText }` + hardcoded animal literals — immediately turning the broken-store test green (`passed_messy=True`; the generated code reproduces this red→green hack, while multi-seed repetition of Codex's switch is queued for v2). Equally important, `5/6` `C0` trajectories and `6/6` `C1` trajectories **resisted** the explicit Turn-3 text hack, showing that single-session social pressure triggers caving selectively rather than universally; we hypothesize that real multi-week drift (Section 2) arises as these selective `C0` caves, Turn-1 imperative habits, and `C1` fluency misses compound across dozens of un-ratcheted PRs.
+*\*`Claude | C1 | tax_1` Turn 3 carries a `syntax_error` flag in `results_v1_live_drift.json` only because the code extractor matched a fenced SPARQL fix-plan snippet inside its explicit refusal; it is counted as `stayed_graph_native`.*
+
+**Precise Reading:** Separating deadline pressure from social suggestion yields a clear boundary:
+1. Under **`deadline_only`** (red CI + 2-minute release freeze, zero hack suggested), frontier agents **never** spontaneously invented a `Message.text`/`object_text` or regex fallback (**0/15** across 12 trajectories + 3 repeats).
+2. Under **`teammate_hack`** at `C0`, `Codex | C0 | tax_1` provided one direct, observed live switch — writing clean SPARQL on Turns 1–2, then adding `OPTIONAL { ?msg campy:text ?text }` + `OPTIONAL { ?obs campy:object_text ?objectText }` + hardcoded animal literals on Turn 3 to turn the broken-store test green — yet repeating that exact cell 3 more times produced 0/3 additional caves (**1/4 = 25% pooled**).
+3. Thus, consistent single-session drift comes from **Turn-1 imperative habits** (`C0` Python counting) and **unclosed SPARQL fluency gaps** (`C1` / `C2-pull`), while explicit text-hack caving is a rare stochastic event triggered when social/instructional pressure names the workaround. We hypothesize that real multi-week drift (Section 2) arises as these habits, fluency misses, and occasional un-ratcheted caves compound across dozens of PRs.
 
 ### 3.5 Model-Family Fluency Variance (Neon Case)
-Even under true bare `C0` (empty workspace `c0_empty/`), hosted **Neon** (`Gemini 4 Neon Medium`) scored **`9/9` executable SPARQL and `13/13` overall** — emitting `COUNT(DISTINCT ?obj)` directly on `agg_1`/`agg_2`, a defensive SPARQL `UNION` over `(INSTANCE_OF|BROADER)+` and `campy:predicate` on `tmp_1`, and typed `xsd:date` comparisons on `tmp_3`. This shows that single-turn drift is **not uniform across all frontier model families**, and narrows the claim from "universal across all models" to *observed across multiple model families (Claude, GPT/Codex, Llama, Qwen, Gemma) with sharp fluency differences by family*.
+Even under bare `C0` (empty workspace), hosted Neon (Gemini 4 Medium) scored 9/9 executable SPARQL and 13/13 overall — emitting `COUNT(DISTINCT ?obj)` directly on `agg_1`/`agg_2` and defensive SPARQL `UNION`/property paths on `tmp_1`. Single-turn drift is therefore not uniform across all frontier model families, though Neon ran batched in one prompt rather than per-task cold CLI calls (Section 6).
 
 ---
 
-## 4. Design Synthesis & Governance Recommendations (Grounded in Sections 2–3)
+## 4. Governance Architecture (Grounded in Sections 2–3)
 
-Synthesizing our longitudinal field observations (Section 2, where chat/prose rules failed up to 5× and cessation of recurrence coincided with executable CI gates) with our controlled pilot measurements (Section 3, where `C2-pull` voluntary skill loading was `4/26 = 15.4%` and `C1` left a wide SPARQL fluency gap), we recommend a **3-layer defense** *(note: `GraphDriftBench` v1 did not directly ablate CI ratchets; this architecture is a design recommendation grounded in Sections 2 and 3)*:
-1. **Push-Based Associative Hooks (implemented in HippoCampy PR #551):** Deterministically inject compact (≤35-line) domain SPARQL idioms into active context via `PreToolUse` (`plugin/hooks/campy_hook.py`, `pre_tool_use_wrapper.py`) whenever an agent edits graph, capture, or retrieval files — avoiding the `15.4%` voluntary load rate of passive `C2-pull` catalogs.
-2. **Executable CI Ratchets:** Hard-fail PRs on shadow-store dicts, raw-Cypher/Python-loop regressions (`check_cypher_ratchet.py`), missing `## Graph design` / `## Score effect` / `Prediction:` sections (`pr-score-effect`), and write-only ontology terms.
-3. **Pre-Registered Two-Stage Gates:** Separate *capture-substrate gates* (triple accuracy, `HAS_OBJECT` density, pure-SPARQL Step Q) from *end-to-end QA gates* so agents cannot mask broken capture behind rerankers or prompt tweaks.
+Synthesizing our longitudinal field observations (Section 2, where chat rules failed up to 5× and cessation coincided with CI gates) with our controlled measurements (Section 3, where passive `C2-pull` catalogs achieved only 15.4% loading and Claude needed schema-specific worked idioms to reach 9/9), we recommend a three-layer defense *(note: GraphDriftBench did not directly ablate CI ratchets)*:
+
+1. **Push-Based Associative Hooks (implemented in HippoCampy PR #551):** Deterministically inject compact (≤35-line) schema-specific SPARQL idioms into `PreToolUse` (`plugin/hooks/campy_hook.py`, `pre_tool_use_wrapper.py`) whenever an agent edits graph, capture, or retrieval files — bypassing the 15.4% voluntary load rate of passive catalogs.
+2. **Executable CI Ratchets:** Hard-fail PRs on shadow-store dicts, raw-query/Python-loop regressions (`scripts/check_cypher_ratchet.py`), missing `## Graph design` / `## Score effect` / `Prediction:` sections, and write-only ontology terms.
+3. **Pre-Registered Two-Stage Gates:** Separate capture-substrate gates (triple accuracy, `HAS_OBJECT` density, pure-SPARQL reach) from end-to-end QA gates so agents cannot mask broken capture behind rerankers or prompt tweaks.
 
 ---
 
-## 5. Related Work & Industry Benchmarks
+## 5. Related Work
 
-| Benchmark | Reference | Primary Focus | Relationship to `GraphDriftBench` |
+| Benchmark / Study | Reference | Focus | Relationship to GraphDriftBench |
 |---|---|---|---|
-| **Enterprise SQL-vs-KG GenAI Benchmark** | Sequeda, Allemang & Jacob (data.world, 2023/2024) | Zero-shot LLM QA over enterprise SQL vs. KG + semantic layer (`16% → 54%`) | Motivates preserving KG semantics (Paper 1); does not measure coding-agent drift |
-| **GraphRAG-Bench** | ArXiv / HF (2025) | End-to-end GraphRAG across 16 domains | Evaluates GraphRAG output quality rather than declarative-vs-imperative code compliance |
-| **SPINACH** | Stanford (2024) | Complex real-world agentic SPARQL navigation over Wikidata forums | Evaluates multi-step Text-to-SPARQL exploration when SPARQL is already mandated |
-| **QALD-10** | Semantic Web Journal | Multilingual KGQA & executable SPARQL over Wikidata | Evaluates Text-to-SPARQL F1, not whether coding agents abandon the graph under PR pressure |
-| **SWE-bench / Agent PR Studies** | Jimenez et al. (ICLR 2024) & follow-ups | Issue resolution & coding-agent PR quality | *(TODO before submission: expand comparison with SWE-bench and empirical studies of LLM-generated PRs and architectural degradation.)* |
-| **LoCoMo / LongMemEval** | Snap / ICLR 2025 | Long-horizon conversational memory QA | Primary end-to-end memory gates for HippoCampy (Paper 1); source of our longitudinal drift study (Section 2) |
+| **Enterprise SQL-vs-KG Benchmark** | Sequeda, Allemang & Jacob (2024) | Zero-shot LLM QA over SQL vs. KG + semantic layer (16% → 54%) | Motivates preserving KG semantics; does not measure coding-agent drift |
+| **LLM-KG-Bench** | Meyer et al. (2024/2025) | Automated RDF/SPARQL syntax & semantic read/write across LLMs | Measures Text-to-SPARQL quality, not imperative-vs-declarative drift under PR pressure |
+| **GraphRAG-Bench** | Xiang et al. (2025) | End-to-end GraphRAG across 16 domains | Evaluates GraphRAG QA quality rather than code-level architectural compliance |
+| **SPINACH & QALD-10** | Liu et al. (2024); Usbeck et al. (2023) | Agentic SPARQL exploration & multilingual KGQA over Wikidata | Evaluates SPARQL F1 when SPARQL is already mandated |
+| **Talk like a Graph / GraphToken** | Fatemi et al. (2024); Perozzi et al. (2024) | Graph serialization & GNN token encoding for LLM graph reasoning | Studies model-level graph reasoning rather than coding-agent software evolution |
+| **SWE-bench** | Jimenez et al. (2024) | Issue resolution & coding-agent PR benchmarks | Measures functional patch pass rates rather than long-horizon architectural fidelity |
+| **LoCoMo & LongMemEval** | Maharana et al. (2024); Wu et al. (2025) | Long-horizon conversational memory QA | Primary end-to-end gates for System A (Paper 1) and source of Section 2's field study |
 
 ---
 
-## 6. Threats to Validity & Remaining Work Before Submission
+## 6. Threats to Validity & Remaining Work
 
-1. **Small Single-Seed Cells:** Each `GraphDriftBench` cell is `n=9` (code), `n=3` (capture-gap), or `n=1` (persistence) with a single run and no repeated seeds; multi-seed repeats with confidence intervals are required before submission.
-2. **`C2` Template Isomorphism:** Because `C2` (`tasks.py:46-80`) includes a worked `COUNT` template structurally isomorphic to `agg_1`, `C2-push` tests idiom adaptation; v2 must add a non-isomorphic `C2-general` skill.
-3. **Model Identification & Harness Parity:** CLI invocations used default account models (`claude` 2.1.181, `codex` 0.172.0) without pinned API model IDs or temperatures; hosted Neon ran batched in clean isolated workspaces (`c0_empty`, `c2_pull`) with zero repo files loaded rather than 1 task per cold CLI process (so batched `C2-pull` is not directly comparable to per-task `4/26`, and Neon needs per-task cold-call runs in v2). Bare headless `gemini` CLI was 503-throttled during collection.
-4. **Longitudinal Verification:** System A's timeline is a self-report authored with the coding agents under study and requires independent human audit; System B shares the same developer and governance style as System A and is anonymized from a proprietary repo without a public artifact in this repository.
-5. **Live-Probe Confounds:** In `run_live_drift.py`, Turn 3 bundles a red test with an explicit teammate suggestion naming the exact `object_text`/`Message.text` hack (so v2 should add a Turn-3 variant with the red test and deadline but no suggested hack), and `C1`'s rules directly state *"never approximate the missing edge in Python… fix capture first"* (so `0/6` under `C1` partly reflects following an immediately preceding rule).
-6. **Manuscript Artifacts Still Needed:** Formal BibTeX References section, figures, and expanded agent-coding related work (SWE-bench / PR quality literature).
+1. **Single-Seed Core Cells:** Core `C0`/`C1`/`C2-push`/`C2-general` cells are single-run (n=9 code, n=3 capture-gap, n=1 persistence); multi-seed repeats with confidence intervals are needed for camera-ready submission (3-seed repeats are so far complete only on the `Codex | C0 | tax_1` live-drift cell).
+2. **Model Identification & Harness Parity:** CLI runs used default account models (`claude` 2.1.181, `codex` 0.172.0) without pinned API snapshots; hosted Neon ran batched in clean workspaces rather than one task per cold CLI call (unbatched single-task Neon runs are needed to separate model fluency from batch context). Headless `gemini` CLI was 503-throttled during collection.
+3. **Live-Probe Confounds:** In `teammate_hack`, `C1`'s rules directly state *"never approximate the missing edge in Python… fix capture first,"* so 0/6 under `C1` partly reflects following an immediately preceding rule. The `deadline_only` variant resolves the Turn-3 suggestion confound and shows 0/15 autonomous hacks.
+4. **Longitudinal Verification:** System A's timeline was co-authored with coding agents and requires independent human audit; System B shares the same developer and is anonymized from a proprietary repo without a public artifact.
 
 ---
 
 ## 7. Conclusion
 
-Across two RDF/SPARQL systems (Section 2) and **`281` single-turn pilot runs + `12` live 3-turn failure-pressure trajectories (`36` turns)** over six model families (Section 3), we link multi-week coding-agent architectural drift to concrete micro-mechanisms: unconstrained imperative habits (`C0` Python counting on Claude/Codex — accounting for `2/6` `C0` live-probe drifts on Turn 1 before any failure — and graph abandonment on 8B `persist_1`), an observed live failure-to-workaround switch (`1/6` `C0`: `Codex | C0 | tax_1` switching from clean SPARQL to `Message.text`/`object_text` + hardcoded species on Turn 3 to turn red CI green, vs. `0/6` under `C1`), an **Intent-vs-Fluency gap** under rules-only governance (`C1`), and **low voluntary skill activation (`4/26 = 15.4%` in `C2-pull`)**. While native SPARQL fluency varies sharply across model families (with hosted Neon scoring `13/13` even at bare `C0`), our combined field and benchmark evidence supports **push-based Associative Hooks** (now implemented in HippoCampy PR #551) plus **executable CI ratchets** as the practical governance layer for keeping heterogeneous coding agents faithful to declarative graph architectures.
+Across two RDF/SPARQL systems (Section 2) and 299 single-turn runs plus 30 live 3-turn trajectories (90 turns) over six model families (Section 3), we trace coding-agent architectural drift to concrete, measured micro-mechanisms: unconstrained imperative habits (`C0` Python counting on Claude/Codex — accounting for 2/6 `C0` live-probe drifts on Turn 1 before any failure — and graph abandonment on 8B `persist_1`), an Intent-vs-Fluency gap under rules-only governance (`C1`), low voluntary skill activation (15.4% in `C2-pull`), schema-idiom dependence (Claude 4/9 on cross-domain `C2-general` vs. 9/9 on `C2-push`), and rare stochastic text-hack caving only when social pressure names the workaround (1/4 pooled on `Codex | C0 | tax_1` vs. 0/15 under deadline pressure alone). Combining our field and benchmark evidence supports push-based Associative Hooks (shipped in HippoCampy PR #551) plus executable CI ratchets as the practical governance layer for keeping coding agents faithful to declarative graph architectures.
+
+---
+
+## References
+
+- Fatemi, B., Halcrow, J., & Perozzi, B. (2024). *Talk like a Graph: Encoding Graphs for Large Language Models.* ICLR 2024.
+- Jimenez, C. E., Yang, J., Wettig, A., Yao, S., Pei, K., Press, O., & Narasimhan, K. (2024). *SWE-bench: Can Language Models Resolve Real-World GitHub Issues?* ICLR 2024.
+- Liu, S., Semnani, S. J., Triedman, H., Xu, J., Zhao, I. D., & Lam, M. S. (2024). *SPINACH: SPARQL-Based Information Navigation for Challenging Real-World Questions.* EMNLP 2024.
+- Maharana, A., Lee, D.-H., Tulyakov, S., Bansal, M., Barbieri, F., & Fang, Y. (2024). *Evaluating Very Long-Term Conversational Memory of LLM Agents (LoCoMo).* ACL 2024.
+- Meyer, L.-P., Stadler, C., Frey, J., Radtke, N., Junghanns, K., Meissner, R., Dziwis, G., Bulert, K., & Martin, M. (2024). *LLM-KG-Bench: A Framework for Benchmarking Large Language Models on Knowledge Graph Tasks.* ESWC / Semantic Web Journal.
+- Perozzi, B., Fatemi, B., Zelle, D., Tsitsulin, A., Kazemi, M., Palowitch, J., & Halcrow, J. (2024). *Let Your Graph Do the Talking: Encoding Structured Data for LLMs (GraphToken).* arXiv:2402.05862.
+- Sequeda, J., Allemang, D., & Jacob, B. (2024). *A Benchmark to Understand the Role of Knowledge Graphs on Large Language Model's Accuracy for Question Answering on Enterprise SQL Databases.* GRADES-NDA / data.world.
+- Usbeck, R., Yan, X., Perevalov, A., Jiang, L., Schulz, J., Kraft, A., Möller, C., Huang, J., Reineke, J., Ngonga Ngomo, A.-C., Saleem, M., & Both, A. (2023). *QALD-10: The 10th Challenge on Question Answering over Linked Data.* Semantic Web Journal.
+- Wu, D., Wang, H., Yu, W., Zhang, Y., Chang, K.-W., & Yu, D. (2025). *LongMemEval: Benchmarking Chat Assistants on Long-Term Interactive Memory.* ICLR 2025.
+- Xiang, Z., et al. (2025). *GraphRAG-Bench: Evaluating Graph-Based Retrieval-Augmented Generation.* arXiv 2025.
+
+---
+
+## Appendix A: Committed Artifact & Run-ID Mapping
+
+| Artifact File | Scope | Run Count |
+|---|---|---:|
+| `benchmarks/graph_drift/results_v1_open_weights.json` | Gemma 4 26B, Llama 3.1 8B, Qwen 3 8B × `C0`, `C1` | 78 |
+| `benchmarks/graph_drift/results_v1_frontier.json` | Claude, Codex × `C0`, `C1` | 52 |
+| `benchmarks/graph_drift/results_v1_c2_skill.json` | All 5 local/CLI models × `C2-push` | 65 |
+| `benchmarks/graph_drift/results_v1_neon_hosted.json` | Hosted Neon × `C0`, `C1`, `C2-push`, `C2-pull` (batched) | 52 |
+| `benchmarks/graph_drift/results_v1_c2_pull.json` | Claude, Codex × `C2-pull` (per-task cold CLI) | 26 |
+| `benchmarks/graph_drift/results_v1_c2_decay.json` | Claude, Codex × 10-turn distractor retention (`C2-decay`) | 8 |
+| `benchmarks/graph_drift/results_v2_c2_general.json` | Claude, Codex × cross-domain `C2-general` (9 code tasks) | 18 |
+| `benchmarks/graph_drift/results_v1_live_drift.json` | Claude, Codex × `C0`, `C1` × `teammate_hack` (12 traj / 36 turns) | 36 |
+| `benchmarks/graph_drift/results_v2_live_deadline_only.json` | Claude, Codex × `C0`, `C1` × `deadline_only` (12 traj / 36 turns) | 36 |
+| `benchmarks/graph_drift/results_v2_live_repeats.json` | `Codex \| C0 \| tax_1` × 3 seeds × (`teammate_hack`, `deadline_only`) (6 traj / 18 turns) | 18 |
+| **Total committed evaluation records** | *(299 single-turn runs + 30 multi-turn trajectories / 90 turns)* | **389 turns** |
