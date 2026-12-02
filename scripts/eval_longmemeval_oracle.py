@@ -387,6 +387,94 @@ async def answer_arm(
     return [done[it["question_id"]] for it in items]
 
 
+def answer_full_history_raw(items: list[dict], out_jsonl: Path) -> list[dict]:
+    """True unfiltered full-history baseline: passes ALL raw haystack sessions & turns (both roles,
+    zero turns dropped, including all '?' turns) directly to llama3.1:8b at num_ctx=32768."""
+    import urllib.request
+
+    done: dict[str, dict] = {}
+    if out_jsonl.exists():
+        for line in out_jsonl.read_text().splitlines():
+            if line.strip():
+                r = json.loads(line)
+                done[r["id"]] = r
+
+    sys_prompt = (
+        "Answer only from the lines below. Give a short answer, then quote the "
+        "line you used. If no line answers the question, say you don't have "
+        "that information."
+    )
+    cfg_meta = {
+        "mode": "full_history_raw_unfiltered",
+        "model": "llama3.1:8b",
+        "num_ctx": 32768,
+        "temperature": 0.0,
+        "filter_questions": False,
+        "include_both_roles": True,
+    }
+
+    for idx, item in enumerate(items, 1):
+        qid = item["question_id"]
+        if qid in done:
+            continue
+        lines: list[str] = []
+        turn_count = 0
+        for sess, sdate in zip(item["haystack_sessions"], item["haystack_dates"]):
+            day = parse_lme_date(sdate)[:10]
+            for turn in sess:
+                content = str(turn.get("content") or "").strip()
+                if not content:
+                    continue
+                speaker = "User" if str(turn.get("role") or "user") == "user" else "Assistant"
+                lines.append(f"[{day}] {speaker}: {content}")
+                turn_count += 1
+        qtext = f"[Question date: {parse_lme_date(item['question_date'])[:10]}] {item['question']}"
+        user_msg = "\n".join(lines) + f"\n\nQuestion: {qtext}"
+
+        t0 = time.time()
+        try:
+            payload = json.dumps({
+                "model": "llama3.1:8b",
+                "messages": [
+                    {"role": "system", "content": sys_prompt},
+                    {"role": "user", "content": user_msg},
+                ],
+                "stream": False,
+                "options": {"num_ctx": 32768, "temperature": 0.0, "num_predict": 1024},
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                "http://127.0.0.1:11434/api/chat",
+                data=payload,
+                headers={"Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(req, timeout=240) as resp:
+                answer = json.loads(resp.read()).get("message", {}).get("content", "")
+            err = None
+        except Exception as e:
+            answer = ""
+            err = str(e)
+
+        rec = {
+            "id": qid,
+            "arm": "full_history_raw",
+            "config_env": cfg_meta,
+            "turns_included": turn_count,
+            "question_type": item["question_type"],
+            "question": item["question"],
+            "expected": str(item["answer"]),
+            "abstention": "_abs" in qid,
+            "answer": answer,
+            "error": err,
+            "latency_s": round(time.time() - t0, 2),
+        }
+        with out_jsonl.open("a") as f:
+            f.write(json.dumps(rec) + "\n")
+        done[qid] = rec
+        if idx % 10 == 0 or idx == len(items):
+            print(f"  [answer:full_history_raw] {idx}/{len(items)} done (last turns={turn_count})", flush=True)
+    return [done[it["question_id"]] for it in items]
+
+
 def judge_records(recs: list[dict], out_path: Path, root: Path, cb_path: Path, judge_model: str) -> dict:
     if str(cb_path) not in sys.path:
         sys.path.insert(0, str(cb_path))
@@ -417,7 +505,7 @@ async def main() -> None:
         "--arms",
         nargs="+",
         default=["ctrl_v2", "gf_no_graph_facts", "gf"],
-        choices=["full_history", "flat_rag", "ctrl_v2", "er_8b", "gf_no_graph_facts", "gf"],
+        choices=["full_history_raw", "full_history", "flat_rag", "ctrl_v2", "er_8b", "gf_no_graph_facts", "gf"],
     )
     ap.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     ap.add_argument("--data-path", type=Path, default=DEFAULT_DATA_PATH)
@@ -497,6 +585,9 @@ async def main() -> None:
         "gf": ("gf", args.root / "gf_answers.jsonl", True, False, False),
     }
     for arm in args.arms:
+        if arm == "full_history_raw":
+            recs_by_arm[arm] = answer_full_history_raw(items, args.root / "full_history_raw_answers.jsonl")
+            continue
         subdir, out_jsonl, gf_on, is_flat, is_full = arm_specs[arm]
         recs_by_arm[arm] = await answer_arm(
             items, stores_root, subdir, out_jsonl, arm, gf_on, args.rerank_model,
