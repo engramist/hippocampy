@@ -1378,11 +1378,11 @@ Replays on kept stores (DMR 50, LoCoMo-10 conv-26 60), 26B judge with 3 votes.
 - **Why:** Peer review of Paper 1 noted that `gf` bundled 26B model scale with the 3-turn entity-resolved capture method, and lacked a same-reader Flat-RAG baseline on LongMemEval-Oracle.
 - **What:** Added `flat_rag` (same `llama3.1:8b` reader + `ms-marco-MiniLM-L-6-v2` window reranker, all Observations and graph flags OFF) and `er_8b` (`llama3.1:8b` + `entity_resolved_capture` + `evergreen_taxonomy`, `graph_facts=OFF`) to `scripts/eval_longmemeval_oracle.py`, updating `learnings/results/lme_oracle_100_summary.json` across all 6 arms.
 - **Result (`n=100`):**
-  - `flat_rag` (stripped `main` profile): **`40.0% (40/100)`**
-  - `full_history` (oracle haystack sessions in context, `conversation_token_budget=32000`): **`43.0% (43/100)`** (`+3.0` vs `flat_rag`, `p=0.549`)
-  - `ctrl_v2` (8B legacy `_DEFAULT_CONFIG`): **`47.0% (47/100)`** (`+7.0` vs `flat_rag`, `p=0.144`; `HAS_OBJECT` `25.0%`)
-  - `er_8b` (8B entity-resolved + taxonomy): **`51.0% (51/100)`** (`+11.0` vs `flat_rag`, `p=0.035`; `+4.0` vs `ctrl_v2`, `p=0.503`; `HAS_OBJECT` **`54/1,804 = 3.0%`**)
-  - `gf_no_graph_facts` (26B entity-resolved + taxonomy): **`55.0% (55/100)`** (**`+15.0` vs `flat_rag`, `g=18, l=3, p=0.0015`**; **`+12.0` vs `full_history`, `g=17, l=5, p=0.0169`**; `+8.0` vs `ctrl_v2`, `p=0.152`; `+4.0` vs `er_8b`, `p=0.481`; `HAS_OBJECT` **`77.9%`**)
+  - `flat_rag` (stripped `main` profile, fresh from-scratch run with `config_env` logged on all 100 records): **`38.0% (38/100)`**
+  - `full_history_raw` (true unfiltered raw haystack, both roles, zero `?` turns dropped, `num_ctx=32768`, `config_env` logged): **`45.0% (45/100)`** (`+7.0` vs `flat_rag`, `p=0.189`; earlier filtered all-non-question-turns arm scored `43.0%`)
+  - `ctrl_v2` (8B legacy `_DEFAULT_CONFIG`): **`47.0% (47/100)`** (`+9.0` vs `flat_rag`, `p=0.122`; `+2.0` vs `full_history_raw`, `p=0.856`; `HAS_OBJECT` `25.0%`)
+  - `er_8b` (8B entity-resolved + taxonomy): **`51.0% (51/100)`** (`+13.0` vs `flat_rag`, `p=0.024`; `+6.0` vs `full_history_raw`, `p=0.286`; `+4.0` vs `ctrl_v2`, `p=0.503`; `HAS_OBJECT` **`54/1,804 = 3.0%`**)
+  - `gf_no_graph_facts` (26B entity-resolved + taxonomy): **`55.0% (55/100)`** (**`+17.0` vs `flat_rag`, `g=23, l=6, p=0.0023`**; **`+10.0` vs `full_history_raw`, `g=21, l=11, p=0.110`**; `+8.0` vs `ctrl_v2`, `p=0.152`; `+4.0` vs `er_8b`, `p=0.481`; `HAS_OBJECT` **`77.9%`**)
 - **Decision:** Logged as Paper 1 v1.0 primary held-out table.
 - **Lesson:** Context-aware 26B capture beats both stripped Flat-RAG (`+15.0 pts`, `p=0.0015`) and Full-History reading (`+12.0 pts`, `p=0.017`) on the exact same 8B reader. Crucially, typed-link density (`25% → 3% → 78%`) does **not** track accuracy (`47% → 51% → 55%`): auditing the 5 temporal questions gained by `er_8b` over `ctrl_v2` showed that its 3-turn coreference window resolved dangling fragments (`"get"`, `"check out"`, `"event"`) into concrete, searchable Observation text (`"The Marvelous Mrs. Maisel"`, `"NitroFuel's premium fuel additive"`, `"attended the annual Holiday Market"`).
 
