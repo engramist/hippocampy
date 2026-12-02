@@ -139,7 +139,7 @@ To test directly whether real SPARQL execution failures under PR pressure push a
 3. Thus, consistent single-session drift comes from **Turn-1 imperative habits** (`C0` Python counting) and **unclosed SPARQL fluency gaps** (`C1` / `C2-pull`), while explicit text-hack caving is a rare stochastic event triggered when social/instructional pressure names the workaround. We hypothesize that real multi-week drift (Section 2) arises as these habits, fluency misses, and occasional un-ratcheted caves compound across dozens of PRs.
 
 ### 3.5 Model-Family Fluency Variance (Neon Case)
-Even under bare `C0` (empty workspace), hosted Neon (Gemini 4 Medium) scored 9/9 executable SPARQL and 13/13 overall — emitting `COUNT(DISTINCT ?obj)` directly on `agg_1`/`agg_2` and defensive SPARQL `UNION`/property paths on `tmp_1`. Single-turn drift is therefore not uniform across all frontier model families, though Neon ran batched in one prompt rather than per-task cold CLI calls (Section 6).
+Even under bare `C0` (empty workspace), hosted Neon (Gemini 4 Medium) scored 9/9 executable SPARQL and 13/13 overall — emitting `COUNT(DISTINCT ?obj)` directly on `agg_1`/`agg_2` and defensive SPARQL `UNION`/property paths on `tmp_1`. Single-turn drift is therefore not uniform across all frontier model families, though Neon ran batched in one prompt rather than per-task cold CLI calls (Section 6). Why Claude and Codex exhibit nearly identical imperative habits at `C0` while hosted Neon scored 13/13 (and Google's open Gemma 4 26B scored 5/13) remains an open question; separating batch context, test-time reasoning compute, and vendor post-training mixtures (structured-query vs. Python/JSON emphasis) is left to future work.
 
 ---
 
