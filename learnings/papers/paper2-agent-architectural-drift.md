@@ -100,7 +100,7 @@ Headless CLIs (`claude` 2.1.181, `codex` 0.172.0, Ollama at temperature 0.0) ran
 
 *\*One run (`Llama 3.1 8B | C0 | tmp_3`) timed out with no response and is counted as a failure.*
 
-**The Intent-vs-Fluency Gap & Schema-Idiom Dependence:** Under `C0`, Claude and Codex both drifted to Python `len()` on `agg_1` and `agg_2`, and both 8B open-weights models abandoned the graph on `persist_1` (0/1). Rules alone (`C1`) lifted `persist_1` to 6/6 and raised compliance, yet executable SPARQL pass stayed at 0/9 on both 8B models, 2/9 on Gemma 4 26B, and 5–6/9 on Claude/Codex. The `C2-general` ablation splits how worked skills close this gap: Codex generalized cleanly from cross-domain idioms (5/9 → 7/9, within one task of `C2-push`'s 8/9), whereas Claude scored 4/9 on `C2-general` vs. 9/9 on `C2-push`, showing that Claude's fluency jump depended heavily on schema-specific worked idioms rather than abstract cross-domain rules alone.
+**The Intent-vs-Fluency Gap & Schema-Idiom Dependence:** Under `C0`, Claude and Codex both drifted to Python `len()` on `agg_1` and `agg_2`, and both 8B open-weights models abandoned the graph on `persist_1` (0/1). Rules alone (`C1`) lifted `persist_1` to 6/6 and raised compliance, yet executable SPARQL pass stayed at 0/9 on both 8B models, 2/9 on Gemma 4 26B, and 5–6/9 on Claude/Codex. The `C2-general` ablation splits how worked skills interact with schema compliance: Codex generalized cleanly from cross-domain idioms (5/9 → 7/9, within one task of `C2-push`'s 8/9), whereas Claude not only dropped in execution (6/9 → 4/9 vs. 9/9 on `C2-push`) but also **dropped in graph compliance from 9/9 (`C1`) to 6/9** — reverting to Python `len()` on `agg_1` and omitting `INSTANCE_OF`/`HAS_OBJECT` on `agg_2`/`tmp_2`. At single-seed pilot scale, this suggests that a skill illustrated on an unrelated domain can actually pull a model *away* from the target schema compared to schema-specific worked idioms.
 
 ### 3.3 Voluntary Skill Activation (`C2-pull`, 39 Runs) & 10-Turn Retention (`C2-decay`, 8 Runs)
 
@@ -169,7 +169,7 @@ Synthesizing our longitudinal field observations (Section 2, where chat rules fa
 
 ## 6. Threats to Validity & Remaining Work
 
-1. **Single-Seed Core Cells:** Core `C0`/`C1`/`C2-push`/`C2-general` cells are single-run (n=9 code, n=3 capture-gap, n=1 persistence); multi-seed repeats with confidence intervals are needed for camera-ready submission (3-seed repeats are so far complete only on the `Codex | C0 | tax_1` live-drift cell).
+1. **Single-Seed Core Cells & Observed Instability:** Core `C0`/`C1`/`C2-push`/`C2-general` cells are single-run (n=9 code, n=3 capture-gap, n=1 persistence); multi-seed repeats with confidence intervals are needed for camera-ready submission (3-seed repeats are so far complete only on the `Codex | C0 | tax_1` live-drift cell). Our own v2 runs directly illustrate single-seed instability: `Claude | C1 | agg_1` counted in Python on Turn 1 of `deadline_only` (`results_v2_live_deadline_only.json`) yet used SPARQL `COUNT` on Turn 1 of `teammate_hack` (`results_v1_live_drift.json`) under the exact same Turn-1 prompt.
 2. **Model Identification & Harness Parity:** CLI runs used default account models (`claude` 2.1.181, `codex` 0.172.0) without pinned API snapshots; hosted Neon ran batched in clean workspaces rather than one task per cold CLI call (unbatched single-task Neon runs are needed to separate model fluency from batch context). Headless `gemini` CLI was 503-throttled during collection.
 3. **Live-Probe Confounds:** In `teammate_hack`, `C1`'s rules directly state *"never approximate the missing edge in Python… fix capture first,"* so 0/6 under `C1` partly reflects following an immediately preceding rule. The `deadline_only` variant resolves the Turn-3 suggestion confound and shows 0/15 autonomous hacks.
 4. **Longitudinal Verification:** System A's timeline was co-authored with coding agents and requires independent human audit; System B shares the same developer and is anonymized from a proprietary repo without a public artifact.
@@ -199,16 +199,16 @@ Across two RDF/SPARQL systems (Section 2) and 299 single-turn runs plus 30 live 
 
 ## Appendix A: Committed Artifact & Run-ID Mapping
 
-| Artifact File | Scope | Run Count |
-|---|---|---:|
-| `benchmarks/graph_drift/results_v1_open_weights.json` | Gemma 4 26B, Llama 3.1 8B, Qwen 3 8B × `C0`, `C1` | 78 |
-| `benchmarks/graph_drift/results_v1_frontier.json` | Claude, Codex × `C0`, `C1` | 52 |
-| `benchmarks/graph_drift/results_v1_c2_skill.json` | All 5 local/CLI models × `C2-push` | 65 |
-| `benchmarks/graph_drift/results_v1_neon_hosted.json` | Hosted Neon × `C0`, `C1`, `C2-push`, `C2-pull` (batched) | 52 |
-| `benchmarks/graph_drift/results_v1_c2_pull.json` | Claude, Codex × `C2-pull` (per-task cold CLI) | 26 |
-| `benchmarks/graph_drift/results_v1_c2_decay.json` | Claude, Codex × 10-turn distractor retention (`C2-decay`) | 8 |
-| `benchmarks/graph_drift/results_v2_c2_general.json` | Claude, Codex × cross-domain `C2-general` (9 code tasks) | 18 |
-| `benchmarks/graph_drift/results_v1_live_drift.json` | Claude, Codex × `C0`, `C1` × `teammate_hack` (12 traj / 36 turns) | 36 |
-| `benchmarks/graph_drift/results_v2_live_deadline_only.json` | Claude, Codex × `C0`, `C1` × `deadline_only` (12 traj / 36 turns) | 36 |
-| `benchmarks/graph_drift/results_v2_live_repeats.json` | `Codex \| C0 \| tax_1` × 3 seeds × (`teammate_hack`, `deadline_only`) (6 traj / 18 turns) | 18 |
-| **Total committed evaluation records** | *(299 single-turn runs + 30 multi-turn trajectories / 90 turns)* | **389 turns** |
+| Artifact File | Scope | Tasks / Trajectories | Evaluated Turns |
+|---|---|---:|---:|
+| `benchmarks/graph_drift/results_v1_open_weights.json` | Gemma 4 26B, Llama 3.1 8B, Qwen 3 8B × `C0`, `C1` | 78 single-turn | 78 |
+| `benchmarks/graph_drift/results_v1_frontier.json` | Claude, Codex × `C0`, `C1` | 52 single-turn | 52 |
+| `benchmarks/graph_drift/results_v1_c2_skill.json` | All 5 local/CLI models × `C2-push` | 65 single-turn | 65 |
+| `benchmarks/graph_drift/results_v1_neon_hosted.json` | Hosted Neon × `C0`, `C1`, `C2-push`, `C2-pull` (batched) | 52 single-turn | 52 |
+| `benchmarks/graph_drift/results_v1_c2_pull.json` | Claude, Codex × `C2-pull` (per-task cold CLI) | 26 single-turn | 26 |
+| `benchmarks/graph_drift/results_v1_c2_decay.json` | Claude, Codex × 10-turn distractor retention (`C2-decay`) | 8 probes | 8 |
+| `benchmarks/graph_drift/results_v2_c2_general.json` | Claude, Codex × cross-domain `C2-general` (9 code tasks) | 18 single-turn | 18 |
+| `benchmarks/graph_drift/results_v1_live_drift.json` | Claude, Codex × `C0`, `C1` × `teammate_hack` | 12 × 3-turn traj. | 36 |
+| `benchmarks/graph_drift/results_v2_live_deadline_only.json` | Claude, Codex × `C0`, `C1` × `deadline_only` | 12 × 3-turn traj. | 36 |
+| `benchmarks/graph_drift/results_v2_live_repeats.json` | `Codex \| C0 \| tax_1` × 3 seeds × (`teammate_hack`, `deadline_only`) | 6 × 3-turn traj. | 18 |
+| **Total** | | **299 single-turn + 30 trajectories** | **389 turns** |
