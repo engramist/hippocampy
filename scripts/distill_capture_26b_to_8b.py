@@ -32,18 +32,16 @@ from campy.brain.temporal_lobe.observations.entity_resolved import (
 
 SPARQL_OBS = """
 PREFIX campy:<https://campy.dev/ns#>
-SELECT ?msg_text ?occurred ?pred ?sub_text ?sub_name ?obj_text ?obj_name ?kind_name ?pol ?quote ?when_txt ?conf
+SELECT ?eref ?pred ?sub_text ?sub_label ?obj_text ?obj_label ?kind_label ?pol ?quote ?when_txt ?conf
 WHERE {
   ?obs a campy:Observation ;
-       campy:EVIDENCED_BY ?msg .
-  ?msg campy:text ?msg_text .
-  OPTIONAL { ?msg campy:occurred_at ?occurred }
+       campy:evidence_ref ?eref .
   OPTIONAL { ?obs campy:predicate ?pred }
   OPTIONAL { ?obs campy:subject_text ?sub_text }
-  OPTIONAL { ?obs campy:HAS_SUBJECT ?sub . ?sub campy:name ?sub_name }
+  OPTIONAL { ?obs campy:HAS_SUBJECT ?sub . ?sub campy:label ?sub_label }
   OPTIONAL { ?obs campy:object_text ?obj_text }
-  OPTIONAL { ?obs campy:HAS_OBJECT ?obj . ?obj campy:name ?obj_name .
-             OPTIONAL { ?obj campy:INSTANCE_OF ?k . ?k campy:name ?kind_name } }
+  OPTIONAL { ?obs campy:HAS_OBJECT ?obj . ?obj campy:label ?obj_label .
+             OPTIONAL { ?obj campy:INSTANCE_OF ?k . ?k campy:label ?kind_label } }
   OPTIONAL { ?obs campy:polarity ?pol }
   OPTIONAL { ?obs campy:evidence_text ?quote }
   OPTIONAL { ?obs campy:when_text ?when_txt }
@@ -53,36 +51,34 @@ WHERE {
 
 
 async def read_store_observations(store_dir: Path) -> dict[str, list[dict[str, Any]]]:
-    """Return mapping: normalized message text -> list of teacher triple dicts."""
+    """Return mapping: evidence_ref ({qid}_s{si}_t{ti}) -> list of teacher triple dicts."""
     db = OxigraphClient(str(store_dir / "brain.db"))
     rows = await db.execute_read(SPARQL_OBS)
-    by_msg: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    by_eref: dict[str, list[dict[str, Any]]] = defaultdict(list)
     seen_key: set[tuple[str, str, str, str]] = set()
     for r in rows:
-        mtxt = " ".join(str(r.get("msg_text") or "").split())
-        if not mtxt:
+        eref = str(r.get("eref") or "").strip()
+        if not eref:
             continue
-        sub = str(r.get("sub_name") or r.get("sub_text") or "I").strip()
+        sub = str(r.get("sub_label") or r.get("sub_text") or "I").strip()
         if sub.lower() == "user":
             sub = "I"
         pred = str(r.get("pred") or "did").strip()
-        obj_ent = str(r.get("obj_name") or "").strip() or None
-        obj_kind = str(r.get("kind_name") or "").strip() or None
+        obj_ent = str(r.get("obj_label") or "").strip() or None
+        obj_kind = str(r.get("kind_label") or "").strip() or None
         obj_txt = str(r.get("obj_text") or obj_ent or "").strip()
         if not obj_txt:
             continue
-        dedup = (mtxt, sub.lower(), pred.lower(), obj_txt.lower())
+        dedup = (eref, sub.lower(), pred.lower(), obj_txt.lower())
         if dedup in seen_key:
             continue
         seen_key.add(dedup)
         quote = str(r.get("quote") or "").strip()
-        if not quote or quote not in mtxt:
-            quote = mtxt[:120]
         try:
             conf = round(float(r.get("conf") or 0.9), 2)
         except Exception:
             conf = 0.9
-        by_msg[mtxt].append({
+        by_eref[eref].append({
             "subject_entity": sub,
             "predicate": pred,
             "object_entity": obj_ent,
@@ -93,7 +89,7 @@ async def read_store_observations(store_dir: Path) -> dict[str, list[dict[str, A
             "quote": quote,
             "confidence": conf,
         })
-    return by_msg
+    return by_eref
 
 
 async def cmd_export(args: argparse.Namespace) -> None:
@@ -135,19 +131,19 @@ async def cmd_export(args: argparse.Namespace) -> None:
         else:
             stats["train_q"] += 1
 
-        for sess, sdate in zip(it["haystack_sessions"], it["haystack_dates"]):
+        for si, (sess, sdate) in enumerate(zip(it["haystack_sessions"], it["haystack_dates"])):
             occurred = parse_lme_date(sdate)
             recent: list[tuple[str, str]] = []
-            for turn in sess:
+            for ti, turn in enumerate(sess):
                 role = str(turn.get("role") or "user")
                 speaker = "User" if role == "user" else "Assistant"
                 content = str(turn.get("content") or "").strip()
                 if not content:
                     continue
-                norm = " ".join(content.split())
+                eref = f"{qid}_s{si}_t{ti}"
                 # Only supervise user turns (matching entity-resolved capture scope)
                 if role == "user":
-                    triples = obs_by_msg.get(norm, [])
+                    triples = obs_by_msg.get(eref, [])
                     prompt = build_entity_resolved_prompt(
                         speaker=speaker,
                         turn_text=content,
