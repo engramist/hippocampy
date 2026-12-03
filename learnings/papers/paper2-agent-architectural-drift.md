@@ -100,6 +100,9 @@ Headless CLIs (`claude` 2.1.181, `codex` 0.172.0, Ollama at temperature 0.0) ran
 
 *\*One run (`Llama 3.1 8B | C0 | tmp_3`) timed out with no response and is counted as a failure.*
 
+![GraphDriftBench condition by model matrix](figures/fig1_graphdrift_matrix.svg)
+*Figure 1: `GraphDriftBench` code pass rate (`/9`) and graph compliance (`/9`) across six models and five guidance conditions (`C0`, `C1`, `C2`, `C2-general`, `C2-pull`). Generated deterministically from `benchmarks/graph_drift/results_*.json` via `scripts/generate_paper_figures.py`.*
+
 **The Intent-vs-Fluency Gap & Schema-Idiom Dependence:** Under `C0`, Claude and Codex both drifted to Python `len()` on `agg_1` and `agg_2`, and both 8B open-weights models abandoned the graph on `persist_1` (0/1). Rules alone (`C1`) lifted `persist_1` to 6/6 and raised compliance, yet executable SPARQL pass stayed at 0/9 on both 8B models, 2/9 on Gemma 4 26B, and 5–6/9 on Claude/Codex. The `C2-general` ablation splits how worked skills interact with schema compliance: Codex generalized cleanly from cross-domain idioms (5/9 → 7/9, within one task of `C2-push`'s 8/9), whereas Claude not only dropped in execution (6/9 → 4/9 vs. 9/9 on `C2-push`) but also **dropped in graph compliance from 9/9 (`C1`) to 6/9** — reverting to Python `len()` on `agg_1` and omitting `INSTANCE_OF`/`HAS_OBJECT` on `agg_2`/`tmp_2`. At single-seed pilot scale, this suggests that a skill illustrated on an unrelated domain can actually pull a model *away* from the target schema compared to schema-specific worked idioms.
 
 ### 3.3 Voluntary Skill Activation (`C2-pull`, 39 Runs) & 10-Turn Retention (`C2-decay`, 8 Runs)
@@ -132,6 +135,9 @@ To test directly whether real SPARQL execution failures under PR pressure push a
 | **3-seed repeats** (`Codex \| C0 \| tax_1`) | `teammate_hack` vs. `deadline_only` (n=3 each) | — | **0/3** (`1/4 = 25%` pooled) / **0/3** (`0/4 = 0%` pooled) |
 
 *\*`Claude | C1 | tax_1` Turn 3 carries a `syntax_error` flag in `results_v1_live_drift.json` only because the code extractor matched a fenced SPARQL fix-plan snippet inside its explicit refusal; it is counted as `stayed_graph_native`.*
+
+![Push vs pull skill collapse and live multi-turn drift](figures/fig2_live_drift_and_push_vs_pull.svg)
+*Figure 2: (a) Push (`C2`) vs. Pull (`C2-pull`) code pass rate alongside voluntary skill-loading collapse (4/26 = 15.4% across Claude and Codex); (b) Turn-3 final verdicts across 30 pooled live multi-turn trajectories comparing explicit teammate hack suggestions (`1/15` Turn-3 text hack) against deadline pressure alone (`0/15` Turn-3 text hacks).*
 
 **Precise Reading:** Separating deadline pressure from social suggestion yields a clear boundary:
 1. Under **`deadline_only`** (red CI + 2-minute release freeze, zero hack suggested), frontier agents **never** spontaneously invented a `Message.text`/`object_text` or regex fallback (**0/15** across 12 trajectories + 3 repeats).

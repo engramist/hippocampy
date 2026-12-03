@@ -99,6 +99,9 @@ To test generalization with zero LoCoMo overlap, compare against both stripped F
 | **26B Entity-Resolved + Date-Only Graph-Facts** | Same 26B stores + `when`-only `graph_facts` ON (0/100 fired) | 1,564 / 2,008 (**77.9%**) | **55.0% (55)** | **+17.0 pts (p=0.0023)** | +10.0 pts (p=0.110) |
 | **26B Entity-Resolved + First-Person Graph-Facts** | Same 26B stores + `first_person_subject` ON + `when`-only `graph_facts` (21/100 fired) | 1,564 / 2,008 (**77.9%**) | **53.0% (53)** | +15.0 pts | +8.0 pts (-2.0 vs. No Graph-Facts) |
 
+![LongMemEval-Oracle seven-arm accuracy and typed-link decoupling](figures/fig1_lme_arms_and_density.svg)
+*Figure 1: (a) Overall QA accuracy across all seven LongMemEval-Oracle (n=100) arms with 95% Wilson confidence intervals; (b) `HAS_OBJECT` typed-link density collapses from 25.0% to 3.0% at 8B Entity-Resolved while QA accuracy rises monotonically from 47% to 55%. Generated deterministically from `learnings/results/lme_oracle_100_summary.json` via `scripts/generate_paper_figures.py`.*
+
 #### Per-Category LongMemEval-Oracle Breakdown (n=100)
 
 | Question Type (n) | Flat-RAG | Full-History (Raw) | Default 8B | 8B Entity-Resolved | 26B Entity-Resolved (No Graph-Facts) | 26B + First-Person Graph-Facts |
@@ -121,6 +124,9 @@ Splitting the 100 questions *post hoc* into equal tertiles by estimated haystack
 | **Shortest third** (480–4.7k, n=33) | 69.7% (23/33) | **78.8% (26/33)** | 3 / 6 | p=0.508 |
 | **Middle third** (4.7k–7.0k, n=34) | 35.3% (12/34) | 32.4% (11/34) | 5 / 4 | p=1.000 |
 | **Longest third** (7.1k–21.8k, n=33) | **60.6% (20/33)** | 24.2% (8/33) | **13 / 1** | **p=0.0018** |
+
+![Exploratory haystack-length tertile crossover](figures/fig2_lme_length_tertiles.svg)
+*Figure 2: Post-hoc exploratory split of the 100 LongMemEval-Oracle questions by estimated haystack length (`chars // 4`). True Full-History leads on short histories (<4.7k tokens), whereas 26B structured capture dominates once histories exceed ~7k tokens (60.6% vs. 24.2%, +13 / -1, exact McNemar p=0.0018).*
 
 *(Exploratory / post hoc: the length split was chosen after inspecting the overall results.)* Reading everything ties or wins when the conversation is short (<4.7k tokens), whereas context-aware capture dominates once histories exceed ~7k tokens (+36.4 pts, 13–1). Because LongMemEval-Oracle haystacks are relatively short (median ~6k tokens), a pre-registered follow-up on **LongMemEval-S** (~115k-token histories) with length tertiles declared before execution is the natural next confirmation test.
 2. **Typed-Link Density Does NOT Track Accuracy:** Across our three capture arms, `HAS_OBJECT` density moved **25.0% → 3.0% → 77.9%** while accuracy rose monotonically **47.0% → 51.0% → 55.0%**. Notably, `temporal-reasoning` doubled (4 → 8) at `8B Entity-Resolved` where typed links were nearly absent (3.0%), and `26B Entity-Resolved`'s `multi-session` score (11) mostly recovered from `8B Entity-Resolved`'s drop (7) relative to Default 8B (10; net +1). Qualitative inspection of the five temporal questions gained by `8B Entity-Resolved` over Default 8B (5 gained, 1 lost) suggests why: `8B Entity-Resolved` extracted 27% more Observations (1,804 vs. 1,420) and its 3-turn coreference window resolved dangling fragments (`"get"`, `"check out"`, `"event"`) into concrete, searchable Observation text (`"The Marvelous Mrs. Maisel"`, `"NitroFuel's premium fuel additive"`, `"attended the annual Holiday Market"`). This suggests **context-aware Observation text — rather than typed-link density — as a likely driver** of the held-out accuracy gains.
