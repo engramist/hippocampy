@@ -69,7 +69,9 @@ def exact_mcnemar_p(b: int, c: int) -> float:
     return min(1.0, 2.0 * sum(math.comb(n, i) for i in range(k + 1)) / (2 ** n))
 
 
-def answer_full_history_raw_128k(items: list[dict], out_jsonl: Path, num_ctx: int = 131072) -> list[dict]:
+def answer_full_history_raw_128k(
+    items: list[dict], out_jsonl: Path, num_ctx: int = 131072, timeout_s: int = 1800
+) -> list[dict]:
     """Unfiltered raw full-history baseline at 128k context with prompt_eval_count logging."""
     done: dict[str, dict] = {}
     if out_jsonl.exists():
@@ -127,7 +129,7 @@ def answer_full_history_raw_128k(items: list[dict], out_jsonl: Path, num_ctx: in
                 data=payload,
                 headers={"Content-Type": "application/json"},
             )
-            with urllib.request.urlopen(req, timeout=600) as resp:
+            with urllib.request.urlopen(req, timeout=timeout_s) as resp:
                 body = json.loads(resp.read())
                 answer = body.get("message", {}).get("content", "")
                 prompt_eval_count = body.get("prompt_eval_count")
@@ -172,6 +174,7 @@ async def main() -> None:
     ap.add_argument("--cb-path", type=Path, default=Path(os.environ.get("CAMPY_BENCHMARKS_PATH", "../campy-benchmarks")))
     ap.add_argument("--rerank-model", default=os.environ.get("CAMPY_TURN_RERANK_PATH", "cross-encoder/ms-marco-MiniLM-L-6-v2"))
     ap.add_argument("--judge-model", default="gemma4:26b")
+    ap.add_argument("--full-history-timeout", type=int, default=1800)
     args = ap.parse_args()
 
     args.root.mkdir(parents=True, exist_ok=True)
@@ -188,9 +191,13 @@ async def main() -> None:
                 continue
             sdir.mkdir(parents=True, exist_ok=True)
             db = ev.OxigraphClient(str(sdir / "brain.db"))
-            gw = ev.get_gateway(db)
-            msgs = await ev.ingest_base_messages(db, gw, it)
-            marker.write_text(json.dumps({"messages": len(msgs)}))
+            try:
+                gw = ev.get_gateway(db)
+                msgs = await ev.ingest_base_messages(db, gw, it)
+                marker.write_text(json.dumps({"messages": len(msgs)}))
+            finally:
+                db.close()
+                del db
             if i % 5 == 0 or i == len(items):
                 print(f"[ingest:base] {i}/{len(items)} qid={it['question_id']} msgs={len(msgs)}", flush=True)
 
@@ -211,7 +218,9 @@ async def main() -> None:
     recs_by_arm: dict[str, list[dict]] = {}
     for arm in args.arms:
         if arm == "full_history_raw":
-            recs_by_arm[arm] = answer_full_history_raw_128k(items, args.root / "full_history_raw_answers.jsonl")
+            recs_by_arm[arm] = answer_full_history_raw_128k(
+                items, args.root / "full_history_raw_answers.jsonl", timeout_s=args.full_history_timeout
+            )
         elif arm == "flat_rag":
             recs_by_arm[arm] = await ev.answer_arm(
                 items, stores_root, "base", args.root / "flat_rag_answers.jsonl",
