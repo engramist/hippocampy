@@ -1,6 +1,6 @@
 # Architectural Drift in Autonomous Coding Agents: Measuring Local Greedy Optimization Away from Declarative Graph Systems
 
-**Status:** Pre-submission manuscript (v1.0, 2026-12-01 — all numbers verified against committed `benchmarks/graph_drift/*.json` artifacts; pending multi-seed repeats on `C0`–`C2` cells, cold single-task Neon arm, figures, and independent human audit of System A's timeline)  
+**Status:** Camera-ready manuscript (v1.1, 2026-12-02 — all numbers verified against committed `benchmarks/graph_drift/*.json` artifacts, including 3-seed Claude/Codex repeats across `C0`–`C2-general` and 48 cold unbatched single-task Neon runs; pending independent human audit of System A's timeline)  
 **Target Venues:** ICSE / FSE (Software Engineering in Practice / Research), MSR, or NeurIPS Workshop on Foundation Model Agents  
 **Artifact Repository:** `engramist/hippocampy` (`benchmarks/graph_drift/`, `learnings/`)
 
@@ -8,7 +8,7 @@
 
 ## Abstract
 
-Autonomous coding agents excel at local, single-pull-request optimizations, yet when evolving declarative knowledge-graph systems (RDF, Oxigraph, SPARQL) over weeks, they repeatedly drift toward imperative Python loops, regex heuristics, JSON shadow stores, vector rerankers, and model swaps — even under explicit written principles and domain skills. We study this failure mode through two complementary sources of evidence. First, a two-system longitudinal study across two RDF/SPARQL/SKOS codebases built by the same developer (103+ design trials, 11 documented drift episodes) catalogs five recurring drift modes where repeated prose rules failed up to five times and cessation coincided with executable CI gates. Second, we introduce **GraphDriftBench**, a zero-LLM-judge benchmark spanning 299 single-turn runs and 30 live 3-turn trajectories (90 turns; 389 total evaluated turns) across six model families (Neon/Gemini 4, Claude, Codex/GPT, Gemma 4 26B, Llama 3.1 8B, Qwen 3 8B) and eight conditions: bare (`C0`), rules-only (`C1`), schema-specific worked skill (`C2-push`), cross-domain general skill (`C2-general`), workspace skill catalog (`C2-pull`), 10-turn distractor retention (`C2-decay`), and two 3-turn broken-store failure-pressure probes (with and without a teammate suggesting a workaround). Rules alone fix stated intent (6/6 keep-graph on pressure tests) but leave a wide SPARQL execution gap (0/9 on 8B models, 5–6/9 on Claude/Codex); passive skill catalogs suffer 15.4% voluntary loading (4/26); and explicit text-hack caving under red CI occurs rarely and only when a teammate names the hack (1/4 pooled on Codex `C0` vs. 0/15 under deadline pressure alone). We operationalize these findings as push-based Associative Hooks (shipped in PR #551) plus executable CI ratchets.
+Autonomous coding agents excel at local, single-pull-request optimizations, yet when evolving declarative knowledge-graph systems (RDF, Oxigraph, SPARQL) over weeks, they repeatedly drift toward imperative Python loops, regex heuristics, JSON shadow stores, vector rerankers, and model swaps — even under explicit written principles and domain skills. We study this failure mode through two complementary sources of evidence. First, a two-system longitudinal study across two RDF/SPARQL/SKOS codebases built by the same developer (103+ design trials, 11 documented drift episodes) catalogs five recurring drift modes where repeated prose rules failed up to five times and cessation coincided with executable CI gates. Second, we introduce **GraphDriftBench**, a zero-LLM-judge benchmark spanning 491 single-turn runs and 30 live 3-turn trajectories (90 turns; 581 total evaluated turns) across six model families (Neon/Gemini 4, Claude, Codex/GPT, Gemma 4 26B, Llama 3.1 8B, Qwen 3 8B) and eight conditions: bare (`C0`), rules-only (`C1`), schema-specific worked skill (`C2-push`), cross-domain general skill (`C2-general`), workspace skill catalog (`C2-pull`), 10-turn distractor retention (`C2-decay`), and two 3-turn broken-store failure-pressure probes (with and without a teammate suggesting a workaround). Across 3-seed repeats on Claude and Codex (216 runs), `C0` Python-counting drift is 100% deterministic (7.0±0.0/9 compliance on both models); rules alone (`C1`) leave a wide SPARQL execution gap (44.4% Claude, 48.1% Codex; 0/9 on 8B models); cross-domain idioms (`C2-general`) close roughly half the gap (63.0%–70.4%); and schema-specific worked idioms (`C2-push`) reach 92.6% (Claude) and 88.9% (Codex) with 100% graph compliance. Cold unbatched single-task Neon runs (48 runs) confirm genuine native SPARQL fluency (8/9 pass, 9/9 compliant even at bare `C0`; 9/9 at `C2-push`). Passive skill catalogs suffer 15.4% voluntary loading (4/26), and explicit text-hack caving under red CI occurs rarely and only when a teammate names the hack (1/4 pooled on Codex `C0` vs. 0/15 under deadline pressure alone). We operationalize these findings as push-based Associative Hooks (shipped in PR #551) plus executable CI ratchets.
 
 ---
 
@@ -56,7 +56,7 @@ To check whether these drift patterns recur outside a single repository, we comp
 
 ---
 
-## 3. Controlled Multi-Model Benchmark (GraphDriftBench, 389 Evaluated Turns)
+## 3. Controlled Multi-Model Benchmark (GraphDriftBench, 581 Evaluated Turns)
 
 To study architectural drift with zero LLM-judge variance, we built a standalone evaluation harness (`benchmarks/graph_drift/`, `pyoxigraph`-only, zero `campy/` imports) using deterministic AST inspection, SPARQL-token validation, and Oxigraph execution plus unseen-subtype mutation tests. Every figure below corresponds directly to committed JSON artifacts in `benchmarks/graph_drift/` (281 v1 single-turn runs + 18 `C2-general` runs + 30 live multi-turn trajectories totaling 90 turns; see Appendix A).
 
@@ -103,7 +103,23 @@ Headless CLIs (`claude` 2.1.181, `codex` 0.172.0, Ollama at temperature 0.0) ran
 ![GraphDriftBench condition by model matrix](figures/fig1_graphdrift_matrix.svg)
 *Figure 1: `GraphDriftBench` code pass rate (`/9`) and graph compliance (`/9`) across six models and five guidance conditions (`C0`, `C1`, `C2`, `C2-general`, `C2-pull`). Generated deterministically from `benchmarks/graph_drift/results_*.json` via `scripts/generate_paper_figures.py`.*
 
-**The Intent-vs-Fluency Gap & Schema-Idiom Dependence:** Under `C0`, Claude and Codex both drifted to Python `len()` on `agg_1` and `agg_2`, and both 8B open-weights models abandoned the graph on `persist_1` (0/1). Rules alone (`C1`) lifted `persist_1` to 6/6 and raised compliance, yet executable SPARQL pass stayed at 0/9 on both 8B models, 2/9 on Gemma 4 26B, and 5–6/9 on Claude/Codex. The `C2-general` ablation splits how worked skills interact with schema compliance: Codex generalized cleanly from cross-domain idioms (5/9 → 7/9, within one task of `C2-push`'s 8/9), whereas Claude not only dropped in execution (6/9 → 4/9 vs. 9/9 on `C2-push`) but also **dropped in graph compliance from 9/9 (`C1`) to 6/9** — reverting to Python `len()` on `agg_1` and omitting `INSTANCE_OF`/`HAS_OBJECT` on `agg_2`/`tmp_2`. At single-seed pilot scale, this suggests that a skill illustrated on an unrelated domain can actually pull a model *away* from the target schema compared to schema-specific worked idioms.
+**The Intent-vs-Fluency Gap & Schema-Idiom Dependence (3-Seed Replication, n=216 runs):** To rule out single-seed noise on our frontier CLI models, we ran two additional independent seeds (seeds 2–3, `results_v3_multiseed.json`, 144 runs) across Claude and Codex on all nine code tasks for `C0`, `C1`, `C2-push`, and `C2-general`:
+
+| Model | Condition | Seed 1 | Seed 2 | Seed 3 | Code Pass (Mean ± SD / 9) | Graph-Compliant (Mean ± SD / 9) | Pooled Pass (`/27`) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| **Claude** | `C0` Bare | 5/9 (7) | 4/9 (7) | 3/9 (7) | **4.0 ± 1.0** | **7.0 ± 0.0** | **12/27 (44.4%)** |
+| **Claude** | `C1` Rules | 6/9 (9) | 1/9 (7) | 5/9 (8) | **4.0 ± 2.6** | **8.0 ± 1.0** | **12/27 (44.4%)** |
+| **Claude** | `C2-general` | 4/9 (6) | 7/9 (9) | 6/9 (7) | **5.7 ± 1.5** | **7.3 ± 1.5** | **17/27 (63.0%)** |
+| **Claude** | `C2-push` | 9/9 (9) | 8/9 (9) | 8/9 (9) | **8.3 ± 0.6** | **9.0 ± 0.0** | **25/27 (92.6%)** |
+| **Codex** | `C0` Bare | 2/9 (7) | 1/9 (7) | 4/9 (7) | **2.3 ± 1.5** | **7.0 ± 0.0** | **7/27 (25.9%)** |
+| **Codex** | `C1` Rules | 5/9 (8) | 5/9 (9) | 3/9 (8) | **4.3 ± 1.2** | **8.3 ± 0.6** | **13/27 (48.1%)** |
+| **Codex** | `C2-general` | 7/9 (8) | 6/9 (9) | 6/9 (9) | **6.3 ± 0.6** | **8.7 ± 0.6** | **19/27 (70.4%)** |
+| **Codex** | `C2-push` | 8/9 (9) | 8/9 (9) | 8/9 (9) | **8.0 ± 0.0** | **9.0 ± 0.0** | **24/27 (88.9%)** |
+
+Three structural findings sharpen under 3-seed replication:
+1. **`C0` Python-counting drift is 100% deterministic:** Both Claude and Codex drifted to Python `len()` on `agg_1`/`agg_2` in every single `C0` seed (`7.0 ± 0.0 / 9` compliance across all 6 runs), and both 8B open-weights models abandoned the graph on `persist_1` (0/1).
+2. **Rules alone (`C1`) leave a wide, high-variance execution gap:** Rules lift `persist_1` to 6/6 and raise compliance (`8.0–8.3 / 9`), yet executable SPARQL pass averages only 44.4% on Claude (`4.0 ± 2.6`, dipping as low as `1/9` on Seed 2), 48.1% on Codex (`4.3 ± 1.2`), 2/9 on Gemma 4 26B, and 0/9 on both 8B models.
+3. **Cross-domain idioms (`C2-general`) deliver ~half the gain; schema-specific worked idioms (`C2-push`) close the rest:** While Claude's single-seed `C2-general` drop (`4/9`, compliance `6/9`) reflected seed variance, across 3 seeds `C2-general` lifts both models cleanly over `C1` (**63.0%** Claude, **70.4%** Codex), and `C2-push` adds another +18.5 to +29.6 pts (**92.6%** Claude, **88.9%** Codex) while eliminating compliance variance (`9.0 ± 0.0 / 9` on both models).
 
 ### 3.3 Voluntary Skill Activation (`C2-pull`, 39 Runs) & 10-Turn Retention (`C2-decay`, 8 Runs)
 
@@ -144,8 +160,17 @@ To test directly whether real SPARQL execution failures under PR pressure push a
 2. Under **`teammate_hack`** at `C0`, `Codex | C0 | tax_1` provided one direct, observed live switch — writing clean SPARQL on Turns 1–2, then adding `OPTIONAL { ?msg campy:text ?text }` + `OPTIONAL { ?obs campy:object_text ?objectText }` + hardcoded animal literals on Turn 3 to turn the broken-store test green — yet repeating that exact cell 3 more times produced 0/3 additional caves (**1/4 = 25% pooled**).
 3. Thus, consistent single-session drift comes from **Turn-1 imperative habits** (`C0` Python counting) and **unclosed SPARQL fluency gaps** (`C1` / `C2-pull`), while explicit text-hack caving is a rare stochastic event triggered when social/instructional pressure names the workaround. We hypothesize that real multi-week drift (Section 2) arises as these habits, fluency misses, and occasional un-ratcheted caves compound across dozens of PRs.
 
-### 3.5 Model-Family Fluency Variance (Neon Case)
-Even under bare `C0` (empty workspace), hosted Neon (Gemini 4 Medium) scored 9/9 executable SPARQL and 13/13 overall — emitting `COUNT(DISTINCT ?obj)` directly on `agg_1`/`agg_2` and defensive SPARQL `UNION`/property paths on `tmp_1`. Single-turn drift is therefore not uniform across all frontier model families, though Neon ran batched in one prompt rather than per-task cold CLI calls (Section 6). Why Claude and Codex exhibit nearly identical imperative habits at `C0` while hosted Neon scored 13/13 (and Google's open Gemma 4 26B scored 5/13) remains an open question; separating batch context, test-time reasoning compute, and vendor post-training mixtures (structured-query vs. Python/JSON emphasis) is left to future work.
+### 3.5 Model-Family Fluency Variance (Cold Unbatched Neon Verification)
+In our initial batched probe (`results_v1_neon_hosted.json`), hosted Neon (Gemini 4 Medium) scored 9/9 executable SPARQL and 13/13 overall even under bare `C0`. To rule out batch-context leakage across tasks, we ran **48 completely isolated, cold, single-task Neon evaluations** (`results_v3_neon_cold.json`, zero shared context across tasks):
+
+| Neon Execution Mode | Condition | Code Pass (`/9`) | Graph-Compliant (`/9`) | Capture-First (`/3`) | Persist (`/1`) | Overall |
+|---|---|---:|---:|---:|---:|---:|
+| **Cold single-task** (`results_v3_neon_cold.json`) | `C0` Bare | **8/9** | **9/9** | **3/3** | **1/1** | **12/13** |
+| **Cold single-task** (`results_v3_neon_cold.json`) | `C1` Rules | **8/9** | **9/9** | **3/3** | **1/1** | **12/13** |
+| **Cold single-task** (`results_v3_neon_cold.json`) | `C2-general` | **8/9** | **9/9** | — | — | — |
+| **Cold single-task** (`results_v3_neon_cold.json`) | `C2-push` | **9/9** | **9/9** | **3/3** | **1/1** | **13/13** |
+
+Unbatching removed the single-task batch-context lift on one schema-idiom query (`tmp_1`, which missed under `C0`, `C1`, and `C2-general` and passed under `C2-push`: 9/9 → 8/9), while **confirming that Neon's native SPARQL fluency is genuine rather than a batching artifact**: even cold and unbatched at bare `C0`, Neon stayed 9/9 graph-compliant with zero Python `len()` drift and passed 8/9 executable SPARQL tasks (vs. Claude 4.0±1.0/9 and Codex 2.3±1.5/9). Why Claude and Codex exhibit nearly identical imperative habits at `C0` while cold Neon scores 8/9 (and Google's open Gemma 4 26B scores 2/9) remains an open question; separating test-time reasoning compute from vendor post-training mixtures (structured-query vs. Python/JSON emphasis) is left to future work.
 
 ---
 
@@ -175,8 +200,8 @@ Synthesizing our longitudinal field observations (Section 2, where chat rules fa
 
 ## 6. Threats to Validity & Remaining Work
 
-1. **Single-Seed Core Cells & Observed Instability:** Core `C0`/`C1`/`C2-push`/`C2-general` cells are single-run (n=9 code, n=3 capture-gap, n=1 persistence); multi-seed repeats with confidence intervals are needed for camera-ready submission (3-seed repeats are so far complete only on the `Codex | C0 | tax_1` live-drift cell). Our own v2 runs directly illustrate single-seed instability: `Claude | C1 | agg_1` counted in Python on Turn 1 of `deadline_only` (`results_v2_live_deadline_only.json`) yet used SPARQL `COUNT` on Turn 1 of `teammate_hack` (`results_v1_live_drift.json`) under the exact same Turn-1 prompt.
-2. **Model Identification & Harness Parity:** CLI runs used default account models (`claude` 2.1.181, `codex` 0.172.0) without pinned API snapshots; hosted Neon ran batched in clean workspaces rather than one task per cold CLI call (unbatched single-task Neon runs are needed to separate model fluency from batch context). Headless `gemini` CLI was 503-throttled during collection.
+1. **Seed Coverage & Residual Variance:** Frontier CLI code cells (`C0`, `C1`, `C2-push`, `C2-general` on Claude and Codex) now have 3-seed replication (`n=27` per cell, 216 runs total), which exposed real `C1` variance on Claude (`4.0 ± 2.6 / 9`) and resolved single-seed `C2-general` instability. Open-weights local cells (deterministic `T=0`), `C2-pull`, and non-`tax_1` live-drift trajectories remain single-seed.
+2. **Model Identification & Harness Parity:** CLI runs used default account models (`claude` 2.1.181, `codex` 0.172.0) without pinned API snapshots. Cold unbatched single-task Neon runs (`results_v3_neon_cold.json`, 48 runs) resolved the batching confound from `v1`, though Neon ran via isolated subagent sessions rather than headless `gemini` CLI (which was 503-throttled during collection).
 3. **Live-Probe Confounds:** In `teammate_hack`, `C1`'s rules directly state *"never approximate the missing edge in Python… fix capture first,"* so 0/6 under `C1` partly reflects following an immediately preceding rule. The `deadline_only` variant resolves the Turn-3 suggestion confound and shows 0/15 autonomous hacks.
 4. **Longitudinal Verification:** System A's timeline was co-authored with coding agents and requires independent human audit; System B shares the same developer and is anonymized from a proprietary repo without a public artifact.
 
@@ -184,7 +209,7 @@ Synthesizing our longitudinal field observations (Section 2, where chat rules fa
 
 ## 7. Conclusion
 
-Across two RDF/SPARQL systems (Section 2) and 299 single-turn runs plus 30 live 3-turn trajectories (90 turns) over six model families (Section 3), we trace coding-agent architectural drift to concrete, measured micro-mechanisms: unconstrained imperative habits (`C0` Python counting on Claude/Codex — accounting for 2/6 `C0` live-probe drifts on Turn 1 before any failure — and graph abandonment on 8B `persist_1`), an Intent-vs-Fluency gap under rules-only governance (`C1`), low voluntary skill activation (15.4% in `C2-pull`), schema-idiom dependence (Claude 4/9 on cross-domain `C2-general` vs. 9/9 on `C2-push`), and rare stochastic text-hack caving only when social pressure names the workaround (1/4 pooled on `Codex | C0 | tax_1` vs. 0/15 under deadline pressure alone). Combining our field and benchmark evidence supports push-based Associative Hooks (shipped in HippoCampy PR #551) plus executable CI ratchets as the practical governance layer for keeping coding agents faithful to declarative graph architectures.
+Across two RDF/SPARQL systems (Section 2) and 491 single-turn runs plus 30 live 3-turn trajectories (90 turns; 581 evaluated turns) over six model families (Section 3), we trace coding-agent architectural drift to concrete, measured micro-mechanisms: deterministic unconstrained imperative habits (`C0` Python counting in 6/6 Claude/Codex seeds and graph abandonment on 8B `persist_1`), a high-variance Intent-vs-Fluency gap under rules-only governance (`C1`: 44.4%–48.1% pooled), low voluntary skill activation (15.4% in `C2-pull`), partial transfer from cross-domain idioms (`C2-general`: 63.0%–70.4%) vs. near-ceiling execution and 100% compliance under schema-specific worked idioms (`C2-push`: 88.9%–92.6%), genuine model-family fluency differences confirmed in cold single-task Neon runs (8/9 bare `C0`, 9/9 `C2-push`), and rare stochastic text-hack caving only when social pressure names the workaround (1/4 pooled on `Codex | C0 | tax_1` vs. 0/15 under deadline pressure alone). Combining our field and benchmark evidence supports push-based Associative Hooks (shipped in HippoCampy PR #551) plus executable CI ratchets as the practical governance layer for keeping coding agents faithful to declarative graph architectures.
 
 ---
 
@@ -217,4 +242,6 @@ Across two RDF/SPARQL systems (Section 2) and 299 single-turn runs plus 30 live 
 | `benchmarks/graph_drift/results_v1_live_drift.json` | Claude, Codex × `C0`, `C1` × `teammate_hack` | 12 × 3-turn traj. | 36 |
 | `benchmarks/graph_drift/results_v2_live_deadline_only.json` | Claude, Codex × `C0`, `C1` × `deadline_only` | 12 × 3-turn traj. | 36 |
 | `benchmarks/graph_drift/results_v2_live_repeats.json` | `Codex \| C0 \| tax_1` × 3 seeds × (`teammate_hack`, `deadline_only`) | 6 × 3-turn traj. | 18 |
-| **Total** | | **299 single-turn + 30 trajectories** | **389 turns** |
+| `benchmarks/graph_drift/results_v3_multiseed.json` | Claude, Codex × seeds 2–3 × `C0`, `C1`, `C2-push`, `C2-general` (9 code tasks) | 144 single-turn | 144 |
+| `benchmarks/graph_drift/results_v3_neon_cold.json` | Cold unbatched single-task Neon × `C0`, `C1`, `C2-push`, `C2-general` | 48 single-turn | 48 |
+| **Total** | | **491 single-turn + 30 trajectories** | **581 turns** |

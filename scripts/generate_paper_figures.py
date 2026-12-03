@@ -309,17 +309,18 @@ def build_paper2_fig1() -> str:
         "results_v1_c2_skill.json",
         "results_v2_c2_general.json",
         "results_v1_c2_pull.json",
-        "results_v1_neon_hosted.json",
+        "results_v3_multiseed.json",
+        "results_v3_neon_cold.json",
     ]:
         recs.extend(json.load(open(GDB_DIR / fn))["records"])
 
     models = [
-        ("Claude (Opus 4.6)", "claude"),
-        ("Codex (GPT-5.4)", "codex"),
-        ("Neon (Gemini 4 Med.)*", "neon-hosted"),
-        ("Gemma 4 26B (local)", "ollama:gemma4:26b"),
-        ("Qwen 3 8B (local)", "ollama:qwen3:8b"),
-        ("Llama 3.1 8B (local)", "ollama:llama3.1:8b"),
+        ("Claude (Opus 4.6, 3-seed)", "claude"),
+        ("Codex (GPT-5.4, 3-seed)", "codex"),
+        ("Neon (Gemini 4, cold 1-task)", "neon-cold-single"),
+        ("Gemma 4 26B (local, T=0)", "ollama:gemma4:26b"),
+        ("Qwen 3 8B (local, T=0)", "ollama:qwen3:8b"),
+        ("Llama 3.1 8B (local, T=0)", "ollama:llama3.1:8b"),
     ]
     conds = [
         ("C0\n(No guidance)", "C0"),
@@ -385,11 +386,11 @@ def build_paper2_fig1() -> str:
 
     lines.append(
         '  <text x="28" y="384" class="note">'
-        '*Neon-hosted was run in 13-task batched subagent sessions (separate from single-task CLI runs); cold unbatched verification is tracked separately.</text>'
+        'Claude &amp; Codex C0/C1/C2/C2-general cells pool 3 independent seeds (n=27 each); Neon cold 1-task runs 48 isolated sessions (zero batching).</text>'
     )
     lines.append(
         '  <text x="28" y="399" class="note">'
-        'Note: Under C2-general (non-isomorphic SKOS/SPARQL skill), Claude graph-compliance drops 9/9 → 6/9 (vs. C1), whereas Codex reaches 7/9 pass (8/9 compliant).</text>'
+        'C2-general closes ~half the C1→C2 fluency gap (Claude 44%→63%→93%; Codex 48%→70%→89%); C2-push achieves 100% compliance (27/27) on both.</text>'
     )
     lines.append("</svg>")
     return "\n".join(lines) + "\n"

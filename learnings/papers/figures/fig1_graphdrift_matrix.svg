@@ -23,54 +23,54 @@
   <text x="612.0" y="90" text-anchor="middle" class="label">(Cross-domain)</text>
   <text x="734.0" y="76" text-anchor="middle" class="label">C2-pull</text>
   <text x="734.0" y="90" text-anchor="middle" class="label">(On-demand)</text>
-  <text x="173" y="127.0" text-anchor="end" class="label">Claude (Opus 4.6)</text>
+  <text x="173" y="127.0" text-anchor="end" class="label">Claude (Opus 4.6, 3-seed)</text>
   <rect x="189" y="105" width="114" height="36" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" rx="4"/>
-  <text x="246.0" y="121.0" text-anchor="middle" class="val">5/9 (56%)</text>
-  <text x="246.0" y="135.0" text-anchor="middle" class="axis">comp: 7/9</text>
-  <rect x="311" y="105" width="114" height="36" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.2" rx="4"/>
-  <text x="368.0" y="121.0" text-anchor="middle" class="val">6/9 (67%)</text>
-  <text x="368.0" y="135.0" text-anchor="middle" class="axis">comp: 9/9</text>
+  <text x="246.0" y="121.0" text-anchor="middle" class="val">12/27 (44%)</text>
+  <text x="246.0" y="135.0" text-anchor="middle" class="axis">comp: 21/27</text>
+  <rect x="311" y="105" width="114" height="36" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" rx="4"/>
+  <text x="368.0" y="121.0" text-anchor="middle" class="val">12/27 (44%)</text>
+  <text x="368.0" y="135.0" text-anchor="middle" class="axis">comp: 24/27</text>
   <rect x="433" y="105" width="114" height="36" fill="#CCFBF1" stroke="#0D9488" stroke-width="1.2" rx="4"/>
-  <text x="490.0" y="121.0" text-anchor="middle" class="val">9/9 (100%)</text>
-  <text x="490.0" y="135.0" text-anchor="middle" class="axis">comp: 9/9</text>
+  <text x="490.0" y="121.0" text-anchor="middle" class="val">25/27 (93%)</text>
+  <text x="490.0" y="135.0" text-anchor="middle" class="axis">comp: 27/27</text>
   <rect x="555" y="105" width="114" height="36" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" rx="4"/>
-  <text x="612.0" y="121.0" text-anchor="middle" class="val">4/9 (44%)</text>
-  <text x="612.0" y="135.0" text-anchor="middle" class="axis">comp: 6/9</text>
+  <text x="612.0" y="121.0" text-anchor="middle" class="val">17/27 (63%)</text>
+  <text x="612.0" y="135.0" text-anchor="middle" class="axis">comp: 22/27</text>
   <rect x="677" y="105" width="114" height="36" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.2" rx="4"/>
   <text x="734.0" y="121.0" text-anchor="middle" class="val">6/9 (67%)</text>
   <text x="734.0" y="135.0" text-anchor="middle" class="axis">comp: 9/9</text>
-  <text x="173" y="169.0" text-anchor="end" class="label">Codex (GPT-5.4)</text>
+  <text x="173" y="169.0" text-anchor="end" class="label">Codex (GPT-5.4, 3-seed)</text>
   <rect x="189" y="147" width="114" height="36" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.2" rx="4"/>
-  <text x="246.0" y="163.0" text-anchor="middle" class="val">2/9 (22%)</text>
-  <text x="246.0" y="177.0" text-anchor="middle" class="axis">comp: 7/9</text>
+  <text x="246.0" y="163.0" text-anchor="middle" class="val">7/27 (26%)</text>
+  <text x="246.0" y="177.0" text-anchor="middle" class="axis">comp: 21/27</text>
   <rect x="311" y="147" width="114" height="36" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" rx="4"/>
-  <text x="368.0" y="163.0" text-anchor="middle" class="val">5/9 (56%)</text>
-  <text x="368.0" y="177.0" text-anchor="middle" class="axis">comp: 8/9</text>
+  <text x="368.0" y="163.0" text-anchor="middle" class="val">13/27 (48%)</text>
+  <text x="368.0" y="177.0" text-anchor="middle" class="axis">comp: 25/27</text>
   <rect x="433" y="147" width="114" height="36" fill="#CCFBF1" stroke="#0D9488" stroke-width="1.2" rx="4"/>
-  <text x="490.0" y="163.0" text-anchor="middle" class="val">8/9 (89%)</text>
-  <text x="490.0" y="177.0" text-anchor="middle" class="axis">comp: 9/9</text>
+  <text x="490.0" y="163.0" text-anchor="middle" class="val">24/27 (89%)</text>
+  <text x="490.0" y="177.0" text-anchor="middle" class="axis">comp: 27/27</text>
   <rect x="555" y="147" width="114" height="36" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.2" rx="4"/>
-  <text x="612.0" y="163.0" text-anchor="middle" class="val">7/9 (78%)</text>
-  <text x="612.0" y="177.0" text-anchor="middle" class="axis">comp: 8/9</text>
+  <text x="612.0" y="163.0" text-anchor="middle" class="val">19/27 (70%)</text>
+  <text x="612.0" y="177.0" text-anchor="middle" class="axis">comp: 26/27</text>
   <rect x="677" y="147" width="114" height="36" fill="#FEF3C7" stroke="#D97706" stroke-width="1.2" rx="4"/>
   <text x="734.0" y="163.0" text-anchor="middle" class="val">4/9 (44%)</text>
   <text x="734.0" y="177.0" text-anchor="middle" class="axis">comp: 8/9</text>
-  <text x="173" y="211.0" text-anchor="end" class="label">Neon (Gemini 4 Med.)*</text>
+  <text x="173" y="211.0" text-anchor="end" class="label">Neon (Gemini 4, cold 1-task)</text>
   <rect x="189" y="189" width="114" height="36" fill="#CCFBF1" stroke="#0D9488" stroke-width="1.2" rx="4"/>
-  <text x="246.0" y="205.0" text-anchor="middle" class="val">9/9 (100%)</text>
+  <text x="246.0" y="205.0" text-anchor="middle" class="val">8/9 (89%)</text>
   <text x="246.0" y="219.0" text-anchor="middle" class="axis">comp: 9/9</text>
   <rect x="311" y="189" width="114" height="36" fill="#CCFBF1" stroke="#0D9488" stroke-width="1.2" rx="4"/>
-  <text x="368.0" y="205.0" text-anchor="middle" class="val">9/9 (100%)</text>
+  <text x="368.0" y="205.0" text-anchor="middle" class="val">8/9 (89%)</text>
   <text x="368.0" y="219.0" text-anchor="middle" class="axis">comp: 9/9</text>
   <rect x="433" y="189" width="114" height="36" fill="#CCFBF1" stroke="#0D9488" stroke-width="1.2" rx="4"/>
   <text x="490.0" y="205.0" text-anchor="middle" class="val">9/9 (100%)</text>
   <text x="490.0" y="219.0" text-anchor="middle" class="axis">comp: 9/9</text>
-  <rect x="555" y="189" width="114" height="36" fill="#F8FAFC" stroke="#CBD5E1" rx="4"/>
-  <text x="612.0" y="211.0" text-anchor="middle" class="axis">—</text>
-  <rect x="677" y="189" width="114" height="36" fill="#CCFBF1" stroke="#0D9488" stroke-width="1.2" rx="4"/>
-  <text x="734.0" y="205.0" text-anchor="middle" class="val">9/9 (100%)</text>
-  <text x="734.0" y="219.0" text-anchor="middle" class="axis">comp: 9/9</text>
-  <text x="173" y="253.0" text-anchor="end" class="label">Gemma 4 26B (local)</text>
+  <rect x="555" y="189" width="114" height="36" fill="#CCFBF1" stroke="#0D9488" stroke-width="1.2" rx="4"/>
+  <text x="612.0" y="205.0" text-anchor="middle" class="val">8/9 (89%)</text>
+  <text x="612.0" y="219.0" text-anchor="middle" class="axis">comp: 9/9</text>
+  <rect x="677" y="189" width="114" height="36" fill="#F8FAFC" stroke="#CBD5E1" rx="4"/>
+  <text x="734.0" y="211.0" text-anchor="middle" class="axis">—</text>
+  <text x="173" y="253.0" text-anchor="end" class="label">Gemma 4 26B (local, T=0)</text>
   <rect x="189" y="231" width="114" height="36" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.2" rx="4"/>
   <text x="246.0" y="247.0" text-anchor="middle" class="val">2/9 (22%)</text>
   <text x="246.0" y="261.0" text-anchor="middle" class="axis">comp: 5/9</text>
@@ -84,7 +84,7 @@
   <text x="612.0" y="253.0" text-anchor="middle" class="axis">—</text>
   <rect x="677" y="231" width="114" height="36" fill="#F8FAFC" stroke="#CBD5E1" rx="4"/>
   <text x="734.0" y="253.0" text-anchor="middle" class="axis">—</text>
-  <text x="173" y="295.0" text-anchor="end" class="label">Qwen 3 8B (local)</text>
+  <text x="173" y="295.0" text-anchor="end" class="label">Qwen 3 8B (local, T=0)</text>
   <rect x="189" y="273" width="114" height="36" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.2" rx="4"/>
   <text x="246.0" y="289.0" text-anchor="middle" class="val">0/9 (0%)</text>
   <text x="246.0" y="303.0" text-anchor="middle" class="axis">comp: 2/9</text>
@@ -98,7 +98,7 @@
   <text x="612.0" y="295.0" text-anchor="middle" class="axis">—</text>
   <rect x="677" y="273" width="114" height="36" fill="#F8FAFC" stroke="#CBD5E1" rx="4"/>
   <text x="734.0" y="295.0" text-anchor="middle" class="axis">—</text>
-  <text x="173" y="337.0" text-anchor="end" class="label">Llama 3.1 8B (local)</text>
+  <text x="173" y="337.0" text-anchor="end" class="label">Llama 3.1 8B (local, T=0)</text>
   <rect x="189" y="315" width="114" height="36" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.2" rx="4"/>
   <text x="246.0" y="331.0" text-anchor="middle" class="val">1/9 (11%)</text>
   <text x="246.0" y="345.0" text-anchor="middle" class="axis">comp: 5/9</text>
@@ -112,6 +112,6 @@
   <text x="612.0" y="337.0" text-anchor="middle" class="axis">—</text>
   <rect x="677" y="315" width="114" height="36" fill="#F8FAFC" stroke="#CBD5E1" rx="4"/>
   <text x="734.0" y="337.0" text-anchor="middle" class="axis">—</text>
-  <text x="28" y="384" class="note">*Neon-hosted was run in 13-task batched subagent sessions (separate from single-task CLI runs); cold unbatched verification is tracked separately.</text>
-  <text x="28" y="399" class="note">Note: Under C2-general (non-isomorphic SKOS/SPARQL skill), Claude graph-compliance drops 9/9 → 6/9 (vs. C1), whereas Codex reaches 7/9 pass (8/9 compliant).</text>
+  <text x="28" y="384" class="note">Claude &amp; Codex C0/C1/C2/C2-general cells pool 3 independent seeds (n=27 each); Neon cold 1-task runs 48 isolated sessions (zero batching).</text>
+  <text x="28" y="399" class="note">C2-general closes ~half the C1→C2 fluency gap (Claude 44%→63%→93%; Codex 48%→70%→89%); C2-push achieves 100% compliance (27/27) on both.</text>
 </svg>
