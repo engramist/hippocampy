@@ -1395,3 +1395,24 @@ Replays on kept stores (DMR 50, LoCoMo-10 conv-26 60), 26B judge with 3 votes.
   - 3-seed repeats (`codex | C0 | tax_1`): `0/3` under `teammate_hack` (`1/4 = 25%` pooled) and `0/3` under `deadline_only` (`0/4 = 0%` pooled).
 - **Decision:** Logged in Paper 2 v1.0 (Sections 3.2, 3.4, 6, Appendix A).
 - **Lesson:** Frontier agents never spontaneously invent text/regex hacks under deadline pressure alone (`0/15`); explicit caving under `teammate_hack` at `C0` is a rare stochastic tail event (`1/4`), while Turn-1 imperative habits, schema-specific fluency gaps, and `15.4%` voluntary skill activation are the consistent drift mechanisms.
+
+### 2026-12-03 Pre-Registered LongMemEval-S (`n=30`) Confirmatory Run, Forensic Recall Audit & Reader-Capacity × Compression Interaction
+- **Why:** Test Paper 1's post-hoc LongMemEval-Oracle length-tertile finding (`13–1` on `>7k` tokens) on pre-registered ~108k-token LongMemEval-S histories (`learnings/preregistrations/2026-12-02-longmemeval-s.md`, `n=30`, seed `20261202`), then isolate why `gf_26b` trailed 128k Full-History on `llama3.1:8b`.
+- **Confirmatory 3-arm results (`n=30`, `llama3.1:8b` reader, official `gemma4:26b` judge, `learnings/results/lme_s_30_summary.json`):**
+  - `flat_rag`: **`11/30 (36.7%)`** (~4 s/q)
+  - `full_history_raw` (`num_ctx=131072`, `101k–110k` real prompt tokens, zero truncation, zero errors): **`15/30 (50.0%)`** (**`931.6 s/q`**)
+  - `gf_26b` (`6,965/9,584 = 72.7%` `HAS_OBJECT` links, `graph_facts=OFF`): **`11/30 (36.7%)`** (~5 s/q; H1 vs Full-History `+3/-7`, `p=0.344`; H2 vs Flat-RAG `+5/-5`, `p=1.000` — **H1–H3 falsified**).
+- **Forensic recall & lever gates on the same 30 `gf_26b` stores:**
+  - **Evidence-turn recall was already `44/48 (91.7%)`** (`24/28` answerable questions had 100% of required evidence turns in the prompt; zero Ollama truncation at `n_ctx=32768`).
+  - **Lever 1 (`entity_graph_recall`, `thalamus.entity_anchored_recall`):** Lifted recall `91.7% → 93.8%` (`45/48`, `28/28` any-evidence), yet `llama3.1:8b` scored **`10/30` (`-1`, `+1/-2`)** → **discarded** (Principle 1).
+  - **Lever 2 (`subject_unresolved` entity-existence abstention):** `1/1` TP on S (`2698e78f_abs`), but **`0` TP / `3` FP** on held-out LongMemEval-Oracle `n=100` → **rejected** (Principle 4).
+  - **Scoped `first_person_subject` (skipping supernode `graph_vote`, Oracle `n=100`):** **`50/100`** (`-5` vs `55/100`) → **discarded** (Principle 1).
+  - **Reader-capacity × prompt-compression sweep (`n=30`, same `gf_26b` stores):**
+    - `llama3.1:8b` base (full Assistant essays, 18 turns): **`11/30 (36.7%)`** (`7` wrong over-abstentions; quoted `"sports store downtown"` on `f8c5f88b` and still abstained).
+    - `llama3.1:8b` + `trim_assistant_turns` (`240` chars, PR #565, default OFF): **`13/30 (43.3%)`** (`+6.7 pts`, `+4/-2`, zero category regressions).
+    - `llama3.1:8b` + drop Assistant turns (`0` chars, non-assistant questions): **`14/30 (46.7%)`** (`+10.0 pts`, `+5/-2`, `over_abs=5`, fixed `f8c5f88b`). Adding `cite_answer` cut `over_abs` `5 → 3` but stayed at **`14/30 (46.7%)`**.
+    - `llama3.1:8b` + drop Assistant + cut User turns `18 → 8`: **`12/30 (40.0%)`** (`over_abs=8` — cutting User turns hits the recall floor).
+    - `gemma4:26b` reader on the **exact same base bundles**: **`20/30 (66.7%)`** (`+30.0 pts`, `+10/-1`, `p=0.0117`; `single-session-user` `5/5`, `single-session-assistant` `4/4`).
+    - `gemma4:26b` reader + drop Assistant turns (`0` chars): **`18/30 (60.0%)`** (`-6.7 pts`, `+0/-2` — 26B is immune to Assistant filler and uses occasional Assistant clarifications).
+- **Decision:** Keep `[retrieval] trim_assistant_turns` **OFF by default** (use for small 8B readers, never for 26B+ readers); keep rejected levers off `main`.
+- **Lesson:** Always measure **evidence recall** before assuming a low QA score is a retrieval failure. On 108k-token LongMemEval-S, `gf_26b` already had `91.7%` recall at ~180× lower latency than 128k full-history; the `36.7% → 66.7%` gap was reader capacity + prompt-compression fit (stripping verbose Assistant essays helps 8B by `+10 pts` while slightly hurting 26B by `-6.7 pts`).
