@@ -1412,7 +1412,8 @@ Replays on kept stores (DMR 50, LoCoMo-10 conv-26 60), 26B judge with 3 votes.
     - `llama3.1:8b` + `trim_assistant_turns` (`240` chars, PR #565, default OFF): **`13/30 (43.3%)`** (`+6.7 pts`, `+4/-2`, zero category regressions).
     - `llama3.1:8b` + drop Assistant turns (`0` chars, non-assistant questions): **`14/30 (46.7%)`** (`+10.0 pts`, `+5/-2`, `over_abs=5`, fixed `f8c5f88b`). Adding `cite_answer` cut `over_abs` `5 → 3` but stayed at **`14/30 (46.7%)`**.
     - `llama3.1:8b` + drop Assistant + cut User turns `18 → 8`: **`12/30 (40.0%)`** (`over_abs=8` — cutting User turns hits the recall floor).
-    - `gemma4:26b` reader on the **exact same base bundles**: **`20/30 (66.7%)`** (`+30.0 pts`, `+10/-1`, `p=0.0117`; `single-session-user` `5/5`, `single-session-assistant` `4/4`).
+    - `gemma4:26b` reader on the **exact same `flat_rag` bundles** (`91.7%` evidence-turn recall, identical to `gf_26b`): **`18/30 (60.0%)`**.
+    - `gemma4:26b` reader on the **exact same `gf_26b` base bundles**: **`20/30 (66.7%)`** (`+30.0 pts` vs 8B `gf_26b`, `+10/-1`, `p=0.0117`; vs `flat_rag` 26B reader: **`+2`, `+3/-1`, `p=0.625`** — showing reader capacity decides at ~100k tokens).
     - `gemma4:26b` reader + drop Assistant turns (`0` chars): **`18/30 (60.0%)`** (`-6.7 pts`, `+0/-2` — 26B is immune to Assistant filler and uses occasional Assistant clarifications).
 - **Decision:** Keep `[retrieval] trim_assistant_turns` **OFF by default** (use for small 8B readers, never for 26B+ readers); keep rejected levers off `main`.
 - **Lesson:** Always measure **evidence recall** before assuming a low QA score is a retrieval failure. On 108k-token LongMemEval-S, `gf_26b` already had `91.7%` recall at ~180× lower latency than 128k full-history; the `36.7% → 66.7%` gap was reader capacity + prompt-compression fit (stripping verbose Assistant essays helps 8B by `+10 pts` while slightly hurting 26B by `-6.7 pts`).
