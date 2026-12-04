@@ -1,6 +1,9 @@
 {
   "benchmark": "LongMemEval-S",
   "preregistration": "learnings/preregistrations/2026-12-02-longmemeval-s.md",
+  "preregistration_commit": "9d764127",
+  "preregistered_run_commit": "0422d04e",
+  "preregistered_run_script": "scripts/eval_longmemeval_s.py",
   "seed": 20261202,
   "n": 30,
   "reader": "ollama/llama3.1:8b",
@@ -697,7 +700,8 @@
     }
   },
   "exploratory_followups": {
-    "note": "Post-hoc exploratory runs on the same 30-question test set (8 variants total); not pre-registered.",
+    "note": "Post-hoc exploratory runs on the same 30-question test set (8 variants total); decided after inspecting pre-registered 8B results, not pre-registered.",
+    "judge": "ollama/gemma4:26b (official LongMemEval type-specific prompts)",
     "accuracy": {
       "gf_26b_lever1_egr": 10,
       "gf_26b_trim_asst_240": 13,
@@ -707,6 +711,56 @@
       "gf_26b_reader26b": 20,
       "gf_26b_reader26b_drop_asst_0": 18,
       "flat_rag_reader26b": 18
+    },
+    "provenance": {
+      "gf_26b_lever1_egr": {
+        "reader": "ollama/llama3.1:8b",
+        "commit": "59d1d309 (+ discarded branch feat/lever1-entity-graph-recall)",
+        "script": "scripts/eval_longmemeval_s.py (existing gf_26b stores)",
+        "flags": "CAMPY_PROFILE=principled CAMPY_ENTITY_ANCHORED_RECALL=1"
+      },
+      "gf_26b_trim_asst_240": {
+        "reader": "ollama/llama3.1:8b",
+        "commit": "7dcb83d7",
+        "script": "scripts/eval_longmemeval_s.py (existing gf_26b stores)",
+        "flags": "CAMPY_PROFILE=principled CAMPY_TRIM_ASSISTANT_TURNS=1 (240 chars)"
+      },
+      "gf_26b_drop_asst_0": {
+        "reader": "ollama/llama3.1:8b",
+        "commit": "7dcb83d7",
+        "script": "inline bundle_compiler sweep over existing gf_26b stores",
+        "flags": "CAMPY_PROFILE=principled trim_assistant_turns=True trim_chars=0"
+      },
+      "gf_26b_drop_asst_lim8": {
+        "reader": "ollama/llama3.1:8b",
+        "commit": "7dcb83d7",
+        "script": "inline bundle_compiler sweep over existing gf_26b stores",
+        "flags": "CAMPY_PROFILE=principled trim_assistant_turns=True trim_chars=0 conv_max_turns=8"
+      },
+      "gf_26b_drop_asst_cite_answer": {
+        "reader": "ollama/llama3.1:8b",
+        "commit": "7dcb83d7",
+        "script": "inline bundle_compiler sweep over existing gf_26b stores",
+        "flags": "CAMPY_PROFILE=principled trim_assistant_turns=True trim_chars=0 cite_answer_prompt=True"
+      },
+      "gf_26b_reader26b": {
+        "reader": "ollama/gemma4:26b",
+        "commit": "59d1d309",
+        "script": "re-answered exact compiled gf_26b bundles via Ollama chat API (T=0, num_ctx=32768)",
+        "flags": "CAMPY_PROFILE=principled (identical bundles to pre-registered gf_26b)"
+      },
+      "gf_26b_reader26b_drop_asst_0": {
+        "reader": "ollama/gemma4:26b",
+        "commit": "7dcb83d7",
+        "script": "re-answered exact compiled gf_26b_drop_asst_0 bundles via Ollama chat API (T=0, num_ctx=32768)",
+        "flags": "CAMPY_PROFILE=principled trim_assistant_turns=True trim_chars=0"
+      },
+      "flat_rag_reader26b": {
+        "reader": "ollama/gemma4:26b",
+        "commit": "17db5346",
+        "script": "re-answered exact compiled flat_rag bundles via Ollama chat API (T=0, num_ctx=32768)",
+        "flags": "CAMPY_PROFILE=main (identical bundles to pre-registered flat_rag; post-hoc control)"
+      }
     },
     "gf_26b_vs_flat_rag_26b_reader": {
       "gained": 3,
