@@ -1056,14 +1056,21 @@ async def _stage_conversation(db, query: str, config: dict, analysis=None) -> Op
         # B538: the resolved dates of the relative time expressions in these turns
         mentions = await _turn_mentions(db, config, [
             (r.get("node_id") if isinstance(r, dict) else None) for r in (rows or [])])
+        trim_asst = (
+            bool(((config or {}).get("retrieval") or {}).get("trim_assistant_turns", False))
+            and not asks_about_assistant_words(query)
+        )
         for r in (rows or []):
             get = r.get if isinstance(r, dict) else (lambda k, d=None: d)
             text, created = get("text"), get("created_at") or ""
             if not text:
                 continue
+            speaker = get("speaker")
+            if trim_asst and str(speaker or "").strip().lower() == "assistant" and len(text) > 240:
+                text = text[:240].rstrip() + " ..."
             text = annotate_turn(text, mentions.get(str(get("node_id"))))
             # B472: the speaker, when the turn named one, else the role
-            stamp = conversation_stamp(get("speaker"), created)
+            stamp = conversation_stamp(speaker, created)
             content.append({
                 "text": stamp + text, "type": "Message", "role": "user",
                 "created_at": created, "confidence": 0.5, "pathway_strength": 0.5,
