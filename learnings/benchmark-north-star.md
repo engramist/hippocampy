@@ -1,6 +1,7 @@
 # Benchmark North Star — The 3 Goals
 
-*Last updated: 2026-12-05 (`main` @ `47bf28a0`, new defaults ON: `first_person_subject`, `preference_graph_vote`, `pre_capture_filter`, `escalate_on_abstention`)*
+*Last updated: 2026-12-05 (`main` @ `08c9afcd`, new defaults ON: `first_person_subject`, `preference_graph_vote`, `pre_capture_filter`, `escalate_on_abstention`)*  
+*Full technical report:* [papers/paper3-campy-memory-benchmark-report.md](papers/paper3-campy-memory-benchmark-report.md)
 
 This 1-page document defines **what we are trying to prove** with HippoCampy's benchmarks so we never get lost in incremental tweaks.
 
