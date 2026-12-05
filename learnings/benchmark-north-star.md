@@ -1,0 +1,40 @@
+# Benchmark North Star — The 3 Goals
+
+*Last updated: 2026-12-05 (`main` @ `47bf28a0`, new defaults ON: `first_person_subject`, `preference_graph_vote`, `pre_capture_filter`, `escalate_on_abstention`)*
+
+This 1-page document defines **what we are trying to prove** with HippoCampy's benchmarks so we never get lost in incremental tweaks.
+
+---
+
+## The 3 Goals
+
+1. **Goal 1 — Prove Campy's graph memory beats Flat-RAG:** Show clear, reproducible accuracy gains over stripped flat vector/FTS RAG on the *same* reader, especially on multi-session aggregation, temporal reasoning, and state updates.
+2. **Goal 2 — Prove Campy + a small local model matches or beats a Frontier model alone:** Show that a local model (`gemma4:26b` or `8B → 26B` abstention escalation) backed by Campy rivals a frontier model reading raw full history without Campy — at \$0 API cost, private/local execution, and a fraction of the latency.
+3. **Goal 3 — Show how strong Campy + a Frontier model is:** Show that pairing Campy with a frontier reader (`claude-opus-4-8`, medium effort) achieves top-tier accuracy (~80%+) using ~20×–30× fewer prompt tokens than raw full history — and keeps working on **LongMemEval-M (~1.5M tokens / 500 sessions)** where raw full history cannot even fit in context.
+
+---
+
+## The 2×2 North Star Scoreboard (LongMemEval-S, `n=30`, ~108k tokens)
+
+| Row | System / Arm | Reader | Accuracy | `multi-session` | `knowledge-update` | `single-session-user` | Prompt Tokens / Query | API Cost / Query |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| **1** | **Frontier alone** (raw 108k full history, no Campy) | Frontier Opus | *pending control* | *pending* | *pending* | *pending* | ~108,000 | ~\$1.62 |
+| **2** | **Flat-RAG + Frontier** (`main` profile, no KG) | Frontier Opus | `66.7%` (`20/30`) | `2/6` (`33%`) | `5/5` (`100%`) | `4/5` (`80%`) | ~4,000 | ~\$0.06 |
+| **3** | **Campy + Local 26B** (new defaults ON) | Local `gemma4:26b` | **`73.3%` (`22/30`)** | **`5/6` (`83%`)** | **`5/5` (`100%`)** | **`5/5` (`100%`)** | ~4,000 | **\$0.00** |
+| **4** | **Campy + Frontier** (new defaults ON) | Frontier Opus | **`80.0%` (`24/30`)** | **`6/6` (`100%`)** | **`5/5` (`100%`)** | **`5/5` (`100%`)** | ~4,000 | ~\$0.06 |
+
+### Supporting Benchmarks (Current Standing)
+- **LongMemEval-Oracle (`n=100`):**
+  - Local `8B`: `flat_rag` `38.0%` → `full_history_raw` `45.0%` → Campy `55.0%` (`+17.0` vs `flat_rag`, `p=0.0023`) → Campy `8B → 26B` (`escalate_on_abstention`): **`63.0%`** (`+8.0`, `p=0.0215`).
+  - Frontier Opus (55 hardest questions completed: `temporal-reasoning`, `multi-session`, `knowledge-update`): `8B` `45.5%` → **Campy + Opus `74.5%`** (`+29.1 pts`; `temporal-reasoning` **`87.5%`**, `knowledge-update` **`100%`**).
+- **LoCoMo (`n=809`, strict local judge):** Local `8B` `56.5%` → **Campy `8B → 26B` (`escalate_on_abstention`) `64.0%`** (`+7.5 pts`, `+61/-0`, `p=8.7×10⁻¹⁹`, `18.8%` esc; corresponds to ~`78–80%` on Mem0/Zep's published lenient judge).
+- **DMR (`q50`):** Oct 2026 baseline `62.0%` → `main` `8B` `68.0%` → **Campy `8B → 26B` `82.0%`** (`+14.0 pts`, `+7/-0`, `p=0.0156`). *(Mostly saturated for frontier models; kept as a regression sanity check.)*
+
+---
+
+## Next Runs to Complete the Story
+
+1. **Row 1 control (Goal 2):** Run Frontier Opus on raw 108k full history (no Campy) for the same 30 LongMemEval-S questions to complete the 2×2 table.
+2. **Statistical power (Goal 1):** Scale the `Campy vs. Flat-RAG` LongMemEval-S Opus comparison from `n=30` to `n=100` so the `+13.3 pt` lead clears `p < 0.01`.
+3. **Finish Oracle `n=100` with Opus (Goal 3):** Complete the remaining 45 easier Oracle questions (`single-session-user`, `single-session-assistant`, `single-session-preference`) for the full 100-question frontier number.
+4. **LongMemEval-M (~1.5M tokens / 500 sessions, Goal 3):** Run a stratified slice where raw full history overflows frontier context windows and Campy + Frontier keeps answering in ~4k tokens.

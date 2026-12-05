@@ -10,6 +10,7 @@ improvement work starts with `2026-10-summary.md`, then
 
 | File | What it covers |
 |---|---|
+| [benchmark-north-star.md](benchmark-north-star.md) | **Start here:** The 3 Benchmark Goals, the 2×2 LongMemEval-S North Star table (Local vs. Frontier), and the next milestone runs |
 | [2026-10-benchmark-campaign.md](2026-10-benchmark-campaign.md) | 2026-09-28 → 10-10: vetting campy-benchmarks, real datasets and baselines, every result through R24/R26, the graph audit, the fixes that moved scores, and the process lessons |
 | [2026-10-summary.md](2026-10-summary.md) | One-page summary of the campaign: seven things we learned and where things stand |
 | [e2e-improvement-plan.md](e2e-improvement-plan.md) | The end-to-end plan and runbook, written for an agent to execute without stopping: targets, repos and conventions, how to work with the local agent, the evaluation system and gate, the pipeline with code locations, milestones M0–M5 with concrete work items, decision rules, and known traps |
