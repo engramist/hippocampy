@@ -52,10 +52,10 @@ _DEFAULT_CONFIG = {
         # question is analysed once (shape, subject, kind, the Concepts it names) at the top of the bundle
         # compile and the stages read that instead of parsing it themselves. Gate: with the profile (B545).
         "question_analysis": True,
-        # First-person subject resolution (default OFF; env CAMPY_FIRST_PERSON_SUBJECT=1 turns it on):
+        # First-person subject resolution (default ON; env CAMPY_FIRST_PERSON_SUBJECT=0 turns it off):
         # when a question names no third-person Concept and contains a first-person pronoun (I/me/my/mine/myself),
         # resolve the subject to the graph's closed-set strong "User" Person Concept if present.
-        "first_person_subject": False,
+        "first_person_subject": True,
         # Trim verbose assistant turns in [conversation] when the question is not about assistant words
         # (default OFF; env CAMPY_TRIM_ASSISTANT_TURNS=1 turns it on).
         "trim_assistant_turns": False,
@@ -64,10 +64,10 @@ _DEFAULT_CONFIG = {
         # joins vector and lexical in conversation seed selection. Needs question_analysis. Gate: with the
         # profile (B545).
         "graph_vote": True,
-        # Subject-anchored preference graph vote (default OFF; env CAMPY_PREFERENCE_GRAPH_VOTE=1):
+        # Subject-anchored preference graph vote (default ON; env CAMPY_PREFERENCE_GRAPH_VOTE=0 turns it off):
         # for recommendation/suggestion queries with a resolved subject, also vote evidence turns of live
         # `prefers` Observations via `thalamus.subject_preference_turns`.
-        "preference_graph_vote": False,
+        "preference_graph_vote": True,
         # B578 (default ON since the window-mode gates, 2026-11-19; env CAMPY_TURN_RERANK=0 turns it off): a
         # cross-encoder reranks the conversation section's turns plus the top 100 Messages by vector score;
         # graph-vote turns keep their slots. The model is read from a local folder (turn_rerank_path, env
@@ -237,9 +237,9 @@ _DEFAULT_CONFIG = {
         # profile): the extraction prompt also asks for facts about "we" and people named by relation ("my kids"); a rule
         # anchors "we" on the speaker (group_subject) and "my kids" on a relation Concept RELATION_OF the speaker.
         "group_subjects": False,
-        # Deterministic pre-capture filler filter (default OFF; env CAMPY_PRE_CAPTURE_FILTER=1 turns it on):
+        # Deterministic pre-capture filler filter (default ON; env CAMPY_PRE_CAPTURE_FILTER=0 turns it off):
         # skips bare acknowledgments and generic impersonal task/lookup prompts before calling the capture LLM.
-        "pre_capture_filter": False,
+        "pre_capture_filter": True,
         # User ruling 2026-11-15 (default OFF; env CAMPY_OBSERVATION_GROUP_ANCHOR=1; in no profile): a fact the extractor
         # already proposes about "we" gets the speaker as subject (group_subject = true), by rule; the prompt is untouched
         # and no relation ("my ...") Concept is made. A partner only as the PERSON X in "X and I" or after "with".
@@ -287,10 +287,10 @@ _DEFAULT_CONFIG = {
         "checker_timeout_seconds": 120,
         "escalation_model": "",
         "escalation_max_tokens": 8192,
-        # Deterministic abstention-triggered escalation (default OFF; env CAMPY_ESCALATE_ON_ABSTENTION=1):
+        # Deterministic abstention-triggered escalation (default ON; env CAMPY_ESCALATE_ON_ABSTENTION=0 turns it off):
         # when the primary reader abstains (e.g. "I don't have that information") and escalation_model is set,
         # re-answer the exact same messages with escalation_model without requiring an external checker server.
-        "escalate_on_abstention": False,
+        "escalate_on_abstention": True,
     },
     # B494: output-token cap on every LLM call, so a runaway generation
     # cannot run until the request timeout. 0 = no cap.

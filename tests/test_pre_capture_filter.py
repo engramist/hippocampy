@@ -13,12 +13,12 @@ from campy.brain.temporal_lobe.observations.entity_resolved import (
 )
 
 
-def test_flag_defaults_off_and_env_override():
-    assert _DEFAULT_CONFIG["observations"]["pre_capture_filter"] is False
-    cfg = {"observations": {"pre_capture_filter": False}}
-    assert pre_capture_filter_enabled(cfg) is False
-    apply_env_overrides(cfg, {"CAMPY_PRE_CAPTURE_FILTER": "1"})
+def test_flag_defaults_on_and_env_override():
+    assert _DEFAULT_CONFIG["observations"]["pre_capture_filter"] is True
+    cfg = {"observations": {"pre_capture_filter": True}}
     assert pre_capture_filter_enabled(cfg) is True
+    apply_env_overrides(cfg, {"CAMPY_PRE_CAPTURE_FILTER": "0"})
+    assert pre_capture_filter_enabled(cfg) is False
 
 
 def test_skips_bare_acknowledgments_and_generic_tasks():

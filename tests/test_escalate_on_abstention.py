@@ -13,12 +13,12 @@ from campy.brain.thalamus.answer_checker import (
 )
 
 
-def test_flag_defaults_off_and_env_override():
-    assert _DEFAULT_CONFIG["answer"]["escalate_on_abstention"] is False
-    cfg = {"answer": {"escalate_on_abstention": False}}
-    assert escalate_on_abstention_enabled(cfg) is False
-    apply_env_overrides(cfg, {"CAMPY_ESCALATE_ON_ABSTENTION": "1"})
+def test_flag_defaults_on_and_env_override():
+    assert _DEFAULT_CONFIG["answer"]["escalate_on_abstention"] is True
+    cfg = {"answer": {"escalate_on_abstention": True}}
     assert escalate_on_abstention_enabled(cfg) is True
+    apply_env_overrides(cfg, {"CAMPY_ESCALATE_ON_ABSTENTION": "0"})
+    assert escalate_on_abstention_enabled(cfg) is False
 
 
 def test_is_abstention_answer_detection():

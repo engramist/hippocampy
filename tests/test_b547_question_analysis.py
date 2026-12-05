@@ -563,12 +563,12 @@ def test_the_shipped_template_does_not_write_the_key():
 
 # --- first-person subject resolution (behind flag) ---------------------------------------------
 
-def test_first_person_subject_flag_default_off_and_env(monkeypatch):
-    assert _DEFAULT_CONFIG["retrieval"]["first_person_subject"] is False
+def test_first_person_subject_flag_default_on_and_env(monkeypatch):
+    assert _DEFAULT_CONFIG["retrieval"]["first_person_subject"] is True
     assert qa.first_person_subject_enabled({}) is False
-    monkeypatch.setenv("CAMPY_FIRST_PERSON_SUBJECT", "1")
-    cfg = apply_env_overrides({"retrieval": {"first_person_subject": False}})
-    assert qa.first_person_subject_enabled(cfg) is True
+    monkeypatch.setenv("CAMPY_FIRST_PERSON_SUBJECT", "0")
+    cfg = apply_env_overrides({"retrieval": {"first_person_subject": True}})
+    assert qa.first_person_subject_enabled(cfg) is False
 
 
 def test_first_person_subject_resolves_strong_user_only_when_no_named_person():
