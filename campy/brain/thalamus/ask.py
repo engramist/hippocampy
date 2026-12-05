@@ -516,9 +516,16 @@ async def run_ask(
 
     # ND-18b: the answer checker (off by default). Below the threshold, or an input over the checker's limit, the
     # same messages are re-answered by the escalation model; checker unreachable keeps this answer (fail-open).
-    from campy.brain.thalamus.answer_checker import apply_checker, checker_enabled
+    from campy.brain.thalamus.answer_checker import (
+        apply_abstention_escalation,
+        apply_checker,
+        checker_enabled,
+        escalate_on_abstention_enabled,
+    )
     if checker_enabled(config):
         answer = await apply_checker(answer, messages, prompt, query, config, meta)
+    elif escalate_on_abstention_enabled(config):
+        answer = await apply_abstention_escalation(answer, messages, config, meta)
 
     # 4. Capture (closed loop) — both the question and the answer
     if capture:

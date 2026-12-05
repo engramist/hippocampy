@@ -203,3 +203,91 @@ async def apply_checker(answer: str, messages: list[dict], prompt: str, query: s
     swap["window_end"] = round(time.time(), 2)
     rec["swap_s"] = swap
     return _done(final)
+
+
+import re as _re
+
+_ABSTENTION_RE = _re.compile(
+    r"\b(don't have|do not have|no information|not mentioned|cannot find|can't find"
+    r"|not enough information|unable to determine|not specified|no record|cannot answer"
+    r"|can't answer|not provided)\b",
+    _re.I,
+)
+
+
+def escalate_on_abstention_enabled(config: Optional[dict]) -> bool:
+    """Return True when ``[answer] escalate_on_abstention`` is enabled."""
+    return bool(_answer_cfg(config).get("escalate_on_abstention", False))
+
+
+def is_abstention_answer(answer: str) -> bool:
+    """Return True when ``answer`` looks like an abstention / insufficient-context reply."""
+    text = (answer or "").strip()
+    if not text:
+        return True
+    return bool(_ABSTENTION_RE.search(text))
+
+
+async def apply_abstention_escalation(
+    answer: str,
+    messages: list[dict],
+    config: dict,
+    meta: Optional[dict] = None,
+) -> str:
+    """Re-answer ``messages`` with ``[answer] escalation_model`` when ``answer`` abstains.
+
+    Requires no external checker server. Fails open (keeps the primary answer) if
+    ``escalation_model`` is unset or if escalation fails.
+    """
+    import asyncio
+
+    acfg = _answer_cfg(config)
+    esc_model = (acfg.get("escalation_model") or "").strip()
+    esc_cap = int(acfg.get("escalation_max_tokens", 8192))
+    rec: dict = {
+        "answer_unchecked": answer,
+        "escalation_trigger": "abstention",
+        "escalated": False,
+        "answer_escalated": None,
+        "escalation_usage": None,
+        "escalation_error": None,
+    }
+
+    def _done(final: str) -> str:
+        if meta is not None:
+            meta.update(rec)
+        return final
+
+    if not esc_model or not is_abstention_answer(answer):
+        return _done(answer)
+
+    rec["escalated"] = True
+    llm_cfg = config.get("llm") or {}
+    local = llm_cfg.get("provider", "ollama").lower() == "ollama"
+    first_model = (llm_cfg.get("model") or "").strip()
+    if local and first_model and first_model != esc_model:
+        try:
+            await asyncio.to_thread(unload_model, config, first_model)
+        except RuntimeError as exc:
+            _logger.warning("escalate_on_abstention: unload of %s failed: %s", first_model, exc)
+
+    final = answer
+    esc = _escalation_client(config, esc_model, esc_cap)
+    try:
+        if esc is None:
+            raise RuntimeError("escalation client unavailable")
+        out = await esc.achat(messages, max_tokens=esc_cap)
+        rec["escalation_usage"] = dict(getattr(esc, "last_usage", None) or {}) or None
+        rec["answer_escalated"] = out
+        if out and out.strip():
+            final = out
+        else:
+            rec["escalation_error"] = "empty escalation answer"
+    except Exception as exc:
+        rec["escalation_error"] = repr(exc)[:300]
+    if local and esc_model != first_model:
+        try:
+            await asyncio.to_thread(unload_model, config, esc_model)
+        except RuntimeError:
+            pass
+    return _done(final)
