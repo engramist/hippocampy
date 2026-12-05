@@ -49,6 +49,7 @@ from campy.brain.auth import (
 )
 from campy.brain.hippocampus.graph.gateway import get_gateway
 from campy.brain.hippocampus.graph.router import LOCAL_WORKSPACE_ID
+from web.routes.kg_workbench import register_kg_workbench_routes
 from web.routes.metrics import register_token_metrics_routes
 
 _logger = logging.getLogger(__name__)
@@ -350,6 +351,7 @@ def create_app(db, config: dict | None = None, *, principal_resolver=None, route
         return counts
 
     register_token_metrics_routes(app, db)
+    register_kg_workbench_routes(app, db)
 
     # ------------------------------------------------------------------
     # Graph visualization
