@@ -85,6 +85,7 @@ def test_every_documented_override_applies():
         "CAMPY_FIRST_PERSON_SUBJECT": "1",
         "CAMPY_ESCALATE_ON_ABSTENTION": "1",
         "CAMPY_PRE_CAPTURE_FILTER": "1",
+        "CAMPY_PREFERENCE_GRAPH_VOTE": "1",
         "CAMPY_TRIM_ASSISTANT_TURNS": "1",
         "CAMPY_GRAPH_VOTE": "1",
         "CAMPY_TURN_RERANK": "1",

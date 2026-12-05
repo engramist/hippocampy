@@ -17,14 +17,30 @@ a kind nor a named Concept beyond the subject (the query returns nothing); the q
 from __future__ import annotations
 
 import logging
+import re
 
 _logger = logging.getLogger(__name__)
+
+_PREFERENCE_INTENT_RE = re.compile(
+    r"\b(suggest|recommend|recommendation|recommendations|tips|advice|ideas|complement|suit|suitable|good options?)\b",
+    re.I,
+)
 
 
 def graph_vote_enabled(config: dict | None) -> bool:
     """`[retrieval] graph_vote` (default false; env `CAMPY_GRAPH_VOTE=1` turns it on). Reads the B547 analysis,
     so it does nothing while `question_analysis` is off."""
     return bool(((config or {}).get("retrieval") or {}).get("graph_vote", False))
+
+
+def preference_graph_vote_enabled(config: dict | None) -> bool:
+    """`[retrieval] preference_graph_vote` (default false; env `CAMPY_PREFERENCE_GRAPH_VOTE=1`)."""
+    return bool(((config or {}).get("retrieval") or {}).get("preference_graph_vote", False))
+
+
+def is_preference_query(question: str) -> bool:
+    """Router-only check for recommendation/suggestion/advice queries."""
+    return bool(_PREFERENCE_INTENT_RE.search(question or ""))
 
 
 def vote_parameters(analysis) -> dict | None:
@@ -44,13 +60,33 @@ async def graph_vote_turns(db, config: dict, analysis) -> list[str]:
     if not graph_vote_enabled(config):
         return []
     params = vote_parameters(analysis)
-    if params is None or not (params["kind_ids"] or params["ent_ids"]):
+    if params is None:
+        return []
+    want_main = bool(params["kind_ids"] or params["ent_ids"])
+    want_pref = preference_graph_vote_enabled(config) and is_preference_query(getattr(analysis, "question", ""))
+    if not (want_main or want_pref):
         return []
     try:
         from campy.brain.hippocampus.graph.gateway import get_gateway
 
-        rows = await get_gateway(db).run("thalamus.graph_vote_turns", **params)
-        return [str(r["m"]) for r in (rows or [])]
+        gw = get_gateway(db)
+        out: list[str] = []
+        seen: set[str] = set()
+        if want_pref:
+            pref_rows = await gw.run("thalamus.subject_preference_turns", sids=params["sids"])
+            for r in pref_rows or []:
+                uri = str(r["m"])
+                if uri not in seen:
+                    seen.add(uri)
+                    out.append(uri)
+        if want_main:
+            rows = await gw.run("thalamus.graph_vote_turns", **params)
+            for r in rows or []:
+                uri = str(r["m"])
+                if uri not in seen:
+                    seen.add(uri)
+                    out.append(uri)
+        return out
     except Exception as e:
         _logger.warning("Error in graph vote; the conversation stage fuses two lists: %s", e)
         return []

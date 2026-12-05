@@ -2476,5 +2476,32 @@ GRAPH_VOTE_QUERIES: list[NamedQuery] = [
             LIMIT 60
             """,
     ),
+    NamedQuery(
+        name="thalamus.subject_preference_turns",
+        cypher="""
+        MATCH (s:Concept {concept_id: $sid}), (o:Observation {predicate: 'prefers'})-[:HAS_SUBJECT]->(s), (o)-[:EVIDENCED_BY]->(m:Message)
+        WHERE o.archived = false AND NOT (o)-[:DEPRECATED_BY]->(:Observation)
+        RETURN m.message_id AS message_id, count(DISTINCT o) AS support
+        ORDER BY support DESC
+        LIMIT 20
+        """,
+        params=("sids",),
+        mutating=False,
+        description=("Evidence turns of the subject's live (non-archived, non-deprecated) `prefers` Observations "
+                     "ranked by support count then recency, for recommendation/preference-seeking queries."),
+        sparql="""
+            SELECT ?m (COUNT(DISTINCT ?o) AS ?support) (MAX(?when) AS ?latest) WHERE {
+              VALUES ?sid { }
+              ?s a campy:Concept ; campy:concept_id ?sid .
+              ?o a campy:Observation ; campy:HAS_SUBJECT ?s ; campy:predicate "prefers" ; campy:EVIDENCED_BY ?m .
+              FILTER NOT EXISTS { ?o campy:archived true }
+              FILTER NOT EXISTS { ?o campy:DEPRECATED_BY ?_newer }
+              OPTIONAL { ?m campy:occurred_at ?when }
+            }
+            GROUP BY ?m
+            ORDER BY DESC(?support) DESC(?latest) ?m
+            LIMIT 20
+            """,
+    ),
 ]
 THALAMUS_QUERIES = list(THALAMUS_QUERIES) + GRAPH_VOTE_QUERIES
