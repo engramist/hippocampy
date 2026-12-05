@@ -36,12 +36,13 @@ SELECT ?eref ?pred ?sub_text ?sub_label ?obj_text ?obj_label ?kind_label ?pol ?q
 WHERE {
   ?obs a campy:Observation ;
        campy:evidence_ref ?eref .
+  FILTER NOT EXISTS { ?obs campy:archived true }
   OPTIONAL { ?obs campy:predicate ?pred }
   OPTIONAL { ?obs campy:subject_text ?sub_text }
-  OPTIONAL { ?obs campy:HAS_SUBJECT ?sub . ?sub campy:label ?sub_label }
+  OPTIONAL { ?obs campy:HAS_SUBJECT ?sub . ?sub campy:text_raw ?sub_label }
   OPTIONAL { ?obs campy:object_text ?obj_text }
-  OPTIONAL { ?obs campy:HAS_OBJECT ?obj . ?obj campy:label ?obj_label .
-             OPTIONAL { ?obj campy:INSTANCE_OF ?k . ?k campy:label ?kind_label } }
+  OPTIONAL { ?obs campy:HAS_OBJECT ?obj . ?obj campy:text_raw ?obj_label .
+             OPTIONAL { ?obj campy:INSTANCE_OF ?k . ?k campy:text_raw ?kind_label } }
   OPTIONAL { ?obs campy:polarity ?pol }
   OPTIONAL { ?obs campy:evidence_text ?quote }
   OPTIONAL { ?obs campy:when_text ?when_txt }
@@ -52,8 +53,11 @@ WHERE {
 
 async def read_store_observations(store_dir: Path) -> dict[str, list[dict[str, Any]]]:
     """Return mapping: evidence_ref ({qid}_s{si}_t{ti}) -> list of teacher triple dicts."""
-    db = OxigraphClient(str(store_dir / "brain.db"))
-    rows = await db.execute_read(SPARQL_OBS)
+    db = OxigraphClient(str(store_dir / "brain.db"), read_only=True)
+    try:
+        rows = await db.execute_read(SPARQL_OBS)
+    finally:
+        db.close()
     by_eref: dict[str, list[dict[str, Any]]] = defaultdict(list)
     seen_key: set[tuple[str, str, str, str]] = set()
     for r in rows:
