@@ -525,6 +525,63 @@ async def _load_known_context(
     return turns, known_entities, known_persons, alt_labels_by_cid, resolved_speaker_id
 
 
+_PRE_CAPTURE_FP_TP_RE = re.compile(
+    r"\b(i|i'm|i've|i'd|i'll|my|me|mine|myself|we|we're|we've|we'd|we'll|our|ours|us"
+    r"|he|he's|him|his|she|she's|her|hers|they|they're|them|their)\b",
+    re.I,
+)
+_PRE_CAPTURE_PERS_RE = re.compile(
+    r"\b(i|i'm|i've|i'd|i'll|my|me|mine|myself|we|we're|we've|we'd|we'll|our|ours|us"
+    r"|he|he's|him|his|she|she's|her|hers|they|they're|them|their"
+    r"|you|you're|you've|you'd|you'll|your|yours)\b",
+    re.I,
+)
+_PRE_CAPTURE_POSS_RE = re.compile(r"\b[A-Z][a-z]+'s\b")
+_PRE_CAPTURE_ACK_RE = re.compile(
+    r"^\s*(thanks?( you)?|thx|ty|ok(ay)?|got it|sounds good|great|awesome|cool|nice|sure"
+    r"|yes|yeah|yep|yup|no|nope|hi|hello|hey|bye|goodbye"
+    r"|good (morning|afternoon|evening|night)|perfect|wonderful|understood|alright|all right)[\s!.,?]*$",
+    re.I,
+)
+_PRE_CAPTURE_GENERIC_TASK_RE = re.compile(
+    r"^\s*(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?|please\s+)?"
+    r"(write|explain|define|translate|summarize|summarise|list|give|provide|create|generate"
+    r"|compare|describe|outline|calculate|convert|solve|refactor|debug|rewrite|paraphrase|proofread"
+    r"|how (do|does|to|can|many|much|long|far|old)|what (is|are|was|were|does|do)"
+    r"|who (is|are|was|were)|when (is|was|did)|where (is|are|was)|why (is|are|do|does|did)"
+    r"|tell about|name \d+)\b",
+    re.I,
+)
+
+
+def pre_capture_filter_enabled(config: dict | None) -> bool:
+    """Return True when ``[observations] pre_capture_filter`` is explicitly enabled."""
+    if not isinstance(config, dict):
+        return False
+    obs_cfg = config.get("observations")
+    return bool(isinstance(obs_cfg, dict) and obs_cfg.get("pre_capture_filter", False))
+
+
+def should_skip_pre_capture(text: str) -> bool:
+    """Deterministic pre-capture filler filter.
+
+    Skips bare acknowledgments/greetings and generic impersonal task/lookup prompts
+    that carry no personal or relational reference, saving capture LLM calls without
+    dropping personal memory turns.
+    """
+    s = (text or "").strip()
+    if not s:
+        return True
+    if len(s) <= 40 and _PRE_CAPTURE_ACK_RE.match(s):
+        return True
+    if not _PRE_CAPTURE_FP_TP_RE.search(s) and not _PRE_CAPTURE_POSS_RE.search(s):
+        if _PRE_CAPTURE_GENERIC_TASK_RE.match(s):
+            return True
+    if not _PRE_CAPTURE_PERS_RE.search(s) and not _PRE_CAPTURE_POSS_RE.search(s) and s.endswith("?"):
+        return True
+    return False
+
+
 async def extract_entity_resolved_observations(
     db: Any,
     llm: Any,
@@ -547,6 +604,8 @@ async def extract_entity_resolved_observations(
     if not entity_resolved_capture_enabled(config):
         return 0
     if llm is None or not (text or "").strip():
+        return 0
+    if pre_capture_filter_enabled(config) and should_skip_pre_capture(text):
         return 0
 
     gw = get_gateway(db)

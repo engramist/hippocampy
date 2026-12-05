@@ -233,6 +233,9 @@ _DEFAULT_CONFIG = {
         # profile): the extraction prompt also asks for facts about "we" and people named by relation ("my kids"); a rule
         # anchors "we" on the speaker (group_subject) and "my kids" on a relation Concept RELATION_OF the speaker.
         "group_subjects": False,
+        # Deterministic pre-capture filler filter (default OFF; env CAMPY_PRE_CAPTURE_FILTER=1 turns it on):
+        # skips bare acknowledgments and generic impersonal task/lookup prompts before calling the capture LLM.
+        "pre_capture_filter": False,
         # User ruling 2026-11-15 (default OFF; env CAMPY_OBSERVATION_GROUP_ANCHOR=1; in no profile): a fact the extractor
         # already proposes about "we" gets the speaker as subject (group_subject = true), by rule; the prompt is untouched
         # and no relation ("my ...") Concept is made. A partner only as the PERSON X in "X and I" or after "with".
@@ -477,6 +480,8 @@ ENV_OVERRIDES: dict[str, tuple[str, str, object]] = {
     "CAMPY_OBSERVATIONS_SUPERSEDE": ("observations", "supersede", _parse_bool),
     # Entity-resolved typed capture (default off; in no profile until gated).
     "CAMPY_ENTITY_RESOLVED_CAPTURE": ("observations", "entity_resolved_capture", _parse_bool),
+    # Deterministic pre-capture filler filter (default off; in no profile until gated).
+    "CAMPY_PRE_CAPTURE_FILTER": ("observations", "pre_capture_filter", _parse_bool),
     "CAMPY_LLM_PROVIDER": ("llm", "provider", str.strip),
     "CAMPY_LLM_MODEL": ("llm", "model", str.strip),
     "CAMPY_LLM_REGION": ("llm", "region", str.strip),
