@@ -866,6 +866,20 @@ WALK_MAX = 50
 _WALK_MESSAGE_CHARS = 1200
 
 
+_AGGREGATION_TOKENS = frozenset({
+    "many", "much", "total", "all", "every", "most", "least", "highest", "lowest",
+    "longest", "shortest", "combined", "altogether", "sum", "count", "both",
+})
+
+
+def _is_aggregation_query(query: str, analysis=None) -> bool:
+    """Return True when the question asks to count, sum, list, or compare across multiple items/sessions."""
+    if analysis is not None and getattr(analysis, "shape", None) in ("count", "list"):
+        return True
+    tokens = (query or "").lower().replace("?", " ").replace(",", " ").split()
+    return any(tok in _AGGREGATION_TOKENS for tok in tokens)
+
+
 async def _stage_observations(db, query: str, config: dict, analysis=None) -> Optional[BundleSection]:
     """B472 Phase 3c: the semantic section built from Observations -- typed,
     source-grounded claims the user made -- instead of Concept/Decision labels.
@@ -873,9 +887,10 @@ async def _stage_observations(db, query: str, config: dict, analysis=None) -> Op
     Candidates: Observations about a Concept the question names, Observations
     whose embedding or words match the question (gateway
     `thalamus.bundle_observations`), fused by reciprocal rank, capped at
-    `[observations] observation_limit` (8). Each line carries the speaker, the
-    date, the claim with its polarity, and the verbatim quote it came from.
-    Items are presented in the conversation stage's order
+    `[observations] observation_limit` (8, widened to 24 for aggregation/multi-item
+    queries so multi-session counts and superlatives are not truncated). Each line
+    carries the speaker, the date, the claim with its polarity, and the verbatim
+    quote it came from. Items are presented in the conversation stage's order
     (`[retrieval] conversation_order`: oldest first by default).
 
     Returns None -- so the caller falls back to the old semantic stage -- when
@@ -885,6 +900,8 @@ async def _stage_observations(db, query: str, config: dict, analysis=None) -> Op
     limit = observation_limit(config)
     if limit <= 0:
         return None
+    if _is_aggregation_query(query, analysis):
+        limit = max(limit, 24)
     try:
         from campy.brain.hippocampus.graph import embeddings as emb
 
@@ -1029,11 +1046,14 @@ async def _stage_conversation(db, query: str, config: dict, analysis=None) -> Op
             extra["graph_turns"] = graph_turns
         if neighbours > 0:
             # B487: neighbour expansion (new query; the others are untouched)
+            ncap = _conversation_neighbour_cap(config)
+            if _is_aggregation_query(query, analysis) or graph_turns:
+                ncap = max(ncap, 28)
             rows = await get_gateway(db).run(
                 "thalamus.bundle_conversation_windows",
                 query_embedding=query_embedding, query_text=query, limit=limit, order=order,
                 token_budget=budget, budget_mode=_conversation_budget_mode(config),
-                neighbours=neighbours, neighbour_cap=_conversation_neighbour_cap(config), **extra,
+                neighbours=neighbours, neighbour_cap=ncap, **extra,
             )
         elif budget > 0:
             rows = await get_gateway(db).run(

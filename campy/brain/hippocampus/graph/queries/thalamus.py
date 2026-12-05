@@ -2485,21 +2485,29 @@ GRAPH_VOTE_QUERIES: list[NamedQuery] = [
         ORDER BY support DESC
         LIMIT 20
         """,
-        params=("sids",),
+        params=("sids", "ent_ids"),
         mutating=False,
         description=("Evidence turns of the subject's live (non-archived, non-deprecated) `prefers` Observations "
-                     "ranked by support count then recency, for recommendation/preference-seeking queries."),
+                     "ranked by topic-entity match first, then support count and recency, for recommendation queries."),
         sparql="""
-            SELECT ?m (COUNT(DISTINCT ?o) AS ?support) (MAX(?when) AS ?latest) WHERE {
+            SELECT ?m (MAX(?topic_hit) AS ?topic_rank) (COUNT(DISTINCT ?o) AS ?support) (MAX(?when) AS ?latest) WHERE {
               VALUES ?sid { }
               ?s a campy:Concept ; campy:concept_id ?sid .
               ?o a campy:Observation ; campy:HAS_SUBJECT ?s ; campy:predicate "prefers" ; campy:EVIDENCED_BY ?m .
               FILTER NOT EXISTS { ?o campy:archived true }
               FILTER NOT EXISTS { ?o campy:DEPRECATED_BY ?_newer }
               OPTIONAL { ?m campy:occurred_at ?when }
+              OPTIONAL {
+                VALUES ?ent_id { }
+                ?ec a campy:Concept ; campy:concept_id ?ent_id .
+                { ?o campy:OBSERVATION_ABOUT ?ec } UNION { ?o campy:HAS_OBJECT ?ec }
+                FILTER(?ec != ?s)
+                BIND(1 AS ?th)
+              }
+              BIND(COALESCE(?th, 0) AS ?topic_hit)
             }
             GROUP BY ?m
-            ORDER BY DESC(?support) DESC(?latest) ?m
+            ORDER BY DESC(?topic_rank) DESC(?support) DESC(?latest) ?m
             LIMIT 20
             """,
     ),
