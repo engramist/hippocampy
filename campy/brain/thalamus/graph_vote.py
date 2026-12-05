@@ -17,14 +17,15 @@ a kind nor a named Concept beyond the subject (the query returns nothing); the q
 from __future__ import annotations
 
 import logging
-import re
+import string
 
 _logger = logging.getLogger(__name__)
 
-_PREFERENCE_INTENT_RE = re.compile(
-    r"\b(suggest|recommend|recommendation|recommendations|tips|advice|ideas|complement|suit|suitable|good options?)\b",
-    re.I,
-)
+_PREFERENCE_INTENT_WORDS = frozenset({
+    "suggest", "recommend", "recommendation", "recommendations",
+    "tips", "advice", "ideas", "complement", "suit", "suitable", "options",
+})
+_PUNCT_TABLE = str.maketrans("", "", string.punctuation)
 
 
 def graph_vote_enabled(config: dict | None) -> bool:
@@ -40,7 +41,8 @@ def preference_graph_vote_enabled(config: dict | None) -> bool:
 
 def is_preference_query(question: str) -> bool:
     """Router-only check for recommendation/suggestion/advice queries."""
-    return bool(_PREFERENCE_INTENT_RE.search(question or ""))
+    tokens = (question or "").lower().translate(_PUNCT_TABLE).split()
+    return any(tok in _PREFERENCE_INTENT_WORDS for tok in tokens)
 
 
 def vote_parameters(analysis) -> dict | None:
