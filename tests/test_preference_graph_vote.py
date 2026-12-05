@@ -60,3 +60,13 @@ def test_subject_preference_turns_sparql_excludes_deprecated(tmp_path):
 
     assert len(turns) == 1
     assert turns[0].endswith("/m_live")
+
+
+def test_aggregation_query_detection():
+    from campy.brain.thalamus.bundle_compiler import _is_aggregation_query
+
+    assert _is_aggregation_query("How many rare items do I have in total?") is True
+    assert _is_aggregation_query("Which grocery store did I spend the most money at?") is True
+    assert _is_aggregation_query("What is my favorite color?") is False
+    a_count = QuestionAnalysis(question="How many fish?", text="How many fish", shape="count")
+    assert _is_aggregation_query("List my aquariums", a_count) is True

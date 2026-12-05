@@ -75,7 +75,11 @@ async def graph_vote_turns(db, config: dict, analysis) -> list[str]:
         out: list[str] = []
         seen: set[str] = set()
         if want_pref:
-            pref_rows = await gw.run("thalamus.subject_preference_turns", sids=params["sids"])
+            pref_rows = await gw.run(
+                "thalamus.subject_preference_turns",
+                sids=params["sids"],
+                ent_ids=params["ent_ids"],
+            )
             for r in pref_rows or []:
                 uri = str(r["m"])
                 if uri not in seen:
