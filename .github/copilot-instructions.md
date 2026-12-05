@@ -11,8 +11,7 @@ These bind every agent working here. If a change cannot say which principle it s
 4. **Generalise, don't memorise.** No rule fitted to one benchmark question or dataset; a fix names the general construction and must hold on held-out conversations.
 5. **Fix the structure, not the wording.** Prefer retrieval and structural changes over prompt rewording; wording changes swing results by noise alone.
 6. **Measure correctly before believing.** Every result records what ran (commits, flags, prompts); doubt the scorer and the answer key before the pipeline.
-7. **Small, reversible, one lever per PR.** Ship behind a flag, gate it, then flip the default.
-8. **Subjects are the backbone.** Every fact hangs off its subject entity by a typed relation to an object entity, or is flagged unanchored. If an answer needs an edge that capture does not write, fix capture first; never approximate the missing edge in Python.
+7. **Subjects are the backbone.** Every fact hangs off its subject entity by a typed relation to an object entity, or is flagged unanchored. If an answer needs an edge that capture does not write, fix capture first; never approximate the missing edge in Python.
 
 ### Signs of drift
 
