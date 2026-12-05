@@ -64,6 +64,10 @@ _DEFAULT_CONFIG = {
         # joins vector and lexical in conversation seed selection. Needs question_analysis. Gate: with the
         # profile (B545).
         "graph_vote": True,
+        # Subject-anchored preference graph vote (default OFF; env CAMPY_PREFERENCE_GRAPH_VOTE=1):
+        # for recommendation/suggestion queries with a resolved subject, also vote evidence turns of live
+        # `prefers` Observations via `thalamus.subject_preference_turns`.
+        "preference_graph_vote": False,
         # B578 (default ON since the window-mode gates, 2026-11-19; env CAMPY_TURN_RERANK=0 turns it off): a
         # cross-encoder reranks the conversation section's turns plus the top 100 Messages by vector score;
         # graph-vote turns keep their slots. The model is read from a local folder (turn_rerank_path, env
@@ -440,6 +444,8 @@ ENV_OVERRIDES: dict[str, tuple[str, str, object]] = {
     "CAMPY_TRIM_ASSISTANT_TURNS": ("retrieval", "trim_assistant_turns", _parse_bool),
     # B548: the graph votes in conversation seed selection (needs question_analysis).
     "CAMPY_GRAPH_VOTE": ("retrieval", "graph_vote", _parse_bool),
+    # Subject-anchored `prefers` Observation vote on recommendation/suggestion queries (default off).
+    "CAMPY_PREFERENCE_GRAPH_VOTE": ("retrieval", "preference_graph_vote", _parse_bool),
     # B578: the turn reranker (off by default) and the local folder its model is read from.
     "CAMPY_TURN_RERANK": ("retrieval", "turn_rerank", _parse_bool),
     "CAMPY_TURN_RERANK_PATH": ("retrieval", "turn_rerank_path", str.strip),
