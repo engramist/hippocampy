@@ -15,12 +15,12 @@ from campy.brain.thalamus.graph_vote import (
 from campy.brain.thalamus.question_analysis import QuestionAnalysis
 
 
-def test_flag_defaults_off_and_env_override():
-    assert _DEFAULT_CONFIG["retrieval"]["preference_graph_vote"] is False
-    cfg = {"retrieval": {"preference_graph_vote": False}}
-    assert preference_graph_vote_enabled(cfg) is False
-    apply_env_overrides(cfg, {"CAMPY_PREFERENCE_GRAPH_VOTE": "1"})
+def test_flag_defaults_on_and_env_override():
+    assert _DEFAULT_CONFIG["retrieval"]["preference_graph_vote"] is True
+    cfg = {"retrieval": {"preference_graph_vote": True}}
     assert preference_graph_vote_enabled(cfg) is True
+    apply_env_overrides(cfg, {"CAMPY_PREFERENCE_GRAPH_VOTE": "0"})
+    assert preference_graph_vote_enabled(cfg) is False
 
 
 def test_preference_intent_router():
