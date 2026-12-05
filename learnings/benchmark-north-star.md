@@ -18,10 +18,12 @@ This 1-page document defines **what we are trying to prove** with HippoCampy's b
 
 | Row | System / Arm | Reader | Accuracy | `multi-session` | `knowledge-update` | `single-session-user` | Prompt Tokens / Query | API Cost / Query |
 |---|---|---|---:|---:|---:|---:|---:|---:|
-| **1** | **Frontier alone** (raw 108k full history, no Campy) | Frontier Opus | *pending control* | *pending* | *pending* | *pending* | ~108,000 | ~\$1.62 |
-| **2** | **Flat-RAG + Frontier** (`main` profile, no KG) | Frontier Opus | `66.7%` (`20/30`) | `2/6` (`33%`) | `5/5` (`100%`) | `4/5` (`80%`) | ~4,000 | ~\$0.06 |
-| **3** | **Campy + Local 26B** (new defaults ON) | Local `gemma4:26b` | **`73.3%` (`22/30`)** | **`5/6` (`83%`)** | **`5/5` (`100%`)** | **`5/5` (`100%`)** | ~4,000 | **\$0.00** |
-| **4** | **Campy + Frontier** (new defaults ON) | Frontier Opus | **`80.0%` (`24/30`)** | **`6/6` (`100%`)** | **`5/5` (`100%`)** | **`5/5` (`100%`)** | ~4,000 | ~\$0.06 |
+| **1** | **Frontier alone** (raw 108k full history, no Campy) | Frontier Opus | `70.0%` (`7/10`\*; hit 429/quota wall at 10/30) | `3/4`\* | *quota* | *quota* | ~108,000 | ~\$1.62 |
+| **2** | **Flat-RAG + Frontier** (`main` profile, no KG) | Frontier Opus | `66.7%` (`20/30`; `5/10`\* on Row 1's 10) | `2/6` (`33%`) | `5/5` (`100%`) | `4/5` (`80%`) | ~4,000 | ~\$0.06 |
+| **3** | **Campy + Local 26B** (new defaults ON) | Local `gemma4:26b` | **`73.3%` (`22/30`; `7/10`\* on Row 1's 10)** | **`5/6` (`83%`)** | **`5/5` (`100%`)** | **`5/5` (`100%`)** | ~4,000 | **\$0.00** |
+| **4** | **Campy + Frontier** (new defaults ON) | Frontier Opus | **`80.0%` (`24/30`; `7/10`\* on Row 1's 10)** | **`6/6` (`100%`)** | **`5/5` (`100%`)** | **`5/5` (`100%`)** | ~4,000 | ~\$0.06 |
+
+*\*Row 1 operational finding (2026-12-05): sending raw 108k-token full histories (~1.1M input tokens) exhausted the Claude CLI session quota after just **10 questions** (`6/6` `temporal-reasoning` + `4/6` `multi-session`), whereas Campy + Opus answered 85 questions (30 LongMemEval-S + 55 Oracle) on the same quota tier (~27× fewer input tokens). On the exact 10 hardest questions completed by Row 1, **Campy + Local 26B (`7/10`, \$0)** and **Campy + Opus (`7/10`)** both tied raw Opus 108k (`7/10`) while beating Flat-RAG + Opus (`5/10`).*
 
 ### Supporting Benchmarks (Current Standing)
 - **LongMemEval-Oracle (`n=100`):**
