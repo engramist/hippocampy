@@ -283,6 +283,10 @@ _DEFAULT_CONFIG = {
         "checker_timeout_seconds": 120,
         "escalation_model": "",
         "escalation_max_tokens": 8192,
+        # Deterministic abstention-triggered escalation (default OFF; env CAMPY_ESCALATE_ON_ABSTENTION=1):
+        # when the primary reader abstains (e.g. "I don't have that information") and escalation_model is set,
+        # re-answer the exact same messages with escalation_model without requiring an external checker server.
+        "escalate_on_abstention": False,
     },
     # B494: output-token cap on every LLM call, so a runaway generation
     # cannot run until the request timeout. 0 = no cap.
@@ -424,6 +428,8 @@ ENV_OVERRIDES: dict[str, tuple[str, str, object]] = {
     "CAMPY_ANSWER_CHECKER_THRESHOLD": ("answer", "checker_threshold", _parse_unit_float),
     "CAMPY_ANSWER_ESCALATION_MODEL": ("answer", "escalation_model", str),
     "CAMPY_ANSWER_ESCALATION_MAX_TOKENS": ("answer", "escalation_max_tokens", _parse_nonneg_int),
+    # Deterministic abstention-triggered escalation (off by default).
+    "CAMPY_ESCALATE_ON_ABSTENTION": ("answer", "escalate_on_abstention", _parse_bool),
     # Object-text matching: question words matched by vector to the object text of the subject's facts (graph_facts).
     "CAMPY_OBJECT_TEXT_MATCH": ("retrieval", "object_text_match", _parse_bool),
     # B547: the question is analysed once; stages read the analysis (bundle section `reads`, `bundle.analysis`).
