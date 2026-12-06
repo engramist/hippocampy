@@ -278,6 +278,10 @@ _DEFAULT_CONFIG = {
         # line used, abstain when none answers; "legacy" = the pre-M1.3
         # "NOT empty ... must be used" instruction.
         "answer_style": "cite",
+        # Structural advice/recommendation routing (default ON; env CAMPY_ADVICE_ROUTING=0 turns it off):
+        # routes open-ended advice/recommendation queries to a personalized recommendation instruction
+        # instead of strict factual-abstention `cite` mode so retrieved preferences are used.
+        "advice_routing": True,
     },
     # ND-15: one B339 data boundary per prompt section instead of one per line (off by default).
     "answer": {
@@ -428,6 +432,8 @@ ENV_OVERRIDES: dict[str, tuple[str, str, object]] = {
     "CAMPY_GRAPH_FACTS_SELECTIVE_OBJECTS": ("retrieval", "graph_facts_selective_objects", _parse_bool),
     # 2026-11-17: the answer instruction style (cite | legacy | cite_answer); cite is the default.
     "CAMPY_ANSWER_STYLE": ("ask", "answer_style", str),
+    # Structural advice/recommendation routing for ask.py (default on).
+    "CAMPY_ADVICE_ROUTING": ("ask", "advice_routing", _parse_bool),
     # ND-15: one B339 boundary per prompt section (off by default).
     "CAMPY_ANSWER_BOUNDARY_PER_SECTION": ("answer", "boundary_per_section", _parse_bool),
     # ND-18b: the answer checker stage and its escalation (off by default).
