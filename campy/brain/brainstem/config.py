@@ -68,6 +68,10 @@ _DEFAULT_CONFIG = {
         # for recommendation/suggestion queries with a resolved subject, also vote evidence turns of live
         # `prefers` Observations via `thalamus.subject_preference_turns`.
         "preference_graph_vote": True,
+        # Vector -> RDF Concept resolution (default ON; env CAMPY_VECTOR_CONCEPT_RESOLUTION=0 turns it off):
+        # when exact question_analysis finds no strong topic Concept, resolve top semantically similar Concepts
+        # from the graph's Concept lexicon (advisory, read-only) so SPARQL can walk their edges.
+        "vector_concept_resolution": True,
         # B578 (default ON since the window-mode gates, 2026-11-19; env CAMPY_TURN_RERANK=0 turns it off): a
         # cross-encoder reranks the conversation section's turns plus the top 100 Messages by vector score;
         # graph-vote turns keep their slots. The model is read from a local folder (turn_rerank_path, env
@@ -444,8 +448,10 @@ ENV_OVERRIDES: dict[str, tuple[str, str, object]] = {
     "CAMPY_TRIM_ASSISTANT_TURNS": ("retrieval", "trim_assistant_turns", _parse_bool),
     # B548: the graph votes in conversation seed selection (needs question_analysis).
     "CAMPY_GRAPH_VOTE": ("retrieval", "graph_vote", _parse_bool),
-    # Subject-anchored `prefers` Observation vote on recommendation/suggestion queries (default off).
+    # Subject-anchored `prefers` Observation vote on recommendation/suggestion queries.
     "CAMPY_PREFERENCE_GRAPH_VOTE": ("retrieval", "preference_graph_vote", _parse_bool),
+    # Read-only Vector -> RDF Concept resolution in question_analysis (advisory, never mutates graph).
+    "CAMPY_VECTOR_CONCEPT_RESOLUTION": ("retrieval", "vector_concept_resolution", _parse_bool),
     # B578: the turn reranker (off by default) and the local folder its model is read from.
     "CAMPY_TURN_RERANK": ("retrieval", "turn_rerank", _parse_bool),
     "CAMPY_TURN_RERANK_PATH": ("retrieval", "turn_rerank_path", str.strip),
@@ -564,7 +570,7 @@ PROFILE_STAYS_ON = (
     ("observations", "object_roles"), ("observations", "ownership_rule"), ("observations", "kind_hygiene"),
     ("observations", "wordnet_kinds"), ("observations", "vocab_steward"), ("observations", "typed_objects"),
     ("observations", "evidence_entity_links"),
-    ("retrieval", "graph_count"), ("retrieval", "question_analysis"), ("retrieval", "first_person_subject"), ("retrieval", "trim_assistant_turns"), ("retrieval", "graph_vote"),
+    ("retrieval", "graph_count"), ("retrieval", "question_analysis"), ("retrieval", "first_person_subject"), ("retrieval", "trim_assistant_turns"), ("retrieval", "graph_vote"), ("retrieval", "preference_graph_vote"), ("retrieval", "vector_concept_resolution"),
     # B578: on by default (window mode); reported so a run records whether the reranker was on.
     ("retrieval", "turn_rerank"), ("retrieval", "turn_rerank_mode"),
 )
