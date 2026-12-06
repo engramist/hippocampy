@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 
 from campy.brain.hippocampus.concept_links import norm_key
 from campy.brain.hippocampus.kinds import META_NOUNS
@@ -75,6 +75,93 @@ def question_analysis_enabled(config: dict | None) -> bool:
 def first_person_subject_enabled(config: dict | None) -> bool:
     """`[retrieval] first_person_subject` (default false; env `CAMPY_FIRST_PERSON_SUBJECT=1` turns it on)."""
     return bool(((config or {}).get("retrieval") or {}).get("first_person_subject", False))
+
+
+def vector_concept_resolution_enabled(config: dict | None) -> bool:
+    """`[retrieval] vector_concept_resolution` (default on; env `CAMPY_VECTOR_CONCEPT_RESOLUTION=0` turns it off)."""
+    return bool(((config or {}).get("retrieval") or {}).get("vector_concept_resolution", True))
+
+
+_GENERIC_CONCEPTS = frozenset({
+    "activity", "place", "thing", "time", "event", "item", "question",
+    "date", "person", "people", "user", "assistant", "way", "part",
+})
+
+
+def _strip_date_prefix(query: str) -> str:
+    """Remove leading `[Question date: ...]` harness tag without regex so 'question' never leaks as a Concept."""
+    s = (query or "").strip()
+    if s.startswith("[Question date:") and "]" in s:
+        return s.split("]", 1)[1].strip()
+    return s
+
+
+def _vector_resolve_concepts(
+    lexicon: QuestionLexicon,
+    query: str,
+    config: dict | None,
+    *,
+    min_sim: float,
+    top_k: int,
+) -> list[dict]:
+    """Read-only Vector -> RDF Concept lookup over the graph's Concept lexicon.
+
+    Never mutates Oxigraph; returns advisory Concept entries (`source='vector_concept'`)
+    whose cosine similarity to `query` meets `min_sim`.
+    """
+    items = [
+        (cid, lbl)
+        for cid, lbl in lexicon.labels.items()
+        if lbl and lbl.strip().lower() not in _GENERIC_CONCEPTS and cid not in lexicon.person_ids
+    ]
+    if not items:
+        return []
+    try:
+        import numpy as np
+        from campy.brain.hippocampus.graph import embeddings as emb
+
+        model_name = ((config or {}).get("embeddings") or {}).get(
+            "model", "sentence-transformers/all-MiniLM-L6-v2"
+        )
+        q_clean = _strip_date_prefix(query)
+        if not q_clean:
+            return []
+        q_vec = np.asarray(emb.embed(q_clean, model_name=model_name), dtype=np.float32)
+        q_norm = float(np.linalg.norm(q_vec))
+        if q_norm <= 0.0:
+            return []
+        q_vec = q_vec / q_norm
+        texts = [lbl for _, lbl in items]
+        raw_vecs = (
+            emb.embed_batch(texts, model_name=model_name)
+            if hasattr(emb, "embed_batch")
+            else [emb.embed(t, model_name=model_name) for t in texts]
+        )
+        c_vecs = np.asarray(raw_vecs, dtype=np.float32)
+        if c_vecs.ndim != 2 or c_vecs.shape[0] != len(items):
+            return []
+        norms = np.linalg.norm(c_vecs, axis=1, keepdims=True)
+        norms[norms == 0.0] = 1.0
+        sims = (c_vecs / norms) @ q_vec
+        order = np.argsort(-sims)
+        out: list[dict] = []
+        for idx in order[:top_k]:
+            score = float(sims[int(idx)])
+            if score < min_sim:
+                break
+            cid, lbl = items[int(idx)]
+            role = "kind" if cid in lexicon.kind_labels else "entity"
+            out.append({
+                "id": cid,
+                "label": lbl,
+                "span": lbl,
+                "source": "vector_concept",
+                "role": role,
+            })
+        return out
+    except Exception as e:
+        _logger.debug("vector_concept_resolution skipped: %s", e)
+        return []
 
 
 @dataclass(frozen=True)
@@ -597,11 +684,26 @@ async def analyse_for_bundle(db, query: str, config: dict | None = None) -> Ques
     try:
         from campy.brain.hippocampus.graph.gateway import get_gateway
 
+        lexicon = await load_lexicon(get_gateway(db))
         analysis = analyse_question(
-            query,
-            await load_lexicon(get_gateway(db)),
+            _strip_date_prefix(query),
+            lexicon,
             first_person_subject=first_person_subject_enabled(config),
         )
+        if vector_concept_resolution_enabled(config):
+            strong_exact = [
+                c for c in analysis.concepts
+                if c.get("label", "").lower() not in _GENERIC_CONCEPTS and c["id"] not in lexicon.person_ids
+            ]
+            # Fallback mode when exact matching found no strong topic Concept; strict augment mode otherwise.
+            min_sim = 0.35 if not strong_exact else 0.50
+            top_k = 3 if not strong_exact else 2
+            existing_ids = {c["id"] for c in analysis.concepts}
+            vec_hits = _vector_resolve_concepts(lexicon, query, config, min_sim=min_sim, top_k=top_k)
+            added = [h for h in vec_hits if h["id"] not in existing_ids]
+            if added:
+                kept = [c for c in analysis.concepts if c.get("label", "").lower() != "question"]
+                analysis = replace(analysis, concepts=tuple(kept + added))
         _logger.info("question_analysis %s", analysis.log_fields())
         return analysis
     except Exception as e:
