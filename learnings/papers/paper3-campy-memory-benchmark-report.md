@@ -1,6 +1,6 @@
 # HippoCampy Technical Report: Local-First Knowledge Graph Memory vs. Flat-RAG and Raw Full-Context Frontier Models
 
-**Status:** Living Technical Report (v1.0, 2026-12-05 — measured on `engramist/hippocampy` `main` @ `08c9afcd` with default-ON flags from PRs #570–#576)  
+**Status:** Living Technical Report (v1.1, 2026-12-06 — measured on `engramist/hippocampy` `main` @ `7f704259` with default-ON flags from PRs #570–#583)  
 **Audience:** Engineers, agent builders, and researchers evaluating persistent memory layers for local and frontier LLMs (suitable as an arXiv technical report or practitioner whitepaper)  
 **Companion Papers:**  
 - Paper 1 ([paper1-kg-memory-postmortem.md](paper1-kg-memory-postmortem.md)): *Why Knowledge Graphs Fail in LLM Agent Memory* (capture-quality post-mortem & pre-registered 8B LongMemEval-S study)  
@@ -13,20 +13,21 @@
 
 Most agent memory evaluations ask only one question: *"What score does this system get with GPT-4o?"* Builders choosing a memory layer actually need answers to **three** practical questions:
 
-1. **Goal 1 — Does graph memory beat Flat-RAG?** On 108k-token LongMemEval-S (`n=30`, identical Frontier Opus reader), HippoCampy reaches **`80.0%` (`24/30`)** vs. **`66.7%` (`20/30`)** for stripped Flat-RAG (**`+13.3 pts`**, `+5/-1`), hitting **`6/6` (100%) on `multi-session`** (triple Flat-RAG's `2/6`). On LongMemEval-Oracle (`n=100`, identical 8B reader), Campy beats Flat-RAG **`55.0%` vs. `38.0%`** (**`+17.0 pts`**, `p=0.0023`).
-2. **Goal 2 — Can a small local model + Campy rival a Frontier model alone?** On LongMemEval-S (`n=30`), **local `gemma4:26b` + Campy reaches `73.3%` (`22/30`) at \$0 API cost** — outperforming **Flat-RAG + Frontier Opus (`66.7%`)** and tying **raw 108k Frontier Opus (`7/10`)** on the 10 hardest questions before raw 108k exhausted its entire 5-hour CLI quota. Across 4 benchmarks (`n=989`), deterministic abstention-triggered escalation (`8B → 26B`, zero extra checker model) adds **`+7.5` to `+23.3 pts`** (**87 gained / 1 lost**): **LoCoMo `64.0%`** strict (`~78–80%` published judge), **Oracle `63.0%`**, **LongMemEval-S `60.0%`**, and **DMR `82.0%`**.
-3. **Goal 3 — What happens when you pair Campy with a Frontier model?** Pairing Campy with `claude-opus-4-8` (medium effort) hits **`80.0%` on LongMemEval-S** (`100%` on `multi-session`, `knowledge-update`, and `single-session-user`) and **`87.5%` on Oracle `temporal-reasoning`** / **`100%` on `knowledge-update`** while cutting input tokens by **~27×** (~4k vs. ~108k tokens/query) and reducing per-query API cost from **~\$1.62 → ~\$0.06**.
+1. **Goal 1 — Does graph memory beat Flat-RAG?** On 108k-token LongMemEval-S (`n=30`), on the **same local `gemma4:26b` reader**, HippoCampy (`main` @ `7f704259`) reaches **`90.0%` (`27/30`)** vs. **`60.0%` (`18/30`)** for stripped Flat-RAG (**`+30.0 pts`**, `+10/-1`, exact McNemar **`p = 0.0117`**). On the same Frontier Opus reader (measured pre-PRs #580–#583), Campy reached **`80.0%` (`24/30`)** vs. **`66.7%` (`20/30`)** for Flat-RAG (**`+13.3 pts`**, `+5/-1`), hitting **`6/6` (100%) on `multi-session`** (triple Flat-RAG's `2/6`). On LongMemEval-Oracle (`n=100`, identical 8B reader), Campy beats Flat-RAG **`55.0%` vs. `38.0%`** (**`+17.0 pts`**, `p=0.0023`).
+2. **Goal 2 — Can a small local model + Campy rival a Frontier model alone?** On LongMemEval-S (`n=30`), **local `gemma4:26b` + Campy (`main` @ `7f704259`) reaches `90.0%` (`27/30`) at \$0 API cost** — beating **Flat-RAG + Frontier Opus (`66.7%`) by `+23.3 pts`** and scoring **`8/10`** on the 10 hardest questions where **raw 108k Frontier Opus scored `7/10`** before exhausting its entire 5-hour CLI quota. Across 4 benchmarks (`n=989`), deterministic abstention-triggered escalation (`8B → 26B`, zero extra checker model) adds **`+7.5` to `+23.3 pts`** (**87 gained / 1 lost**): **LoCoMo `64.0%`** strict (`~78–80%` published judge), **Oracle `63.0%`**, **LongMemEval-S `60.0%`**, and **DMR `82.0%`**.
+3. **Goal 3 — What happens when you pair Campy with a Frontier model?** Pairing Campy (even pre-PRs #580–#583) with `claude-opus-4-8` (medium effort) hits **`80.0%` on LongMemEval-S** (`100%` on `multi-session`, `knowledge-update`, and `single-session-user`) and **`87.5%` on Oracle `temporal-reasoning`** / **`100%` on `knowledge-update`** while cutting input tokens by **~27×** (~4k vs. ~108k tokens/query) and reducing per-query API cost from **~\$1.62 → ~\$0.06**.
 
 ### The 2×2 Summary Grid (LongMemEval-S, `n=30`, ~108k Tokens / ~490 Turns per Question)
 
 | Row | Configuration | Reader | Accuracy | `multi-session` | `knowledge-update` | `single-session-user` | Prompt Tokens / Query | Est. API Cost / Query |
 |---|---|---|---:|---:|---:|---:|---:|---:|
 | **1** | **Frontier alone** (raw 108k full history, no Campy) | `claude-opus-4-8` | `70.0%` (`7/10`\*; quota wall at 10/30) | `3/4`\* | *quota* | *quota* | ~108,000 | ~\$1.62 |
-| **2** | **Flat-RAG + Frontier** (`main` profile, no KG) | `claude-opus-4-8` | `66.7%` (`20/30`; `5/10`\* on Row 1's 10) | `2/6` (`33%`) | `5/5` (`100%`) | `4/5` (`80%`) | ~4,000 | ~\$0.06 |
-| **3** | **Campy + Local 26B** (default-ON flags) | Local `gemma4:26b` | **`73.3%` (`22/30`; `7/10`\* on Row 1's 10)** | **`5/6` (`83%`)** | **`5/5` (`100%`)** | **`5/5` (`100%`)** | ~4,000 | **\$0.00** |
-| **4** | **Campy + Frontier** (default-ON flags) | `claude-opus-4-8` | **`80.0%` (`24/30`; `7/10`\* on Row 1's 10)** | **`6/6` (`100%`)** | **`5/5` (`100%`)** | **`5/5` (`100%`)** | ~4,000 | ~\$0.06 |
+| **2** | **Flat-RAG + Local 26B / Frontier** (`main` profile, no KG) | Local `26B` / `claude-opus-4-8` | `60.0%` (`18/30`) / `66.7%` (`20/30`; `5/10`\*) | `2/6` (`33%`) | `5/5` (`100%`) | `4/5` (`80%`) | ~4,000 | \$0.00 / ~\$0.06 |
+| **3** | **Campy + Local 26B** (`main` @ `7f704259`, PRs #576–#583) | Local `gemma4:26b` | **`90.0%` (`27/30`, `p=0.0117` vs Flat-RAG 26B; `8/10`\*)** | `4/6` (`67%`†) | **`5/5` (`100%`)** | **`5/5` (`100%`)** | ~4,000 | **\$0.00** |
+| **4** | **Campy + Frontier** (PR #576 defaults; pre-#580–#583) | `claude-opus-4-8` | **`80.0%` (`24/30`; `7/10`\* on Row 1's 10)** | **`6/6` (`100%`)** | **`5/5` (`100%`)** | **`5/5` (`100%`)** | ~4,000 | ~\$0.06 |
 
-*\*Row 1 operational finding: sending raw 108k-token full histories (~1.1M input tokens) exhausted the Claude CLI 5-hour session quota after just **10 questions** (`6/6` `temporal-reasoning` + `4/6` `multi-session`). On those exact 10 questions, **Campy + Local 26B (`7/10`, \$0)** and **Campy + Opus (`7/10`)** both tied raw Opus 108k (`7/10`) while beating Flat-RAG + Opus (`5/10`).*
+*\*Row 1 operational finding: sending raw 108k-token full histories (~1.1M input tokens) exhausted the Claude CLI 5-hour session quota after just **10 questions** (`6/6` `temporal-reasoning` + `4/6` `multi-session`). On those exact 10 questions, **Campy + Local 26B (`main` @ `7f704259`) scores `8/10` (\$0)**, surpassing raw Opus 108k (`7/10`) and Flat-RAG + Opus (`5/10`).*  
+*†Row 3 full category breakdown (`main` @ `7f704259`, single-commit run): `knowledge-update 5/5 (100%)`, `single-session-user 5/5 (100%)`, `single-session-assistant 4/4 (100%)`, `single-session-preference 4/4 (100%)`, `temporal-reasoning 5/6 (83.3%)`, `multi-session 4/6 (66.7%; 1 miss was `edced276` hitting `gemma4:26b`'s 8,192 thinking-token cap)`.*
 
 ---
 
