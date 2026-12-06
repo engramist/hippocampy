@@ -1,6 +1,6 @@
 # Benchmark North Star — The 3 Goals
 
-*Last updated: 2026-12-05 (`main` @ `08c9afcd`, new defaults ON: `first_person_subject`, `preference_graph_vote`, `pre_capture_filter`, `escalate_on_abstention`)*  
+*Last updated: 2026-12-06 (`main` @ `7f704259`, including PRs #576, #580, #581 `vector_concept_resolution`, #583 `advice_routing`)*  
 *Full technical report:* [papers/paper3-campy-memory-benchmark-report.md](papers/paper3-campy-memory-benchmark-report.md)
 
 This 1-page document defines **what we are trying to prove** with HippoCampy's benchmarks so we never get lost in incremental tweaks.
@@ -20,11 +20,12 @@ This 1-page document defines **what we are trying to prove** with HippoCampy's b
 | Row | System / Arm | Reader | Accuracy | `multi-session` | `knowledge-update` | `single-session-user` | Prompt Tokens / Query | API Cost / Query |
 |---|---|---|---:|---:|---:|---:|---:|---:|
 | **1** | **Frontier alone** (raw 108k full history, no Campy) | Frontier Opus | `70.0%` (`7/10`\*; hit 429/quota wall at 10/30) | `3/4`\* | *quota* | *quota* | ~108,000 | ~\$1.62 |
-| **2** | **Flat-RAG + Frontier** (`main` profile, no KG) | Frontier Opus | `66.7%` (`20/30`; `5/10`\* on Row 1's 10) | `2/6` (`33%`) | `5/5` (`100%`) | `4/5` (`80%`) | ~4,000 | ~\$0.06 |
-| **3** | **Campy + Local 26B** (new defaults ON) | Local `gemma4:26b` | **`73.3%` (`22/30`; `7/10`\* on Row 1's 10)** | **`5/6` (`83%`)** | **`5/5` (`100%`)** | **`5/5` (`100%`)** | ~4,000 | **\$0.00** |
-| **4** | **Campy + Frontier** (new defaults ON) | Frontier Opus | **`80.0%` (`24/30`; `7/10`\* on Row 1's 10)** | **`6/6` (`100%`)** | **`5/5` (`100%`)** | **`5/5` (`100%`)** | ~4,000 | ~\$0.06 |
+| **2** | **Flat-RAG + Local 26B / Frontier** (`main` profile, no KG) | Local `26B` / Frontier Opus | `60.0%` (`18/30`) / `66.7%` (`20/30`; `5/10`\* on Row 1's 10) | `2/6` (`33%`) | `5/5` (`100%`) | `4/5` (`80%`) | ~4,000 | \$0.00 / ~\$0.06 |
+| **3** | **Campy + Local 26B** (`main` @ `7f704259`) | Local `gemma4:26b` | **`90.0%` (`27/30`, `p=0.0117` vs Flat-RAG 26B; `8/10`\* on Row 1's 10)** | `4/6` (`67%`†) | **`5/5` (`100%`)** | **`5/5` (`100%`)** | ~4,000 | **\$0.00** |
+| **4** | **Campy + Frontier** (PR #576 defaults; pre-#580–#583) | Frontier Opus | **`80.0%` (`24/30`; `7/10`\* on Row 1's 10)** | **`6/6` (`100%`)** | **`5/5` (`100%`)** | **`5/5` (`100%`)** | ~4,000 | ~\$0.06 |
 
-*\*Row 1 operational finding (2026-12-05): sending raw 108k-token full histories (~1.1M input tokens) exhausted the Claude CLI session quota after just **10 questions** (`6/6` `temporal-reasoning` + `4/6` `multi-session`), whereas Campy + Opus answered 85 questions (30 LongMemEval-S + 55 Oracle) on the same quota tier (~27× fewer input tokens). On the exact 10 hardest questions completed by Row 1, **Campy + Local 26B (`7/10`, \$0)** and **Campy + Opus (`7/10`)** both tied raw Opus 108k (`7/10`) while beating Flat-RAG + Opus (`5/10`).*
+*\*Row 1 operational finding (2026-12-05): sending raw 108k-token full histories (~1.1M input tokens) exhausted the Claude CLI session quota after just **10 questions** (`6/6` `temporal-reasoning` + `4/6` `multi-session`), whereas Campy + Opus answered 85 questions (30 LongMemEval-S + 55 Oracle) on the same quota tier (~27× fewer input tokens). On the exact 10 hardest questions completed by Row 1, **Campy + Local 26B (`main` @ `7f704259`) now scores `8/10` (\$0)** — surpassing raw Opus 108k (`7/10`) and Flat-RAG + Opus (`5/10`).*  
+*†Row 3 category breakdown on single-commit `main` @ `7f704259`: `knowledge-update 5/5 (100%)`, `single-session-user 5/5 (100%)`, `single-session-assistant 4/4 (100%)`, `single-session-preference 4/4 (100%)`, `temporal-reasoning 5/6 (83.3%)`, `multi-session 4/6 (66.7%; 1 of the 2 misses was `edced276` hitting `gemma4:26b`'s 8,192 thinking-token cap)`.*
 
 ### Supporting Benchmarks (Current Standing)
 - **LongMemEval-Oracle (`n=100`):**
