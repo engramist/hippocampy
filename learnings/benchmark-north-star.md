@@ -28,7 +28,13 @@ This 1-page document defines **what we are trying to prove** with HippoCampy's b
 *\*Row 1 operational finding (2026-12-05): sending raw 108k-token full histories (~1.1M input tokens) exhausted the Claude CLI session quota after just **10 questions** (`6/6` `temporal-reasoning` + `4/6` `multi-session`), whereas Campy + Opus answered 85 questions (30 LongMemEval-S + 55 Oracle) on the same quota tier (~27× fewer input tokens). On the exact 10 hardest questions completed by Row 1, **Campy + Local 26B (`main` @ `7f704259`) now scores `8/10` (\$0)** — surpassing raw Opus 108k (`7/10`) and Flat-RAG + Opus (`5/10`).*  
 *†Row 3 category breakdown on single-commit `main` @ `7f704259`: `knowledge-update 5/5 (100%)`, `single-session-user 5/5 (100%)`, `single-session-assistant 4/4 (100%)`, `single-session-preference 4/4 (100%)`, `temporal-reasoning 5/6 (83.3%)`, `multi-session 4/6 (66.7%; 1 of the 2 misses was `edced276` hitting `gemma4:26b`'s 8,192 thinking-token cap)`.*
 
-### Supporting Benchmarks (Current Standing)
+### Supporting Benchmarks (Current Standing — 2026-12-08)
+- **Full LongMemEval-S (`n=100`, ~108k tokens, local `gemma4:26b`, \$0):**
+  - Strictly held-out `n=70` (`0` overlap): Flat-RAG `72.9%` (`51/70`) → **Campy `main` `84.3%` (`59/70`, `+11.4 pts`, `+11/-3`, `p=0.057`)** — beats/ties Flat-RAG in **6/6 categories**.
+  - **Combined `n=100`:** Flat-RAG `69.0%` (`69/100`) → **Campy `main` `86.0%` (`86/100`, `+17.0 pts`, `+21/-4`, `p=0.00091`)**.
+- **Goal 4 Mobile / Edge-Class Small LLMs (Controlled Paired Evaluation, `main` @ `229f75db`, \$0):**
+  - **`gemma4:e4b` (9.6 GB):** LME-S `n=30` Flat-RAG `56.7%` → **Campy `80.0%` (`+23.3 pts`, `+7/-0`, `p=0.0156`)**; Oracle `n=100` Flat-RAG `54.0%` / Raw 32k `63.0%` → **Campy `72.0%` (`+18.0 pts` vs Flat-RAG, `p=0.00091`; `+9.0 pts` vs Raw 32k, `p=0.078`)**.
+  - **`qwen3:8b` (5.2 GB):** LME-S `n=30` Flat-RAG `46.7%` (Raw overflows 40k ctx) → **Campy `66.7%` (`+20.0 pts`, `+7/-1`, `p=0.070`)**; Oracle `n=100` Flat-RAG `65.0%` / Raw 32k `75.0%` → **Campy `77.0%` (`+12.0 pts` vs Flat-RAG, `p=0.0227`; `+2.0 pts` vs Raw 32k, `p=0.839`)**.
 - **LongMemEval-Oracle (`n=100`):**
   - Local `8B`: `flat_rag` `38.0%` → `full_history_raw` `45.0%` → Campy `55.0%` (`+17.0` vs `flat_rag`, `p=0.0023`) → Campy `8B → 26B` (`escalate_on_abstention`): **`63.0%`** (`+8.0`, `p=0.0215`).
   - Frontier Opus (`n=100` full Oracle, `main`): `8B` `55.0%` → **Campy + Opus `83.0%` (`83/100`, `+28 pts`)** — `single-session-user` **`100%` (`14/14`)**, `single-session-assistant` **`100%` (`12/12`)**, `single-session-preference` **`90%` (`9/10`)**, `temporal-reasoning` **`87.5%` (`21/24`)**, `knowledge-update` **`87.5%` (`14/16`)**.
