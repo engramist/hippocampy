@@ -2989,3 +2989,41 @@ Model / B312-B326) should set container memory limits with real headroom above t
 (currently ~1.2GB fresh-start, see B355 above) and monitor for `OOMKilled` restarts specifically, not just
 CPU/latency metrics — an OOM-killed container looks like a crash, not a slow leak, and would not surface
 the same way `vmmap`-based diagnosis did here.
+
+---
+
+## December 2026 Architecture Update (PRs #550–#583)
+
+This section summarizes the capture, retrieval, answering, and inspection upgrades shipped to `main` between late November and December 2026 (all default-ON as of `main` @ `0e9bbaeb`). All persistent state remains exclusively in Oxigraph (`vectors.db` remains a non-authoritative retrieval index; zero shadow stores).
+
+### 1. Capture & Taxonomy (`temporal_lobe` / `hippocampus`)
+- **3-Turn Entity-Resolved Capture (`campy/brain/temporal_lobe/observations/entity_resolved.py`):** Extracts source-grounded `Observation` triples (`HAS_SUBJECT`, `HAS_OBJECT`, `EVIDENCED_BY`, `DEPRECATED_BY`) using a 3-turn sliding conversation window plus the store's closed Concept/speaker lexicon, resolving cross-turn coreference before writing to Oxigraph.
+- **Evergreen SKOS Taxonomy (`campy/brain/hippocampus/evergreen_taxonomy.py`):** Deterministic CPU-only consolidation sweep linking `Concept` nodes via WordNet hypernym closure (`INSTANCE_OF`, `BROADER`) and morphological `HAS_ALT_LABEL` variants without GPU/LLM calls.
+- **Deterministic Pre-Capture Filler Filter (`[observations] pre_capture_filter = True`, env `CAMPY_PRE_CAPTURE_FILTER`, PR #571):** Skips bare acknowledgments and generic impersonal task/lookup prompts in `< 0.01 ms/turn` before invoking the capture LLM (`8.9%` fewer capture calls on LongMemEval-S with `0/44` evidence turns lost).
+
+### 2. Subject-Anchored Retrieval & Read-Only Vector → RDF Bridge (`thalamus` / `hippocampus`)
+- **First-Person Subject Resolution (`[retrieval] first_person_subject = True`, env `CAMPY_FIRST_PERSON_SUBJECT`, PR #576):** Resolves first-person queries (`"I"`/`"my"`/`"me"`) with no named third-person subject to the graph's closed-set `User` Concept, unlocking `thalamus.graph_vote_turns` on personal-assistant dialogs.
+- **Read-Only Vector → RDF Concept Resolution (`[retrieval] vector_concept_resolution = True`, env `CAMPY_VECTOR_CONCEPT_RESOLUTION`, PR #581):** In `campy/brain/thalamus/question_analysis.py`, strips leading `[Question date: ...]` harness tags without regex (ratchet unchanged at `34`) and runs a read-only cosine lookup over Oxigraph's `QuestionLexicon` (`question_analysis.concept_lexicon`):
+  - **Fallback mode** (`cosine >= 0.35`, top-3) when exact matching finds no strong topic Concept (e.g., `"religious activity"` → `'Episcopal Church'`).
+  - **Strict augment mode** (`cosine >= 0.50`, top-2) when strong exact Concepts already matched.
+  - Resolved Concepts are advisory (`source='vector_concept'`) and never mutate Oxigraph truth edges; downstream registered SPARQL queries (`thalamus.bundle_observations`, `graph_vote`) walk their existing edges.
+- **Topic-Scoped Preference Graph Vote (`[retrieval] preference_graph_vote = True`, env `CAMPY_PREFERENCE_GRAPH_VOTE`, PRs #574, #580):** Registered `NamedQuery` `thalamus.subject_preference_turns` (`campy/brain/hippocampus/graph/queries/thalamus.py`) votes live `predicate = "prefers"` Observations anchored on the subject, ranking topic-matched preferences (linked via `OBSERVATION_ABOUT|HAS_OBJECT` to question entities) ahead of unrelated preferences.
+- **Aggregation-Aware Observation & Neighbour Caps (PR #580):** In `campy/brain/thalamus/bundle_compiler.py`, queries asking to count, sum, list, or compare widen `observation_limit` (`8 → 24`) and queries with aggregation intent or `graph_turns` widen `neighbour_cap` (`18 → 28`) so multi-session facts and surrounding context turns are not truncated before reaching the reader.
+
+### 3. Answering, Escalation & Structural Advice Routing (`thalamus/ask.py`)
+- **Deterministic Abstention-Triggered Escalation (`[answer] escalate_on_abstention = True`, env `CAMPY_ESCALATE_ON_ABSTENTION`, PR #573):** In `campy/brain/thalamus/answer_checker.py` and `ask.py`, whenever the primary local reader (`llama3.1:8b`) returns an abstention / insufficient-context reply and `[answer] escalation_model` is configured (`gemma4:26b`), Campy re-answers the exact same prompt on the escalation model with zero external checker server (supersedes the `ND-18b` 2B checker server; gated `+87 / -1` across 989 questions on LoCoMo, LongMemEval-Oracle, LongMemEval-S, and DMR).
+- **Structural Advice / Recommendation Routing (`[ask] advice_routing = True`, env `CAMPY_ADVICE_ROUTING`, PR #583):** Reuses `is_preference_query(question)` (`campy/brain/thalamus/graph_vote.py`, zero regexes) to route open-ended advice/recommendation queries with non-empty memory to `_ASK_SYSTEM_PROMPT_ADVICE` + `_ANSWER_INSTRUCTION_ADVICE` (preserving the exact B339 `<retrieved_memory>` boundary) so retrieved preferences personalize recommendations instead of triggering factual abstention. All factual and abstention queries remain byte-for-byte unchanged in `cite` mode.
+
+### 4. Knowledge Graph Workbench Read-Only Bridge (`web/` / `scripts/`)
+- **Read-Only `/kg/*` API (`web/routes/kg_workbench.py`, `scripts/run_kg_bridge.py`, PR #572):** Exposes 9 read-only endpoints over Oxigraph (`127.0.0.1`) for visual graph inspection, provenance auditing, and entity exploration without granting write access or bypassing the Brain Daemon's single-writer lock.
+
+### Default-ON Flag Summary (`campy/brain/brainstem/config.py`)
+
+| Section | Key | Env Override | Default | PR |
+|---|---|---|---|---|
+| `[observations]` | `pre_capture_filter` | `CAMPY_PRE_CAPTURE_FILTER` | `True` | #571, #576 |
+| `[retrieval]` | `first_person_subject` | `CAMPY_FIRST_PERSON_SUBJECT` | `True` | #576 |
+| `[retrieval]` | `preference_graph_vote` | `CAMPY_PREFERENCE_GRAPH_VOTE` | `True` | #574, #576, #580 |
+| `[retrieval]` | `vector_concept_resolution` | `CAMPY_VECTOR_CONCEPT_RESOLUTION` | `True` | #581 |
+| `[answer]` | `escalate_on_abstention` | `CAMPY_ESCALATE_ON_ABSTENTION` | `True` | #573, #576 |
+| `[ask]` | `advice_routing` | `CAMPY_ADVICE_ROUTING` | `True` | #583 |
