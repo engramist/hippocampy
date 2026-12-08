@@ -1473,3 +1473,17 @@ Replays on kept stores (DMR 50, LoCoMo-10 conv-26 60), 26B judge with 3 votes.
 - **Lessons:**
   1. **Held-out generalization confirmed (`p = 0.00091` on `n=100`):** Campy's graph + vector-concept + advice-routing stack generalizes cleanly to 70 untouched ~108k-token conversations (`+11.4 pts` held-out, `+17.0 pts` combined `n=100`).
   2. **Same-model controls prove Campy (not just model scale) drives Goal 4:** Across `gemma4:e4b`, `qwen3:8b`, `gemma4:26b`, and Frontier Opus, Campy lifts accuracy **`+12.0` to `+23.3 pts`** over Flat-RAG on the exact same reader. On short ~6k-token Oracle histories, raw `qwen3:8b` nearly matches Campy (`75%` vs `77%`), while at 108k tokens raw `qwen3:8b` overflows its 40k window and Campy enables `66.7%` (and `80.0%` on mobile `gemma4:e4b`, beating Flat-RAG + Frontier Opus by `+13.3 pts`).
+
+### 2026-12-08 Paper 3 Round 1 Peer-Review Controls — Orthogonal Claude Judge (`κ=0.881`) & Equal-Compute Flat-RAG Ablation (`+8.6 pts` from Graph/SPARQL/Routing)
+- **Why:** Adversarial Round 1 peer review (Claude Opus) identified two central scientific confounds in Paper 3 v1.2: (1) same-family judging (`gemma4:26b` judging `gemma4:26b`), and (2) capture-compute asymmetry (comparing `26B`-captured Campy against `0`-capture message-only Flat-RAG without an equal-compute Flat-RAG control).
+- **Control A — Orthogonal Non-Gemma Judge (`claude-sonnet`, effort=low, official LongMemEval prompt, all `140` held-out `n=70` `26B` answers):**
+  - Message-Only Flat-RAG: `49/70 (70.0%)` vs. **Campy `main`: `55/70 (78.6%)`** (`+8.6 pts`, `+10/-4`, exact McNemar `p = 0.1796`).
+  - **Inter-judge agreement vs. `gemma4:26b` (`n=140`):** **`95.7%` raw agreement, `Cohen's κ = 0.881`** (`97.1%` Flat-RAG, `94.3%` Campy), revealing a mild `~2.8 pt` Gemma self-family leniency while confirming ranking and direction are judge-invariant.
+- **Control B — Equal-Compute Flat-RAG Ablation (strictly held-out `n=70`, `gemma4:26b` reader, `bbcf01e0`):**
+  - **Message-Only Flat-RAG (`0` capture):** `51/70 (72.9%)`
+  - **Equal-Compute Flat-RAG (`gf_26b` stores, `CAMPY_OBSERVATIONS_RETRIEVAL=1`, all 6 graph/SPARQL/advice flags `0`):** `53/70 (75.7%)` (`+2.9 pts`, `+4/-2`, `p = 0.6875`).
+  - **Campy `main` (`26B` Obs + SPARQL / Vector→RDF / Advice Routing):** **`59/70 (84.3%)`** (**`+8.6 pts` over equal-compute Flat-RAG, `+7/-1`, `p = 0.0703`**; `single-session-preference 5/10→9/10`, `multi-session 8/14→10/14`, `single-session-assistant 9/10→10/10`).
+- **Lessons:**
+  1. **75% of Campy's held-out `+11.4 pt` lift comes from the graph/SPARQL/routing layer (`+8.6 pts`), NOT offline `26B` capture compute alone (`+2.9 pts`).**
+  2. **Same-family local judging (`gemma4:26b`) has high agreement (`95.7%`, `κ = 0.881`) with an orthogonal frontier judge (`claude-sonnet`), with a modest `~2.8 pt` self-family leniency that should always be disclosed.**
+

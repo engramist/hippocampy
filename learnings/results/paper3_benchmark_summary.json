@@ -1,9 +1,151 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "2.0",
   "generated_at": "2026-12-08",
-  "judge": "gemma4:26b (official LongMemEval type-specific judge)",
+  "runtime_code_invariance": {
+    "commits_spanned": [
+      "7f704259",
+      "0e9bbaeb",
+      "229f75db",
+      "2c3c6c13",
+      "bbcf01e0"
+    ],
+    "campy_code_diff_bytes": 0,
+    "note": "PRs #584-#588 modified only docs/ and learnings/; runtime code under campy/ was byte-identical across all 5 commits."
+  },
+  "models_used": {
+    "gemma4:26b": {
+      "provider": "ollama",
+      "ollama_id": "777b927e3b6b",
+      "size_gb": 17.0,
+      "role": "capture / local max reader / primary judge"
+    },
+    "gemma4:e4b": {
+      "provider": "ollama",
+      "ollama_id": "c6eb396dbd59",
+      "size_gb": 9.6,
+      "role": "mobile/edge reader"
+    },
+    "qwen3:8b": {
+      "provider": "ollama",
+      "ollama_id": "500a1f067a9f",
+      "size_gb": 5.2,
+      "role": "small local reader"
+    },
+    "llama3.1:8b": {
+      "provider": "ollama",
+      "ollama_id": "46e0c10c039e",
+      "size_gb": 4.9,
+      "role": "legacy 8B baseline / fast escalation front-line"
+    },
+    "claude-opus-4-8": {
+      "provider": "claude-cli",
+      "flags": "--model opus --effort medium",
+      "role": "frontier reader"
+    },
+    "claude-sonnet": {
+      "provider": "claude-cli",
+      "flags": "--model sonnet --effort low",
+      "role": "orthogonal non-Gemma judge"
+    }
+  },
+  "lme_s_heldout_70_equal_compute_ablation": {
+    "commit": "bbcf01e0",
+    "heldout_n": 70,
+    "msg_only_flat_rag": {
+      "correct": 51,
+      "total": 70,
+      "pct": 72.9
+    },
+    "equal_compute_flat_rag_26b_obs": {
+      "correct": 53,
+      "total": 70,
+      "pct": 75.7
+    },
+    "campy_main_graph_sparql": {
+      "correct": 59,
+      "total": 70,
+      "pct": 84.3
+    },
+    "capture_only_lift_eq_vs_msg": {
+      "delta_pts": 2.9,
+      "gained": 4,
+      "lost": 2,
+      "p": 0.6875
+    },
+    "graph_retrieval_lift_campy_vs_eq": {
+      "delta_pts": 8.6,
+      "gained": 7,
+      "lost": 1,
+      "p": 0.070312
+    },
+    "by_category": {
+      "knowledge-update": {
+        "msg_flat": 9,
+        "eq_flat": 10,
+        "campy": 9,
+        "n": 11
+      },
+      "multi-session": {
+        "msg_flat": 8,
+        "eq_flat": 8,
+        "campy": 10,
+        "n": 14
+      },
+      "single-session-assistant": {
+        "msg_flat": 9,
+        "eq_flat": 9,
+        "campy": 10,
+        "n": 10
+      },
+      "single-session-preference": {
+        "msg_flat": 6,
+        "eq_flat": 5,
+        "campy": 9,
+        "n": 10
+      },
+      "single-session-user": {
+        "msg_flat": 10,
+        "eq_flat": 10,
+        "campy": 10,
+        "n": 11
+      },
+      "temporal-reasoning": {
+        "msg_flat": 9,
+        "eq_flat": 11,
+        "campy": 11,
+        "n": 14
+      }
+    }
+  },
+  "lme_s_heldout_70_orthogonal_claude_judge": {
+    "judge_model": "claude-sonnet (effort=low, official LongMemEval prompt)",
+    "heldout_n": 70,
+    "flat_rag_26b": {
+      "correct": 49,
+      "total": 70,
+      "pct": 70.0
+    },
+    "campy_main_26b": {
+      "correct": 55,
+      "total": 70,
+      "pct": 78.6
+    },
+    "delta_pts": 8.6,
+    "mcnemar": {
+      "gained": 10,
+      "lost": 4,
+      "p": 0.179565
+    },
+    "inter_judge_vs_gemma26b": {
+      "overall_n": 140,
+      "agreement_pct": 95.7,
+      "cohens_kappa": 0.881,
+      "flat_agreement_pct": 97.1,
+      "campy_agreement_pct": 94.3
+    }
+  },
   "lme_s_100_gemma4_26b": {
-    "initial_30": {
+    "in_sample_diagnostic_30": {
       "commit": "7f704259",
       "flat_rag": {
         "correct": 18,
@@ -47,7 +189,7 @@
         ]
       }
     },
-    "heldout_70": {
+    "strictly_heldout_70": {
       "heldout_n": 70,
       "flat_rag_26b": {
         "correct": 51,
@@ -97,7 +239,7 @@
         }
       }
     },
-    "combined_100": {
+    "pooled_100_exploratory": {
       "flat_rag": {
         "correct": 69,
         "total": 100,
@@ -189,24 +331,47 @@
       }
     }
   },
-  "lme_s_30_frontier_opus": {
+  "lme_s_30_frontier_opus_in_sample": {
     "commit": "0e9bbaeb",
-    "model": "claude-opus-4-8 (medium effort)",
     "flat_rag": {
       "correct": 20,
       "total": 30,
       "pct": 66.7
+    },
+    "campy_pr576": {
+      "correct": 24,
+      "total": 30,
+      "pct": 80.0
     },
     "campy_main": {
       "correct": 27,
       "total": 30,
       "pct": 90.0
     },
-    "delta_pts": 23.3,
-    "mcnemar": {
+    "delta_pts_vs_flat": 23.3,
+    "mcnemar_vs_flat": {
       "gained": 7,
       "lost": 0,
       "p": 0.015625
+    },
+    "row1_raw_108k_partial": {
+      "attempted": 10,
+      "total_suite": 30,
+      "stopped_reason": "429 / 5-hour Claude CLI session quota exhausted (~1.1M input tokens)",
+      "attempted_breakdown": {
+        "temporal-reasoning": 6,
+        "multi-session": 4
+      },
+      "correct": 7,
+      "pct_of_attempted": 70.0,
+      "correct_breakdown": {
+        "temporal-reasoning": 4,
+        "multi-session": 3
+      },
+      "est_input_tokens_per_q": 108000,
+      "est_api_cost_usd_per_q": 1.62,
+      "campy_local_26b_on_same_10": 8,
+      "flat_rag_opus_on_same_10": 5
     },
     "by_category_campy": {
       "knowledge-update": [
@@ -235,39 +400,128 @@
       ]
     }
   },
-  "lme_oracle_100_frontier_opus": {
-    "commit": "0e9bbaeb",
-    "model": "claude-opus-4-8 (medium effort)",
-    "campy_main": {
+  "lme_oracle_100_all_readers": {
+    "llama3_1_8b_baselines": {
+      "source_artifact": "learnings/results/lme_oracle_100_summary.json",
+      "flat_rag": {
+        "correct": 38,
+        "total": 100,
+        "pct": 38.0
+      },
+      "full_history_raw_32k": {
+        "correct": 45,
+        "total": 100,
+        "pct": 45.0
+      },
+      "campy_26b_capture_no_gf": {
+        "correct": 55,
+        "total": 100,
+        "pct": 55.0,
+        "p_vs_flat": 0.0023,
+        "p_vs_raw": 0.11
+      },
+      "longest_tertile_gt7k_vs_raw": {
+        "gained": 13,
+        "lost": 1,
+        "p": 0.0018
+      },
+      "preference_slice_pr574": {
+        "before": 3,
+        "after": 6,
+        "total": 10
+      }
+    },
+    "frontier_opus_main": {
+      "commit": "0e9bbaeb",
       "correct": 83,
       "total": 100,
-      "pct": 83.0
+      "pct": 83.0,
+      "by_category": {
+        "knowledge-update": [
+          14,
+          16
+        ],
+        "multi-session": [
+          13,
+          24
+        ],
+        "single-session-assistant": [
+          12,
+          12
+        ],
+        "single-session-preference": [
+          9,
+          10
+        ],
+        "single-session-user": [
+          14,
+          14
+        ],
+        "temporal-reasoning": [
+          21,
+          24
+        ]
+      }
+    }
+  },
+  "escalate_on_abstention_pr573": {
+    "unique_questions_across_4_benchmarks": 989,
+    "unique_gained_lost_using_flat_lmes": {
+      "gained": 84,
+      "lost": 1
     },
-    "by_category_campy": {
-      "knowledge-update": [
-        14,
-        16
-      ],
-      "multi-session": [
-        13,
-        24
-      ],
-      "single-session-assistant": [
-        12,
-        12
-      ],
-      "single-session-preference": [
-        9,
-        10
-      ],
-      "single-session-user": [
-        14,
-        14
-      ],
-      "temporal-reasoning": [
-        21,
-        24
-      ]
+    "arms": [
+      {
+        "benchmark": "LoCoMo Cat 1-4 (strict judge)",
+        "n": 809,
+        "base_8b": 457,
+        "esc_8b_26b": 518,
+        "esc_rate_pct": 18.8,
+        "gained": 61,
+        "lost": 0,
+        "p": 8.7e-19,
+        "nd18b_2b_checker_pct": 61.1
+      },
+      {
+        "benchmark": "LongMemEval-Oracle",
+        "n": 100,
+        "base_8b": 55,
+        "esc_8b_26b": 63,
+        "esc_rate_pct": 24.0,
+        "gained": 9,
+        "lost": 1,
+        "p": 0.0215
+      },
+      {
+        "benchmark": "LongMemEval-S (flat_rag)",
+        "n": 30,
+        "base_8b": 11,
+        "esc_8b_26b": 18,
+        "esc_rate_pct": 43.3,
+        "gained": 7,
+        "lost": 0,
+        "p": 0.0156
+      },
+      {
+        "benchmark": "DMR (q50)",
+        "n": 50,
+        "base_8b": 34,
+        "esc_8b_26b": 41,
+        "esc_rate_pct": 24.0,
+        "gained": 7,
+        "lost": 0,
+        "p": 0.0156
+      }
+    ],
+    "additional_same_30_arm": {
+      "benchmark": "LongMemEval-S (gf_26b)",
+      "n": 30,
+      "base_8b": 11,
+      "esc_8b_26b": 14,
+      "esc_rate_pct": 30.0,
+      "gained": 3,
+      "lost": 0,
+      "p": 0.25
     }
   },
   "goal4_small_models_controls": {
@@ -562,5 +816,12 @@
         }
       }
     ]
+  },
+  "operational_latency_and_scale": {
+    "lme_s_raw_108k_on_8b_num_ctx_131072_mean_s": 931.6,
+    "lme_s_campy_mean_s": 5.0,
+    "lme_m_500_session_oxigraph_base_ingest_s": 114.6,
+    "lme_m_500_session_turns": 4910,
+    "lme_m_est_tokens_per_q": "1.17M-1.26M"
   }
 }
