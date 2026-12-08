@@ -33,7 +33,7 @@ This 1-page document defines **what we are trying to prove** with HippoCampy's b
   - Strictly held-out `n=70` (`0` overlap): Flat-RAG `72.9%` (`51/70`) → **Campy `main` `84.3%` (`59/70`, `+11.4 pts`, `+11/-3`, `p=0.057`)** — beats/ties Flat-RAG in **6/6 categories**.
   - **Combined `n=100`:** Flat-RAG `69.0%` (`69/100`) → **Campy `main` `86.0%` (`86/100`, `+17.0 pts`, `+21/-4`, `p=0.00091`)**.
 - **Goal 4 Mobile / Edge-Class Small LLMs (Controlled Paired Evaluation, `main` @ `229f75db`, \$0):**
-  - **`gemma4:e4b` (9.6 GB):** LME-S `n=30` Flat-RAG `56.7%` → **Campy `80.0%` (`+23.3 pts`, `+7/-0`, `p=0.0156`)**; Oracle `n=100` Flat-RAG `54.0%` / Raw 32k `63.0%` → **Campy `72.0%` (`+18.0 pts` vs Flat-RAG, `p=0.00091`; `+9.0 pts` vs Raw 32k, `p=0.078`)**.
+  - **`gemma4:e4b` (9.6 GB, asymmetric 26B capture):** Full LME-S `n=100` Flat-RAG `58.0%` (`58/100`) → **Campy `72.0%` (`72/100`, `+14.0 pts`, `+19/-5`, `p=0.0066`; held-out `n=70`: `68.6%` vs `58.6%`, 6/6 categories won/tied)**; Oracle `n=100` Flat-RAG `54.0%` / Raw 32k `63.0%` → **Campy `72.0%` (`+18.0 pts` vs Flat-RAG, `p=0.00091`; `+9.0 pts` vs Raw 32k, `p=0.078`)**.
   - **`qwen3:8b` (5.2 GB):** LME-S `n=30` Flat-RAG `46.7%` (Raw overflows 40k ctx) → **Campy `66.7%` (`+20.0 pts`, `+7/-1`, `p=0.070`)**; Oracle `n=100` Flat-RAG `65.0%` / Raw 32k `75.0%` → **Campy `77.0%` (`+12.0 pts` vs Flat-RAG, `p=0.0227`; `+2.0 pts` vs Raw 32k, `p=0.839`)**.
 - **LongMemEval-Oracle (`n=100`):**
   - Local `8B`: `flat_rag` `38.0%` → `full_history_raw` `45.0%` → Campy `55.0%` (`+17.0` vs `flat_rag`, `p=0.0023`) → Campy `8B → 26B` (`escalate_on_abstention`): **`63.0%`** (`+8.0`, `p=0.0215`).

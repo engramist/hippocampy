@@ -1,0 +1,566 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-08",
+  "judge": "gemma4:26b (official LongMemEval type-specific judge)",
+  "lme_s_100_gemma4_26b": {
+    "initial_30": {
+      "commit": "7f704259",
+      "flat_rag": {
+        "correct": 18,
+        "total": 30,
+        "pct": 60.0
+      },
+      "campy_main": {
+        "correct": 27,
+        "total": 30,
+        "pct": 90.0
+      },
+      "mcnemar": {
+        "gained": 10,
+        "lost": 1,
+        "p": 0.011719
+      },
+      "by_category_campy": {
+        "knowledge-update": [
+          5,
+          5
+        ],
+        "multi-session": [
+          4,
+          6
+        ],
+        "single-session-assistant": [
+          4,
+          4
+        ],
+        "single-session-preference": [
+          4,
+          4
+        ],
+        "single-session-user": [
+          5,
+          5
+        ],
+        "temporal-reasoning": [
+          5,
+          6
+        ]
+      }
+    },
+    "heldout_70": {
+      "heldout_n": 70,
+      "flat_rag_26b": {
+        "correct": 51,
+        "total": 70,
+        "pct": 72.9
+      },
+      "campy_main_26b": {
+        "correct": 59,
+        "total": 70,
+        "pct": 84.3
+      },
+      "mcnemar": {
+        "gained": 11,
+        "lost": 3,
+        "p": 0.057373
+      },
+      "by_category": {
+        "knowledge-update": {
+          "flat": 9,
+          "campy": 9,
+          "n": 11
+        },
+        "multi-session": {
+          "flat": 8,
+          "campy": 10,
+          "n": 14
+        },
+        "single-session-assistant": {
+          "flat": 9,
+          "campy": 10,
+          "n": 10
+        },
+        "single-session-preference": {
+          "flat": 6,
+          "campy": 9,
+          "n": 10
+        },
+        "single-session-user": {
+          "flat": 10,
+          "campy": 10,
+          "n": 11
+        },
+        "temporal-reasoning": {
+          "flat": 9,
+          "campy": 11,
+          "n": 14
+        }
+      }
+    },
+    "combined_100": {
+      "flat_rag": {
+        "correct": 69,
+        "total": 100,
+        "pct": 69.0
+      },
+      "campy_main": {
+        "correct": 86,
+        "total": 100,
+        "pct": 86.0
+      },
+      "delta_pts": 17.0,
+      "mcnemar": {
+        "gained": 21,
+        "lost": 4,
+        "p": 0.000911
+      }
+    }
+  },
+  "lme_s_100_gemma4_e4b": {
+    "commit": "2c3c6c13",
+    "model": "gemma4:e4b",
+    "capture_model": "gemma4:26b",
+    "heldout_70": {
+      "flat_rag": {
+        "correct": 41,
+        "total": 70,
+        "pct": 58.6
+      },
+      "campy_main": {
+        "correct": 48,
+        "total": 70,
+        "pct": 68.6
+      },
+      "delta_pts": 10.0,
+      "mcnemar": {
+        "gained": 12,
+        "lost": 5,
+        "p": 0.143463
+      },
+      "by_category": {
+        "knowledge-update": {
+          "flat": 10,
+          "campy": 10,
+          "n": 11
+        },
+        "multi-session": {
+          "flat": 3,
+          "campy": 4,
+          "n": 14
+        },
+        "single-session-assistant": {
+          "flat": 9,
+          "campy": 9,
+          "n": 10
+        },
+        "single-session-preference": {
+          "flat": 5,
+          "campy": 8,
+          "n": 10
+        },
+        "single-session-user": {
+          "flat": 8,
+          "campy": 10,
+          "n": 11
+        },
+        "temporal-reasoning": {
+          "flat": 6,
+          "campy": 7,
+          "n": 14
+        }
+      }
+    },
+    "combined_100": {
+      "flat_rag": {
+        "correct": 58,
+        "total": 100,
+        "pct": 58.0
+      },
+      "campy_main": {
+        "correct": 72,
+        "total": 100,
+        "pct": 72.0
+      },
+      "delta_pts": 14.0,
+      "mcnemar": {
+        "gained": 19,
+        "lost": 5,
+        "p": 0.00661075
+      }
+    }
+  },
+  "lme_s_30_frontier_opus": {
+    "commit": "0e9bbaeb",
+    "model": "claude-opus-4-8 (medium effort)",
+    "flat_rag": {
+      "correct": 20,
+      "total": 30,
+      "pct": 66.7
+    },
+    "campy_main": {
+      "correct": 27,
+      "total": 30,
+      "pct": 90.0
+    },
+    "delta_pts": 23.3,
+    "mcnemar": {
+      "gained": 7,
+      "lost": 0,
+      "p": 0.015625
+    },
+    "by_category_campy": {
+      "knowledge-update": [
+        5,
+        5
+      ],
+      "multi-session": [
+        6,
+        6
+      ],
+      "single-session-assistant": [
+        3,
+        4
+      ],
+      "single-session-preference": [
+        4,
+        4
+      ],
+      "single-session-user": [
+        5,
+        5
+      ],
+      "temporal-reasoning": [
+        4,
+        6
+      ]
+    }
+  },
+  "lme_oracle_100_frontier_opus": {
+    "commit": "0e9bbaeb",
+    "model": "claude-opus-4-8 (medium effort)",
+    "campy_main": {
+      "correct": 83,
+      "total": 100,
+      "pct": 83.0
+    },
+    "by_category_campy": {
+      "knowledge-update": [
+        14,
+        16
+      ],
+      "multi-session": [
+        13,
+        24
+      ],
+      "single-session-assistant": [
+        12,
+        12
+      ],
+      "single-session-preference": [
+        9,
+        10
+      ],
+      "single-session-user": [
+        14,
+        14
+      ],
+      "temporal-reasoning": [
+        21,
+        24
+      ]
+    }
+  },
+  "goal4_small_models_controls": {
+    "commit": "229f75db",
+    "controls": [
+      {
+        "model": "gemma4:e4b",
+        "suite": "lme_s30",
+        "control": "flat_rag",
+        "total": 30,
+        "control_correct": 17,
+        "control_pct": 56.7,
+        "campy_correct": 24,
+        "campy_pct": 80.0,
+        "delta_pts": 23.3,
+        "mcnemar": {
+          "gained": 7,
+          "lost": 0,
+          "p": 0.015625
+        },
+        "by_category": {
+          "knowledge-update": {
+            "control": 4,
+            "campy": 4,
+            "n": 5
+          },
+          "multi-session": {
+            "control": 1,
+            "campy": 2,
+            "n": 6
+          },
+          "single-session-assistant": {
+            "control": 4,
+            "campy": 4,
+            "n": 4
+          },
+          "single-session-preference": {
+            "control": 1,
+            "campy": 4,
+            "n": 4
+          },
+          "single-session-user": {
+            "control": 4,
+            "campy": 5,
+            "n": 5
+          },
+          "temporal-reasoning": {
+            "control": 3,
+            "campy": 5,
+            "n": 6
+          }
+        }
+      },
+      {
+        "model": "gemma4:e4b",
+        "suite": "lme_oracle100",
+        "control": "flat_rag",
+        "total": 100,
+        "control_correct": 54,
+        "control_pct": 54.0,
+        "campy_correct": 72,
+        "campy_pct": 72.0,
+        "delta_pts": 18.0,
+        "mcnemar": {
+          "gained": 23,
+          "lost": 5,
+          "p": 0.000912
+        },
+        "by_category": {
+          "knowledge-update": {
+            "control": 10,
+            "campy": 14,
+            "n": 16
+          },
+          "multi-session": {
+            "control": 4,
+            "campy": 9,
+            "n": 24
+          },
+          "single-session-assistant": {
+            "control": 12,
+            "campy": 12,
+            "n": 12
+          },
+          "single-session-preference": {
+            "control": 5,
+            "campy": 8,
+            "n": 10
+          },
+          "single-session-user": {
+            "control": 12,
+            "campy": 12,
+            "n": 14
+          },
+          "temporal-reasoning": {
+            "control": 11,
+            "campy": 17,
+            "n": 24
+          }
+        }
+      },
+      {
+        "model": "gemma4:e4b",
+        "suite": "lme_oracle100",
+        "control": "raw_full_history_32k",
+        "total": 100,
+        "control_correct": 63,
+        "control_pct": 63.0,
+        "campy_correct": 72,
+        "campy_pct": 72.0,
+        "delta_pts": 9.0,
+        "mcnemar": {
+          "gained": 15,
+          "lost": 6,
+          "p": 0.078354
+        },
+        "by_category": {
+          "knowledge-update": {
+            "control": 12,
+            "campy": 14,
+            "n": 16
+          },
+          "multi-session": {
+            "control": 11,
+            "campy": 9,
+            "n": 24
+          },
+          "single-session-assistant": {
+            "control": 12,
+            "campy": 12,
+            "n": 12
+          },
+          "single-session-preference": {
+            "control": 3,
+            "campy": 8,
+            "n": 10
+          },
+          "single-session-user": {
+            "control": 13,
+            "campy": 12,
+            "n": 14
+          },
+          "temporal-reasoning": {
+            "control": 12,
+            "campy": 17,
+            "n": 24
+          }
+        }
+      },
+      {
+        "model": "qwen3:8b",
+        "suite": "lme_s30",
+        "control": "flat_rag",
+        "total": 30,
+        "control_correct": 14,
+        "control_pct": 46.7,
+        "campy_correct": 20,
+        "campy_pct": 66.7,
+        "delta_pts": 20.0,
+        "mcnemar": {
+          "gained": 7,
+          "lost": 1,
+          "p": 0.070312
+        },
+        "by_category": {
+          "knowledge-update": {
+            "control": 3,
+            "campy": 4,
+            "n": 5
+          },
+          "multi-session": {
+            "control": 1,
+            "campy": 3,
+            "n": 6
+          },
+          "single-session-assistant": {
+            "control": 3,
+            "campy": 2,
+            "n": 4
+          },
+          "single-session-preference": {
+            "control": 1,
+            "campy": 3,
+            "n": 4
+          },
+          "single-session-user": {
+            "control": 3,
+            "campy": 4,
+            "n": 5
+          },
+          "temporal-reasoning": {
+            "control": 3,
+            "campy": 4,
+            "n": 6
+          }
+        }
+      },
+      {
+        "model": "qwen3:8b",
+        "suite": "lme_oracle100",
+        "control": "flat_rag",
+        "total": 100,
+        "control_correct": 65,
+        "control_pct": 65.0,
+        "campy_correct": 77,
+        "campy_pct": 77.0,
+        "delta_pts": 12.0,
+        "mcnemar": {
+          "gained": 18,
+          "lost": 6,
+          "p": 0.022656
+        },
+        "by_category": {
+          "knowledge-update": {
+            "control": 11,
+            "campy": 12,
+            "n": 16
+          },
+          "multi-session": {
+            "control": 9,
+            "campy": 13,
+            "n": 24
+          },
+          "single-session-assistant": {
+            "control": 12,
+            "campy": 12,
+            "n": 12
+          },
+          "single-session-preference": {
+            "control": 5,
+            "campy": 10,
+            "n": 10
+          },
+          "single-session-user": {
+            "control": 13,
+            "campy": 12,
+            "n": 14
+          },
+          "temporal-reasoning": {
+            "control": 15,
+            "campy": 18,
+            "n": 24
+          }
+        }
+      },
+      {
+        "model": "qwen3:8b",
+        "suite": "lme_oracle100",
+        "control": "raw_full_history_32k",
+        "total": 100,
+        "control_correct": 75,
+        "control_pct": 75.0,
+        "campy_correct": 77,
+        "campy_pct": 77.0,
+        "delta_pts": 2.0,
+        "mcnemar": {
+          "gained": 13,
+          "lost": 11,
+          "p": 0.83882
+        },
+        "by_category": {
+          "knowledge-update": {
+            "control": 12,
+            "campy": 12,
+            "n": 16
+          },
+          "multi-session": {
+            "control": 14,
+            "campy": 13,
+            "n": 24
+          },
+          "single-session-assistant": {
+            "control": 12,
+            "campy": 12,
+            "n": 12
+          },
+          "single-session-preference": {
+            "control": 6,
+            "campy": 10,
+            "n": 10
+          },
+          "single-session-user": {
+            "control": 14,
+            "campy": 12,
+            "n": 14
+          },
+          "temporal-reasoning": {
+            "control": 17,
+            "campy": 18,
+            "n": 24
+          }
+        }
+      }
+    ]
+  }
+}
