@@ -1462,8 +1462,9 @@ Replays on kept stores (DMR 50, LoCoMo-10 conv-26 60), 26B judge with 3 votes.
   - **Combined Full LongMemEval-S (`n=100`, local `26B`, \$0):** Flat-RAG `69/100 (69.0%)` → **Campy `main` `86/100 (86.0%)`** (**`+17.0 pts`, `+21/-4`, exact McNemar `p = 0.00091`**).
   - **Row 4 (`Campy main` + Frontier Opus on LME-S `n=30`):** **`27/30 (90.0%)`** vs. Flat-RAG + Opus `20/30 (66.7%)` (**`+23.3 pts`, `+7/-0`, `p = 0.0156`**; `multi-session 6/6`, `preference 4/4`, `knowledge-update 5/5`, `user 5/5`).
   - **Full LongMemEval-Oracle (`n=100`, Frontier Opus):** **`83/100 (83.0%)`** (`+28 pts` vs `8B`; `user 14/14`, `assistant 12/12`, `preference 9/10`, `temporal 21/24`, `update 14/16`).
-  - **Controlled `gemma4:e4b` (9.6 GB, \$0):**
+  - **Controlled `gemma4:e4b` (9.6 GB, \$0, asymmetric `26B` capture):**
     - LME-S `n=30`: Flat-RAG `56.7% (17/30)` → **Campy `80.0% (24/30)`** (**`+23.3 pts`, `+7/-0`, `p = 0.0156`**).
+    - LME-S `n=70` strictly held-out (`commit=2c3c6c13`): Flat-RAG `58.6% (41/70)` → **Campy `68.6% (48/70)`** (`+10.0 pts`, `+12/-5`, `p=0.143`, beats/ties Flat-RAG in 6/6 categories). **Combined `n=100` LME-S:** Flat-RAG `58.0% (58/100)` → **Campy `72.0% (72/100)`** (**`+14.0 pts`, `+19/-5`, `p = 0.0066`** — beats Flat-RAG + `gemma4:26b` `69.0%`!).
     - Oracle `n=100`: Flat-RAG `54.0%` / Raw 32k `63.0%` → **Campy `72.0%`** (**`+18.0 pts` vs Flat-RAG, `+23/-5`, `p = 0.00091`**; **`+9.0 pts` vs Raw 32k, `+15/-6`, `p = 0.078`**).
   - **Controlled `qwen3:8b` (5.2 GB, \$0):**
     - LME-S `n=30`: Flat-RAG `46.7% (14/30)` (Raw overflows 40k window) → **Campy `66.7% (20/30)`** (**`+20.0 pts`, `+7/-1`, `p = 0.070`**).
