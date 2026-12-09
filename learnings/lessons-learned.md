@@ -1495,4 +1495,14 @@ Replays on kept stores (DMR 50, LoCoMo-10 conv-26 60), 26B judge with 3 votes.
   - **Historical SPARQL path (`thalamus.graph_vote_turns_with_history` + `is_historical_query`):** Cleanly includes `DEPRECATED_BY` (superseded) Observations on explicit prior-state queries (`"before"`, `"previous"`, `"used to"`), zero regressions. **Shipped.**
 - **Lesson:** Never expand broad SKOS `kind` concepts in `ent_ids` unconditionally — generic kinds (`'product'`, `'service'`) match too many unrelated Observations and crowd out vector hits. Also, prompt inspection on `gpt4_483dd43c` and `89941a94` showed gold evidence already at the top of the prompt while `26B` still abstained — around 80% Claude-judged / 84–86% Gemma-judged, the remaining gap on local `26B` is reader reasoning under strict abstention, not missing graph retrieval.
 
+### 2026-12-09 Goal 4 Pure On-Device Mobile Capture (`gemma4:e4b` Solo on LongMemEval-Oracle `n=100`, `72.0%` / `p = 0.000534`)
+- **Why:** Close the asymmetric capture disclosure in Paper 3 §7.3 by testing whether a single 9.6 GB mobile/edge model (`gemma4:e4b`) can perform **both** entity-resolved Oxigraph capture and answering solo — with zero `26B` model anywhere in the pipeline.
+- **What ran (`main` @ `b1b0084a`):** Captured all 100 stratified LongMemEval-Oracle stores (`SEED=20261129`) with `gemma4:e4b` (`think=False`, `entity_resolved_capture=True`, `evergreen_taxonomy=True`, `pre_capture_filter=True`), answered all 100 with `gemma4:e4b` (`max_tokens=4096`, `temperature=0.0`, default-ON `main` retrieval), and judged with **both** local `gemma4:26b` AND orthogonal **`claude-sonnet`** (effort=low).
+- **Result:**
+  - **Capture quality (`gemma4:e4b` solo):** `1,969` non-attribute Observations (matching `26B`'s `2,008`) with `637/1,969` **`32.4%` `HAS_OBJECT` links** (`10.8×` higher than `llama3.1:8b`'s `3.0%`).
+  - **QA Accuracy (local `gemma4:26b` judge):** **`72/100 (72.0%)`** — **exact tie with `26B`-captured Campy (`72/100`, `+6/-6`, `p = 1.000`)**, beating `gemma4:e4b` Flat-RAG (`54/100`) by **`+18.0 pts` (`+22/-4`, exact McNemar `p = 0.000534`)** and Raw 32k (`63/100`) by `+9.0 pts` (`+18/-9`, `p = 0.122`). Category breakdown: `assistant 12/12`, `user 13/14`, `update 12/16`, `temporal 17/24`, `preference 7/10`, `multi-session 11/24` (beating `26B` capture `9/24`!).
+  - **Orthogonal `claude-sonnet` judge (`n=100`):** **`71/100 (71.0%)`**, **`97.0%` raw agreement, `Cohen's κ = 0.926`** vs. `gemma4:26b` judge.
+- **Lesson:** A modern 9.6 GB mobile/edge model (`gemma4:e4b`) no longer needs a `26B` workstation hub to build a high-value Oxigraph knowledge graph — running 100% solo on-device matches `26B` capture on `n=100` Oracle (`72.0%` vs `72.0%`, `p = 1.000`) and beats Flat-RAG by `+18.0 pts` (`p = 0.000534`).
+
+
 
