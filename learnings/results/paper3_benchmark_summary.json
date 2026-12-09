@@ -417,8 +417,16 @@
         "correct": 55,
         "total": 100,
         "pct": 55.0,
-        "p_vs_flat": 0.0023,
-        "p_vs_raw": 0.11
+        "vs_flat": {
+          "gained": 23,
+          "lost": 6,
+          "p": 0.002316
+        },
+        "vs_raw": {
+          "gained": 21,
+          "lost": 11,
+          "p": 0.110184
+        }
       },
       "longest_tertile_gt7k_vs_raw": {
         "gained": 13,
