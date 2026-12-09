@@ -964,7 +964,7 @@ OBSERVATION_QUERIES: tuple[NamedQuery, ...] = (
         description="Top 150 live non-kind entity Concepts ranked by degree and recency for entity-resolved capture",
         sparql="""
             SELECT ?concept_id ?text_raw ?last_accessed_at ?created_at
-                   (COUNT(DISTINCT ?src) AS ?deg)
+                   ((COUNT(DISTINCT ?o1) + COUNT(DISTINCT ?o2)) AS ?deg)
                    (SAMPLE(?ktxt) AS ?kind_lbl)
             WHERE {
               ?c a campy:Concept ; campy:concept_id ?concept_id ; campy:text_raw ?text_raw ;
@@ -975,14 +975,10 @@ OBSERVATION_QUERIES: tuple[NamedQuery, ...] = (
               FILTER NOT EXISTS { ?c campy:kind_scheme "relation" }
               OPTIONAL { ?c campy:last_accessed_at ?last_accessed_at }
               OPTIONAL { ?c campy:created_at ?created_at }
+              OPTIONAL { ?o1 campy:OBSERVATION_ABOUT ?c . FILTER NOT EXISTS { ?o1 campy:archived true } }
+              OPTIONAL { ?o2 campy:HAS_OBJECT ?c . FILTER NOT EXISTS { ?o2 campy:archived true } }
               OPTIONAL {
-                { ?src a campy:Message ; campy:MENTIONS ?c . FILTER NOT EXISTS { ?src campy:archived true } }
-                UNION
-                { ?src a campy:Observation ; (campy:HAS_OBJECT|campy:HAS_SUBJECT|campy:OBSERVATION_ABOUT) ?c .
-                  FILTER NOT EXISTS { ?src campy:archived true } }
-              }
-              OPTIONAL {
-                ?c (campy:INSTANCE_OF|campy:IS_A) ?k .
+                ?c campy:INSTANCE_OF ?k .
                 ?k campy:text_raw ?ktxt .
                 FILTER NOT EXISTS { ?k campy:archived true }
               }
