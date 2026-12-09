@@ -110,7 +110,7 @@ Because `gemma4:26b` serves as capture model, max-quality local reader, and prim
 ### 2.4 LongMemEval-Oracle (`n=100`, Identical `llama3.1:8b` Reader)
 - **Flat-RAG (`main` profile, graph/Observations OFF):** `38.0%` (`38/100`)
 - **Unfiltered Full-History Raw (32k ctx):** `45.0%` (`45/100`)
-- **Campy 26B Capture (`gf_no_graph_facts`):** **`55.0%` (`55/100`)** — **`+17.0 pts` vs. Flat-RAG** (exact McNemar **`p = 0.0023`**) and `+10.0 pts` vs. Full-History (`p = 0.110`; **`13–1`, `p = 0.0018`** on the longest haystack tertile `>7k` tokens).
+- **Campy 26B Capture (`gf_no_graph_facts`):** **`55.0%` (`55/100`)** — **`+17.0 pts` vs. Flat-RAG** (`+23/-6`, exact McNemar **`p = 0.0023`**) and `+10.0 pts` vs. Full-History (`+21/-11`, `p = 0.110`; **`13–1`, `p = 0.0018`** on the longest haystack tertile `>7k` tokens).
 - **Preference SPARQL Vote (`preference_graph_vote = True`, `n=10` preference slice, 8B reader):** **`3/10 (30.0%) → 6/10 (60.0%)`**.
 
 ---
@@ -218,19 +218,21 @@ Every quantitative claim in Sections 2–6 can be verified directly against the 
 
 ### 8.2 Exact Model Checkpoint Provenance
 
-| Paper Label | Provider | Exact Model ID / Flags | Size (GB) | Role |
-|---|---|---|---:|---|
-| `gemma4:26b` | Ollama | `777b927e3b6b` | 17.0 | Offline capture / local max reader / primary judge |
-| `gemma4:e4b` | Ollama | `c6eb396dbd59` | 9.6 | Mobile/edge reader |
-| `qwen3:8b` | Ollama | `500a1f067a9f` | 5.2 | Small local reader |
-| `llama3.1:8b` | Ollama | `46e0c10c039e` | 4.9 | Legacy 8B baseline / escalation front-line |
-| `claude-opus-4-8` | Claude CLI | `--model opus --effort medium` | cloud | Frontier reader |
-| `claude-sonnet` | Claude CLI | `--model sonnet --effort low` | cloud | Orthogonal non-Gemma judge |
+*Reproducibility note:* Local models were run via Ollama using the locally pinned tags and manifest digests below (`ollama pull <tag>` on the Ollama registry); cloud frontier models were invoked via Claude Code CLI `v2.1.181` on `2026-12-08` using the `--model` aliases below (which resolve to Anthropic's active frontier snapshot at evaluation time rather than a pinned static weight file).
+
+| Paper Label | Provider | Ollama Tag / CLI Flags | Local Digest / CLI Version | Size (GB) | Role |
+|---|---|---|---|---:|---|
+| `gemma4:26b` | Ollama | `gemma4:26b` | `777b927e3b6b` | 17.0 | Offline capture / local max reader / primary judge |
+| `gemma4:e4b` | Ollama | `gemma4:e4b` | `c6eb396dbd59` | 9.6 | Mobile/edge reader |
+| `qwen3:8b` | Ollama | `qwen3:8b` | `500a1f067a9f` | 5.2 | Small local reader |
+| `llama3.1:8b` | Ollama | `llama3.1:8b` | `46e0c10c039e` | 4.9 | Legacy 8B baseline / escalation front-line |
+| `claude-opus-4-8` | Claude CLI | `--model opus --effort medium` | Claude Code `2.1.181` (2026-12-08) | cloud | Frontier reader |
+| `claude-sonnet` | Claude CLI | `--model sonnet --effort low` | Claude Code `2.1.181` (2026-12-08) | cloud | Orthogonal non-Gemma judge |
 
 ### 8.3 Datasets, Splits, Flags & Statistical Tests
 - **Datasets & Deterministic Splits:**
   - `longmemeval_oracle.json` (`n=100`, `SEED = 20261129`, `scripts/eval_longmemeval_oracle.py::select_stratified_100`)
-  - `longmemeval_s_cleaned.json` (`n=30` diagnostic: `SEED = 20261202`, `scripts/eval_longmemeval_s.py::select_preregistered_30`; `n=70` strictly held-out: same `SEED = 20261202`, indices `[k30 : k30 + k70]` per category with `0` overlap, round-robin interleaved)
+  - `longmemeval_s_cleaned.json` (`n=30` in-sample diagnostic split: `SEED = 20261202`, helper function `scripts/eval_longmemeval_s.py::select_preregistered_30` — legacy name retained for script compatibility, though treated strictly as **in-sample diagnostic** in this report because it was used to diagnose PRs #580–#583; `n=70` strictly held-out split: same `SEED = 20261202`, indices `[k30 : k30 + k70]` per category with `0` overlap, round-robin interleaved)
   - `longmemeval_m_cleaned.json` (`500` questions, `466–482` sessions / `~1.17M–1.26M` tokens per question)
 - **Exact Flag Matrix:**
   - **Campy `main`:** `CAMPY_PROFILE=principled`, `CAMPY_OBSERVATIONS_ENABLED=1`, `CAMPY_OBSERVATIONS_RETRIEVAL=1`, `CAMPY_QUESTION_ANALYSIS=1`, `CAMPY_FIRST_PERSON_SUBJECT=1`, `CAMPY_VECTOR_CONCEPT_RESOLUTION=1`, `CAMPY_GRAPH_VOTE=1`, `CAMPY_PREFERENCE_GRAPH_VOTE=1`, `CAMPY_ADVICE_ROUTING=1`, `CAMPY_PRE_CAPTURE_FILTER=1`, `CAMPY_TURN_DATES=1`, `CAMPY_TURN_RERANK=0`, `CAMPY_GRAPH_FACTS=0`.
