@@ -27,6 +27,10 @@ _PREFERENCE_INTENT_WORDS = frozenset({
     "tips", "advice", "ideas", "complement", "suit", "suitable", "options", "decide",
 })
 _PREFERENCE_INTENT_PHRASES = ("what do you think", "should i")
+_HISTORICAL_INTENT_WORDS = frozenset({
+    "before", "previous", "previously", "prior", "formerly", "earlier", "originally",
+})
+_HISTORICAL_INTENT_PHRASES = ("used to",)
 _PUNCT_TABLE = str.maketrans("", "", string.punctuation)
 
 
@@ -47,6 +51,15 @@ def is_preference_query(question: str) -> bool:
     tokens = low.translate(_PUNCT_TABLE).split()
     return any(tok in _PREFERENCE_INTENT_WORDS for tok in tokens) or any(
         phrase in low for phrase in _PREFERENCE_INTENT_PHRASES
+    )
+
+
+def is_historical_query(question: str) -> bool:
+    """Router-only check for prior-state / historical queries that should include superseded facts."""
+    low = (question or "").lower()
+    tokens = low.translate(_PUNCT_TABLE).split()
+    return any(tok in _HISTORICAL_INTENT_WORDS for tok in tokens) or any(
+        phrase in low for phrase in _HISTORICAL_INTENT_PHRASES
     )
 
 
@@ -91,7 +104,13 @@ async def graph_vote_turns(db, config: dict, analysis) -> list[str]:
                     seen.add(uri)
                     out.append(uri)
         if want_main:
-            rows = await gw.run("thalamus.graph_vote_turns", **params)
+            question_text = getattr(analysis, "question", "") or ""
+            query_name = (
+                "thalamus.graph_vote_turns_with_history"
+                if is_historical_query(question_text)
+                else "thalamus.graph_vote_turns"
+            )
+            rows = await gw.run(query_name, **params)
             for r in rows or []:
                 uri = str(r["m"])
                 if uri not in seen:

@@ -1487,3 +1487,12 @@ Replays on kept stores (DMR 50, LoCoMo-10 conv-26 60), 26B judge with 3 votes.
   1. **75% of Campy's held-out `+11.4 pt` lift comes from the graph/SPARQL/routing layer (`+8.6 pts`), NOT offline `26B` capture compute alone (`+2.9 pts`).**
   2. **Same-family local judging (`gemma4:26b`) has high agreement (`95.7%`, `κ = 0.881`) with an orthogonal frontier judge (`claude-sonnet`), with a modest `~2.8 pt` self-family leniency that should always be disclosed.**
 
+### 2026-12-09 Graph-Vote Broad-Kind Fanout Spike (Rejected) vs. Empty-Answer Retry & Historical SPARQL (Shipped)
+- **Why:** Audited all 11 Oracle Opus `multi-session` misses and all 11 held-out `n=70` Campy `26B` misses to test general graph-first improvements.
+- **Gate (`n=70` held-out LME-S, `gemma4:26b`, orthogonal `claude-sonnet` judge on all 49 changed bundles):**
+  - Unconditional `HAS_OBJECT/INSTANCE_OF/BROADER*` expansion for `kind` concepts in `ent_ids` + per-entity interleaving: **`+4 gained / -3 lost` (`net +1`, `55/70 → 56/70 = 80.0%`)**. Gained `f0e564bc` (`\$1,300` handbag + skincare), `affe2881` (`32` bird species), `57f827a0`, `b0479f84`; lost `09d032c9`, `d682f1a2`, `778164c6` because broad kinds (`'product'`, `'service'`, `'dish'`) fanned out `gv: 0 → 6` and crowded out cleaner vector hits. **Rejected per Principle 1.**
+  - **Empty thinking-model retry guard (`ask.py`):** Proved live on `gpt4_2f91af09` (hit 8,192 thinking-token cap → `""` → retry recovered exact `23 pieces of writing`), zero regressions, zero latency overhead on normal turns. **Shipped.**
+  - **Historical SPARQL path (`thalamus.graph_vote_turns_with_history` + `is_historical_query`):** Cleanly includes `DEPRECATED_BY` (superseded) Observations on explicit prior-state queries (`"before"`, `"previous"`, `"used to"`), zero regressions. **Shipped.**
+- **Lesson:** Never expand broad SKOS `kind` concepts in `ent_ids` unconditionally — generic kinds (`'product'`, `'service'`) match too many unrelated Observations and crowd out vector hits. Also, prompt inspection on `gpt4_483dd43c` and `89941a94` showed gold evidence already at the top of the prompt while `26B` still abstained — around 80% Claude-judged / 84–86% Gemma-judged, the remaining gap on local `26B` is reader reasoning under strict abstention, not missing graph retrieval.
+
+

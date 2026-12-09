@@ -545,6 +545,25 @@ async def run_ask(
     # hippocampus.py, step7_5_lesson.py); this was the one call site that
     # never got migrated.
     answer = await llm.achat(messages)
+    # Empty thinking-model guard: thinking models (e.g. gemma4:26b) occasionally exhaust their
+    # output token budget inside internal reasoning and emit an empty string. Retry once with
+    # a concise-answer nudge so retrieved memory is never wasted on a blank reply.
+    if not (answer or "").strip():
+        retry_messages = [
+            messages[0],
+            {
+                "role": "user",
+                "content": (
+                    messages[1]["content"]
+                    + "\n\nRespond directly and concisely in 1-3 sentences without extended deliberation."
+                ),
+            },
+        ]
+        retry_answer = await llm.achat(retry_messages)
+        if (retry_answer or "").strip():
+            answer = retry_answer
+        if meta is not None:
+            meta["empty_answer_retried"] = True
     # B578 gate: the answer call's token usage as the server reported it (prompt_tokens is the prompt the model
     # actually read, so a value at the context size means the prompt was truncated). Measurement only.
     if meta is not None:
