@@ -56,10 +56,24 @@ def gw(tmp_path):
 
 
 def test_is_historical_query_router():
+    # Positive: explicit prior-state / archived-history phrasing
     assert gv.is_historical_query("Before I bought the gravel bike, what did I ride?") is True
     assert gv.is_historical_query("What was my previous goal?") is True
     assert gv.is_historical_query("Where did I used to live?") is True
+    assert gv.is_historical_query("Who was my former employer?") is True
+    assert gv.is_historical_query("What was my old address?") is True
+    assert gv.is_historical_query("What was my initial target time?") is True
+    assert gv.is_historical_query("What is the history of my bike purchases?") is True
+    assert gv.is_historical_query("What did I pick at first?") is True
+    assert gv.is_historical_query("What phone did I switch from? I switched from which model?") is True
+    assert gv.is_historical_query("What plan did I changed from in the past?") is True
+    assert gv.is_historical_query("Where did I work back when I lived in Seattle?") is True
+    assert gv.is_historical_query("Which city had I moved from?") is True
+
+    # Negative: everyday past-tense / current-truth questions must NOT trigger archived lookup
     assert gv.is_historical_query("What bike do I currently own?") is False
+    assert gv.is_historical_query("What did I buy last week?") is False
+    assert gv.is_historical_query("What was the first thing I ate today?") is False
 
 
 @pytest.mark.asyncio
