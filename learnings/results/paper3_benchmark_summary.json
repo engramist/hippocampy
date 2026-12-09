@@ -831,5 +831,97 @@
     "lme_m_500_session_oxigraph_base_ingest_s": 114.6,
     "lme_m_500_session_turns": 4910,
     "lme_m_est_tokens_per_q": "1.17M-1.26M"
+  },
+  "goal4_pure_ondevice_e4b_oracle100": {
+    "commit": "b1b0084a",
+    "capture_model": "gemma4:e4b",
+    "reader_model": "gemma4:e4b",
+    "suite": "longmemeval_oracle_100",
+    "capture_stats": {
+      "tot_non_attr_obs": 1969,
+      "linked_has_object": 637,
+      "has_object_pct": 32.4
+    },
+    "gemma26b_judge": {
+      "correct": 72,
+      "total": 100,
+      "pct": 72.0,
+      "by_category": {
+        "temporal-reasoning": [
+          17,
+          24
+        ],
+        "multi-session": [
+          11,
+          24
+        ],
+        "knowledge-update": [
+          12,
+          16
+        ],
+        "single-session-user": [
+          13,
+          14
+        ],
+        "single-session-assistant": [
+          12,
+          12
+        ],
+        "single-session-preference": [
+          7,
+          10
+        ]
+      }
+    },
+    "claude_sonnet_judge": {
+      "correct": 71,
+      "total": 100,
+      "pct": 71.0,
+      "by_category": {
+        "temporal-reasoning": [
+          18,
+          24
+        ],
+        "multi-session": [
+          11,
+          24
+        ],
+        "knowledge-update": [
+          12,
+          16
+        ],
+        "single-session-user": [
+          13,
+          14
+        ],
+        "single-session-assistant": [
+          12,
+          12
+        ],
+        "single-session-preference": [
+          5,
+          10
+        ]
+      }
+    },
+    "inter_judge_vs_gemma26b": {
+      "agreement_pct": 97.0,
+      "cohens_kappa": 0.926
+    },
+    "mcnemar_vs_flat_rag_54": {
+      "gained": 22,
+      "lost": 4,
+      "p": 0.000534
+    },
+    "mcnemar_vs_raw_32k_63": {
+      "gained": 18,
+      "lost": 9,
+      "p": 0.122078
+    },
+    "mcnemar_vs_26b_captured_72": {
+      "gained": 6,
+      "lost": 6,
+      "p": 1.0
+    }
   }
 }

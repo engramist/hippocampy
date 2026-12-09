@@ -38,8 +38,10 @@ We lead with the **strictly held-out `n=70`** (`0` overlap with tuning) alongsid
   - Message-Only Flat-RAG `49/70 (70.0%)` → **Campy `main` `55/70 (78.6%, +8.6 pts, +10/-4, p=0.1796)`**; inter-judge agreement vs. `gemma4:26b`: **`95.7%` raw agreement, `Cohen's κ = 0.881`** (disclosing `~2.8 pt` Gemma self-family leniency while confirming ranking and direction).
 - **Pooled Exploratory LongMemEval-S (`n=100` = `30` diagnostic + `70` held-out, 0 bytes `campy/` diff):**
   - Flat-RAG `69/100 (69.0%)` → **Campy `main` `86/100 (86.0%, +17.0 pts, +21/-4, p=0.00091)`**.
-- **Goal 4 Mobile / Edge-Class Small LLMs (Asymmetric `26B` Capture + Small Reader, \$0):**
-  - **`gemma4:e4b` (9.6 GB):** Strictly held-out LME-S `n=70`: Flat-RAG `58.6% (41/70)` → **Campy `68.6% (48/70, +10.0 pts, p=0.143`, 6/6 cats won/tied)** (pooled `n=100`: `72.0%` vs `58.0%`, `p=0.0066`); Oracle `n=100`: Flat-RAG `54.0%` / Raw 32k `63.0%` → **Campy `72.0%` (`+18.0 pts` vs Flat-RAG, `p=0.00091`; `+9.0 pts` vs Raw 32k, `p=0.078`)**.
+- **Goal 4 Mobile / Edge-Class Small LLMs (\$0):**
+  - **`gemma4:e4b` (9.6 GB):**
+    - **Pure On-Device Solo (`e4b` captures AND reads, zero `26B` model!) — Oracle `n=100`:** Flat-RAG `54.0%` / Raw 32k `63.0%` → **Campy Pure `e4b` `72.0%` (`72/100`, `+18.0 pts` vs Flat-RAG, `+22/-4`, `p=0.000534`; exact tie with `26B`-captured `72.0%`, `+6/-6`, `p=1.000`; orthogonal `claude-sonnet` judge: `71.0%`, `97.0%` agreement, `κ=0.926`)**!
+    - **Hub-to-Edge (`26B` capture + `e4b` reader):** Strictly held-out LME-S `n=70`: Flat-RAG `58.6% (41/70)` → **Campy `68.6% (48/70, +10.0 pts, p=0.143`, 6/6 cats won/tied)** (pooled `n=100`: `72.0%` vs `58.0%`, `p=0.0066`); Oracle `n=100`: **`72.0%` (`+18.0 pts` vs Flat-RAG, `p=0.00091`; `+9.0 pts` vs Raw 32k, `p=0.078`)**.
   - **`qwen3:8b` (5.2 GB):** Diagnostic LME-S `n=30`: Flat-RAG `46.7%` (Raw overflows 40k ctx) → **Campy `66.7%` (`+20.0 pts`, `+7/-1`, `p=0.070`)**; Oracle `n=100`: Flat-RAG `65.0%` / Raw 32k `75.0%` → **Campy `77.0%` (`+12.0 pts` vs Flat-RAG, `p=0.0227`; `+2.0 pts` vs Raw 32k, `p=0.839`)**.
 - **LongMemEval-Oracle (`n=100`):**
   - Local `llama3.1:8b`: Flat-RAG `38.0%` → Raw 32k `45.0%` → Campy `55.0%` (`+17.0`, `+23/-6`, `p=0.0023` vs Flat-RAG; `+10.0`, `+21/-11`, `p=0.110` vs Raw) → Campy `8B → 26B` (`escalate_on_abstention`): **`63.0%`** (`+8.0`, `+9/-1`, `p=0.0215`).
