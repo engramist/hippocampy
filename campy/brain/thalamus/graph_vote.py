@@ -28,9 +28,13 @@ _PREFERENCE_INTENT_WORDS = frozenset({
 })
 _PREFERENCE_INTENT_PHRASES = ("what do you think", "should i")
 _HISTORICAL_INTENT_WORDS = frozenset({
-    "before", "previous", "previously", "prior", "formerly", "earlier", "originally",
+    "before", "previous", "previously", "prior", "former", "formerly",
+    "earlier", "originally", "initial", "old", "history",
 })
-_HISTORICAL_INTENT_PHRASES = ("used to",)
+_HISTORICAL_INTENT_PHRASES = (
+    "used to", "at first", "in the past", "back when",
+    "switched from", "changed from", "moved from",
+)
 _PUNCT_TABLE = str.maketrans("", "", string.punctuation)
 
 
