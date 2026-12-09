@@ -391,6 +391,14 @@ placement guide (`brainstem`, `sensory_cortex`, `temporal_lobe`, `hippocampus`, 
 plus `basal_ganglia` for avoidance-learning/frustration-cluster detection and `llm` for the
 provider abstraction).
 
+> **Planned expansion note (`prefrontal_cortex`):** Deterministic retrieval and answer-gating rules
+> (first-person anchoring, vector-to-concept resolution, historical/prior-state routing, advice vs.
+> factual routing, multi-item widening, and empty-answer / abstention escalation) currently live
+> under `campy/brain/thalamus/` alongside retrieval and bundle compilation. As Campy expands into
+> higher-level executive control (multi-step planning, goal arbitration, and autonomous policy
+> orchestration beyond retrieval routing), these executive rules are the natural candidates to
+> graduate into a dedicated `campy/brain/prefrontal_cortex/` region.
+
 ```
 hippocampy/
 ├── campy.toml
