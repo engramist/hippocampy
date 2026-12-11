@@ -252,4 +252,33 @@ Every quantitative claim in Sections 2–6 can be verified directly against the 
   - **Raw Full-History Control:** Direct `/api/chat` call (`num_ctx = 32768` on Oracle; `num_ctx = 131072` for 108k LME-S timing, `temperature = 0.0`, `num_predict = 4096`) over unfiltered raw sessions (`[YYYY-MM-DD] User/Assistant: ...`) with the exact same `cite` system prompt.
 - **Judges & Statistical Test:** Official LongMemEval type-specific judge running on local `gemma4:26b` (`scripts/eval_longmemeval_oracle.py::judge_records`), cross-validated on all `140` held-out `n=70` answers by orthogonal `claude-sonnet` (`95.7%` agreement, `κ = 0.881`). All paired comparisons use exact two-sided McNemar binomial tests over discordant `(gained, lost)` pairs.
 - **Committed Results Artifact:** `learnings/results/paper3_benchmark_summary.json` (schema v2.0 — backs every table and numeric claim in Sections 2–6 and Section 8).
-- **Key PRs:** #570 (distillation exporter), #571 (`pre_capture_filter`), #573 (`escalate_on_abstention`), #574 (`thalamus.subject_preference_turns`), #576 (default-ON flags), #580 (aggregation/neighbour caps + topic-scoped preference SPARQL), #581 (`vector_concept_resolution`), #583 (`advice_routing`), #585 (`docs/ARCHITECTURE.md`).
+- **Key PRs:** #570 (distillation exporter), #571 (`pre_capture_filter`), #573 (`escalate_on_abstention`), #574 (`thalamus.subject_preference_turns`), #576 (default-ON flags), #580 (aggregation/neighbour caps + topic-scoped preference SPARQL), #581 (`vector_concept_resolution`), #583 (`advice_routing`), #585 (`docs/ARCHITECTURE.md`), #591 (empty thinking-model retry + historical SPARQL path), #595 (pure on-device `gemma4:e4b` Oracle `n=100`), #596 (`3,655×` Oxigraph SPARQL speedup on `observations.closed_entity_concepts`).
+
+---
+
+## Appendix A: Million-Token Store Methodology (LongMemEval-M `n=12`)
+
+This appendix explains **what** the 12 million-token stores are, **why** we designed the LongMemEval-M stress test this way, and **how** any evaluator can reproduce it end to end.
+
+### A.1 What Is a "Million-Token Store"?
+In `longmemeval_m_cleaned.json` (`2.5 GB`), each benchmark question ships with its own long-horizon multi-session haystack simulating a year or more of daily assistant usage:
+- **Average scale per question:** **`475.0` separate chat sessions**, **`4,920` messages** (~`2,460` user turns), and **`~1,212,225` estimated tokens** (~10 full-length novels of text).
+- **Isolated per-question stores:** To guarantee zero cross-question leakage (simulating 12 completely independent users), each question is ingested into its own dedicated Oxigraph + `sqlite-vec` database directory (`<qid>/brain.db` + `vectors.db`). We never pool multiple benchmark users into a shared store.
+
+### A.2 Stratified Sampling (`n=12`, `SEED = 20261209`)
+- We sampled **2 questions from each of the 6 LongMemEval categories** (`knowledge-update`, `multi-session`, `single-session-assistant`, `single-session-preference`, `single-session-user`, `temporal-reasoning`) using deterministic `random.Random(20261209)` shuffling per category (`12` total stores: `ce6d2d27`, `45dc21b6`, `2b8f3739`, `gpt4_a56e767c`, `8aef76bc`, `778164c6`, `6b7dfb22`, `1da05512`, `c8c3f81d`, `faba32e5`, `b46e15ed`, `gpt4_a1b77f9c`).
+- Every category is equally represented so no single easy category can skew the aggregate score.
+
+### A.3 Three-Phase Reproducible Pipeline (`main` @ `6e83ccb9`)
+1. **Phase 1 — Clean Base Ingest (Message-Only Stores):** Each question's ~4,920 raw messages and session timestamps are ingested into `stores_base/<qid>/` with zero LLM calls (Oxigraph triples + `all-MiniLM-L6-v2` embeddings in `sqlite-vec`; avg `58.7 s`/store).
+2. **Phase 2 — Flat-RAG Baselines (Same Base Stores, All Graph/Obs Flags OFF):** Both `gemma4:26b` (`max_tokens=8192`, `temperature=0.0`) and `claude-opus-4-8` (`--model opus --effort medium`) answer all 12 questions directly against `stores_base/<qid>/` using plain vector + FTS5 retrieval (~4k-token prompt budget).
+3. **Phase 3 — Mobile-Model Graph Capture + Campy `main` Answering:**
+   - Each base store is copied to `stores_campy_e4b/<qid>/` and processed turn-by-turn with **`gemma4:e4b` (9.6 GB)** (`think=False`, `entity_resolved_capture=True`, `evergreen_taxonomy=True`, `pre_capture_filter=True`, `CAMPY_SKOS_VOCAB=1`, `CAMPY_OWL_PROPERTIES=1`).
+   - **Scale bottleneck discovered & fixed (`PR #596`):** At ~475 sessions, `observations.closed_entity_concepts` originally used a `UNION` inside `OPTIONAL` over `Message` + `Observation` patterns, taking `19.37 s`/turn (`~13.5 hours` per store). Splitting into indexed `OPTIONAL` observation-edge lookups cut query time to `5.3 ms`/turn (**`3,655×` speedup**), bringing capture to `~3.0 hours`/store (`avg 10,794 s`, `0` taxonomy errors across all 12 stores).
+   - **Answering & Orthogonal Judging:** Both `gemma4:26b` and `claude-opus-4-8` answer all 12 questions against `stores_campy_e4b/<qid>/` with default-ON `main` flags (in a clean read-only process to avoid same-process RocksDB file-lock contention). All `48` answers across the 4 arms (`12 × 4`) are graded by the **orthogonal non-Gemma `claude-sonnet` judge** (`--effort low`, official LongMemEval type-specific judge prompt).
+
+### A.4 Why This Matters Methodologically
+1. **Eliminates the "just paste the full history" shortcut:** At `~1.21M` tokens, raw full history exceeds standard frontier context windows (and even on 1M-context frontier models, raw ingestion costs `~$2.40–$9.60+` per single question vs. `~$0.06` with Campy or `\$0` locally).
+2. **Exposes Flat-RAG distractor collapse:** Scaling distractor sessions 10× (`~47 → ~475`) collapses Flat-RAG from `72.9% → 41.7%` (`26B`) and drops Frontier `Opus` + Flat-RAG to `50.0%` (`0/6` on hard reasoning categories), whereas Campy's subject-anchored SPARQL retrieval holds at `75.0%` (`3/6` on hard categories, `+4/-0` and `+3/-0` with zero regressions).
+3. **Proves mobile-class capture scales to 1M+ tokens:** Every million-token graph in this evaluation was built locally by `gemma4:e4b` (9.6 GB) with zero cloud API calls and zero taxonomy errors.
+
