@@ -923,5 +923,106 @@
       "lost": 6,
       "p": 1.0
     }
+  },
+  "longmemeval_m_stratified_12": {
+    "commit": "6e83ccb9",
+    "dataset": "longmemeval_m_cleaned.json",
+    "seed": 20261209,
+    "n": 12,
+    "avg_sessions": 475.0,
+    "avg_turns": 4920.0,
+    "avg_est_tokens": 1212225,
+    "capture_model": "gemma4:e4b",
+    "capture_avg_seconds": 10794.0,
+    "capture_taxonomy_errors": 0,
+    "judge_model": "claude-sonnet (effort=low, orthogonal non-Gemma)",
+    "flat_rag_26b": {
+      "correct": 5,
+      "total": 12,
+      "pct": 41.7
+    },
+    "flat_rag_opus": {
+      "correct": 6,
+      "total": 12,
+      "pct": 50.0
+    },
+    "campy_26b": {
+      "correct": 9,
+      "total": 12,
+      "pct": 75.0,
+      "avg_latency_s": 43.5,
+      "mcnemar_vs_flat_26b": {
+        "gained": 4,
+        "lost": 0,
+        "p": 0.125
+      }
+    },
+    "campy_opus": {
+      "correct": 9,
+      "total": 12,
+      "pct": 75.0,
+      "avg_latency_s": 10.0,
+      "mcnemar_vs_flat_opus": {
+        "gained": 3,
+        "lost": 0,
+        "p": 0.25
+      }
+    },
+    "hard_categories_combined_n6": {
+      "categories": [
+        "multi-session",
+        "single-session-preference",
+        "temporal-reasoning"
+      ],
+      "flat_rag_26b": 0,
+      "flat_rag_opus": 0,
+      "campy_26b": 3,
+      "campy_opus": 3,
+      "total": 6
+    },
+    "by_category": {
+      "knowledge-update": {
+        "n": 2,
+        "flat_26b": 2,
+        "flat_opus": 2,
+        "campy_26b": 2,
+        "campy_opus": 2
+      },
+      "multi-session": {
+        "n": 2,
+        "flat_26b": 0,
+        "flat_opus": 0,
+        "campy_26b": 1,
+        "campy_opus": 1
+      },
+      "single-session-assistant": {
+        "n": 2,
+        "flat_26b": 1,
+        "flat_opus": 2,
+        "campy_26b": 2,
+        "campy_opus": 2
+      },
+      "single-session-preference": {
+        "n": 2,
+        "flat_26b": 0,
+        "flat_opus": 0,
+        "campy_26b": 1,
+        "campy_opus": 1
+      },
+      "single-session-user": {
+        "n": 2,
+        "flat_26b": 2,
+        "flat_opus": 2,
+        "campy_26b": 2,
+        "campy_opus": 2
+      },
+      "temporal-reasoning": {
+        "n": 2,
+        "flat_26b": 0,
+        "flat_opus": 0,
+        "campy_26b": 1,
+        "campy_opus": 1
+      }
+    }
   }
 }
