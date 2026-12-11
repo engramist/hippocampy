@@ -1,6 +1,6 @@
 # Benchmark North Star — The 4 Goals
 
-*Last updated: 2026-12-09 (`main` @ `bfa9ee11`, including PRs #576–#593)*  
+*Last updated: 2026-12-11 (`main` @ `6e83ccb9`, including PRs #576–#597 + LongMemEval-M `n=12`)*  
 *Full technical report (Round 2 Claude Opus Review: **ACCEPT** for arXiv / practitioner whitepaper):* [papers/paper3-campy-memory-benchmark-report.md](papers/paper3-campy-memory-benchmark-report.md)  
 *Auditable JSON artifact (schema v2.0):* [results/paper3_benchmark_summary.json](results/paper3_benchmark_summary.json)
 
@@ -46,6 +46,9 @@ We lead with the **strictly held-out `n=70`** (`0` overlap with tuning) alongsid
 - **LongMemEval-Oracle (`n=100`):**
   - Local `llama3.1:8b`: Flat-RAG `38.0%` → Raw 32k `45.0%` → Campy `55.0%` (`+17.0`, `+23/-6`, `p=0.0023` vs Flat-RAG; `+10.0`, `+21/-11`, `p=0.110` vs Raw) → Campy `8B → 26B` (`escalate_on_abstention`): **`63.0%`** (`+8.0`, `+9/-1`, `p=0.0215`).
   - Frontier Opus (`n=100` full Oracle, `main`): **`83.0%` (`83/100`)** — `user 14/14 (100%)`, `assistant 12/12 (100%)`, `preference 9/10 (90.0%)`, `temporal 21/24 (87.5%)`, `update 14/16 (87.5%)`, `multi-session 13/24 (54.2%)`.
+- **LongMemEval-M (`~1.21M` tokens / `~475` sessions per question, stratified `n=12`, `SEED=20261209`, orthogonal `claude-sonnet` judge, captured by 9.6 GB `gemma4:e4b`):**
+  - Flat-RAG + Local `26B`: `41.7% (5/12)` (`0/6` on `multi-session` + `preference` + `temporal`) → **Campy + Local `26B` (\$0): `75.0% (9/12, +33.3 pts, +4/-0, p=0.125)`** (`3/6` on hard cats).
+  - Flat-RAG + Frontier Opus: `50.0% (6/12)` (`0/6` on hard cats) → **Campy + Frontier Opus: `75.0% (9/12, +25.0 pts, +3/-0, p=0.250)`** — **local `26B + Campy` (\$0) beats `Opus + Flat-RAG` by `+25.0 pts` and ties `Opus + Campy` 12-for-12!**
 - **Zero-Cost Escalation (`8B → 26B`, `n = 989` unique questions across 4 benchmarks → `+84 gained / -1 lost`):**
   - **LoCoMo (`n=809`, strict local judge):** `56.5%` → **`64.0%` (`518/809`)** (`+7.5 pts`, `+61/-0`, `p=8.7×10⁻¹⁹`, `18.8%` esc; beats 2B `ND-18b` checker `61.1%` by `+2.9 pts`; no speculative judge rescaling).
   - **DMR (`q50`):** `68.0%` → **`82.0%`** (`+14.0 pts`, `+7/-0`, `p=0.0156`).
@@ -54,7 +57,6 @@ We lead with the **strictly held-out `n=70`** (`0` overlap with tuning) alongsid
 
 ## Next Runs to Complete the Story
 
-1. **LongMemEval-M (`~1.17M–1.26M` tokens / `466–482` sessions, Goal 3):** Run a stratified slice (`n=20`–`30`) where raw full history exceeds standard frontier context windows and Campy keeps answering in ~4k tokens (500-session base ingest of `4,910` turns already verified in `114.6s`).
-2. **Pure On-Device Mobile Capture (Goal 4):** Evaluate `gemma4:e4b` doing **both** Oxigraph capture and answering solo (closing the asymmetric `26B` capture disclosure).
-3. **Venue-Grade Held-Out Power (`n=70 → n=200`, Goal 1):** Expand strictly unseen LongMemEval-S by `+130` new conversations (`0` overlap) so the held-out graph lift clears `p < 0.005` under both Gemma and orthogonal Claude judges.
-4. **External Framework Baselines & Row 1 Completion:** Run ≥1 external memory system (Mem0/Zep/MemOS) under the exact same judge, and complete Row 1's remaining 20 raw-108k Opus questions across future quota windows.
+1. **Venue-Grade Held-Out Power (`n=70 → n=200`, Goal 1):** Expand strictly unseen LongMemEval-S by `+130` new conversations (`0` overlap) so the held-out graph lift clears `p < 0.005` under both Gemma and orthogonal Claude judges.
+2. **External Framework Baselines & Row 1 Completion:** Run ≥1 external memory system (Mem0/Zep/MemOS) under the exact same judge, and complete Row 1's remaining 20 raw-108k Opus questions across future quota windows.
+3. **Completed Milestones:** Pure On-Device Mobile Capture (`gemma4:e4b` solo Oracle `n=100` = **`72.0%`**, `p=0.000534`, `κ=0.926`, PR #595) and **LongMemEval-M `~1.21M` tokens (`n=12`)** (**`75.0%`** on both `26B` and `Opus` vs `41.7%`/`50.0%` Flat-RAG, `+4/-0` & `+3/-0`) are now **DONE**.

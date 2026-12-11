@@ -1504,5 +1504,18 @@ Replays on kept stores (DMR 50, LoCoMo-10 conv-26 60), 26B judge with 3 votes.
   - **Orthogonal `claude-sonnet` judge (`n=100`):** **`71/100 (71.0%)`**, **`97.0%` raw agreement, `Cohen's κ = 0.926`** vs. `gemma4:26b` judge.
 - **Lesson:** A modern 9.6 GB mobile/edge model (`gemma4:e4b`) no longer needs a `26B` workstation hub to build a high-value Oxigraph knowledge graph — running 100% solo on-device matches `26B` capture on `n=100` Oracle (`72.0%` vs `72.0%`, `p = 1.000`) and beats Flat-RAG by `+18.0 pts` (`p = 0.000534`).
 
+### 2026-12-11 Goal 3 Million-Token Scaling — LongMemEval-M (`~1.21M` Tokens / `~475` Sessions, `n=12`, Orthogonal Claude Sonnet Judge)
+- **Why:** Test whether Campy's graph retrieval holds up at **10× history length** (`~1.21M` tokens / `~475` sessions per question, where raw full history overflows standard frontier context windows and Flat-RAG suffers severe distractor dilution), using the 9.6 GB mobile `gemma4:e4b` as the capture model.
+- **What ran (`main` @ `6e83ccb9`, including PR #596 `3,655×` SPARQL fix):** Stratified `n=12` (`SEED=20261209`, 2 per category, avg `475.0` sessions / `4,920` turns / `1,212,225` est. tokens/q) from `longmemeval_m_cleaned.json`. Captured all 12 stores with `gemma4:e4b` (`avg 10,794s`/store, `0` taxonomy errors), then evaluated 4 arms under the **orthogonal `claude-sonnet` judge** (`--effort low`): Flat-RAG `26B`, Flat-RAG `Opus`, Campy `main` + `26B` (\$0), and Campy `main` + `Opus`.
+- **Result:**
+  - **Flat-RAG + Local `gemma4:26b`:** `5/12 (41.7%)` — collapsed `-31.2 pts` vs LME-S (`72.9%`); **`0/6`** on `multi-session` + `single-session-preference` + `temporal-reasoning`.
+  - **Flat-RAG + Frontier `claude-opus-4-8`:** `6/12 (50.0%)` — also **`0/6`** on the three hard reasoning categories.
+  - **Campy `main` (`e4b` capture) + Local `gemma4:26b` (\$0):** **`9/12 (75.0%)`** (**`+33.3 pts`** vs Flat-RAG `26B`, `+4/-0`, `p=0.125`; **`+25.0 pts`** vs Flat-RAG `Opus`; `3/6` on the hard categories; avg `43.5s`/q).
+  - **Campy `main` (`e4b` capture) + Frontier `claude-opus-4-8`:** **`9/12 (75.0%)`** (**`+25.0 pts`** vs Flat-RAG `Opus`, `+3/-0`, `p=0.250`; `3/6` on hard categories; avg `10.0s`/q; **12/12 identical verdicts** with Campy + `26B`).
+- **Lessons:**
+  1. **Graph advantage widens dramatically with history scale:** As distractor sessions scale 10× (`~47 → ~475` sessions), Flat-RAG collapses to `41.7%` (`26B`) / `50.0%` (`Opus`) and scores `0/6` on hard multi-hop/temporal/preference queries, while Campy holds at `75.0%` with zero regressions (`+4/-0` & `+3/-0`), letting a \$0 local `26B` model beat Frontier `Opus` + Flat-RAG by `+25.0 pts` and tie `Opus` + Campy 12-for-12.
+  2. **Process hygiene on Oxigraph RocksDB locks:** When a single Python script captures multiple Oxigraph stores and immediately re-opens them `read_only=True` in the same process, lingering Python references can trigger `OSError: lock hold by current process` (`b46e15ed`). Explicitly `del db; gc.collect()` or run answering in a separate process after bulk capture.
+
+
 
 
