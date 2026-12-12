@@ -102,6 +102,10 @@ def test_every_documented_override_applies():
         "CAMPY_TRACKER_SIDE_BRANCH": "1",
         "CAMPY_SPOKEN_BY": "1",
         "CAMPY_ENTITY_RESOLVED_CAPTURE": "1",
+        "CAMPY_SOURCE_STAMP": "0",
+        "CAMPY_FRESHNESS_HEDGE": "1",
+        "CAMPY_FRESHNESS_FAST_DAYS": "45",
+        "CAMPY_FRESHNESS_MEDIUM_DAYS": "365",
     }
     assert set(env) == set(ENV_OVERRIDES), "test must cover every override"
     cfg = apply_env_overrides(_base(), env)
@@ -146,6 +150,8 @@ def test_every_documented_override_applies():
     assert cfg["retrieval"]["conversation_budget_mode"] == "fill"
     assert cfg["retrieval"]["conversation_neighbours"] == 2
     assert cfg["retrieval"]["conversation_embedded_statements"] is True
+    assert cfg["provenance"]["source_stamp"] is False
+    assert cfg["freshness"] == {"hedge": True, "fast_days": 45, "medium_days": 365}
     assert s["iam_tenant_id"] == "acme" and s["iam_workspace_id"] == "acme-default"
     assert s["iam_workspace_map"] == {"arn:aws:iam::1:role/a": "ws-a"}
     assert s["iam_tenant_map"] == {"arn:aws:iam::1:role/a": "tenant-a"}

@@ -26,6 +26,9 @@ from urllib.parse import quote as _urlquote
 
 from campy.brain.hippocampus.concept_links import graph_linking_enabled, graph_linking_limit
 from campy.brain.hippocampus.turn_mentions import annotate_turn, load_mentions, turn_dates_enabled
+from campy.brain.hippocampus.turn_origin import (
+    as_of_date, freshness_hedge_enabled, load_origins, origin_note, source_stamp_enabled,
+)
 from campy.brain.hippocampus.graph.gateway import get_gateway
 from campy.brain.hippocampus.observations import (
     observation_limit,
@@ -728,6 +731,20 @@ def _message_uri(message_id) -> str:
     return _MESSAGE_URI + _urlquote(str(message_id), safe="") if message_id else ""
 
 
+async def _turn_origins(db, config: dict, message_uris: list) -> dict:
+    """#602/#603: the app, conversation title, said-at date and shelf-life class
+    of the turns about to be shown, by Message URI. No query when neither the
+    source stamp nor the freshness hedge is on."""
+    if not (source_stamp_enabled(config) or freshness_hedge_enabled(config)):
+        return {}
+    return await load_origins(get_gateway(db), [str(u) for u in message_uris if u])
+
+
+def _origin_as_of(query: str):
+    """#603: the date turn ages are counted to (the question's own date when it gives one)."""
+    return as_of_date(query)
+
+
 async def _turn_mentions(db, config: dict, message_uris: list) -> dict:
     """B538: the stored, resolved time expressions of the turns about to be shown,
     by Message URI. Empty (no query) when `[observations] turn_dates` is off."""
@@ -1080,6 +1097,11 @@ async def _stage_conversation(db, query: str, config: dict, analysis=None) -> Op
             bool(((config or {}).get("retrieval") or {}).get("trim_assistant_turns", False))
             and not asks_about_assistant_words(query)
         )
+        # #602/#603: which app and conversation each turn came from, and whether
+        # it may be out of date by the question's date (read-only; see turn_origin)
+        origins = await _turn_origins(db, config, [
+            (r.get("node_id") if isinstance(r, dict) else None) for r in (rows or [])])
+        as_of = _origin_as_of(query) if origins else None
         for r in (rows or []):
             get = r.get if isinstance(r, dict) else (lambda k, d=None: d)
             text, created = get("text"), get("created_at") or ""
@@ -1090,11 +1112,18 @@ async def _stage_conversation(db, query: str, config: dict, analysis=None) -> Op
                 text = text[:240].rstrip() + " ..."
             text = annotate_turn(text, mentions.get(str(get("node_id"))))
             # B472: the speaker, when the turn named one, else the role
-            stamp = conversation_stamp(speaker, created)
-            content.append({
+            origin = origins.get(str(get("node_id"))) if origins else None
+            note, stale = origin_note(origin, config, as_of) if origin else ("", None)
+            stamp = conversation_stamp(speaker, created, note)
+            item = {
                 "text": stamp + text, "type": "Message", "role": "user",
                 "created_at": created, "confidence": 0.5, "pathway_strength": 0.5,
-            })
+            }
+            if note and source_stamp_enabled(config) and origin and (origin.get("app") or origin.get("title")):
+                item["origin"] = {k: origin.get(k) for k in ("app", "title", "conversation_id")}
+            if stale is not None:
+                item["stale_days"] = stale
+            content.append(item)
             node_ids.append(str(get("node_id") or text[:20]))
         if not content:
             return None

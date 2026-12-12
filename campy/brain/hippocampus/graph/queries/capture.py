@@ -148,6 +148,27 @@ CAPTURE_QUERIES = [
             """,
     ),
     NamedQuery(
+        name="capture.set_message_volatility",
+        cypher="""
+        MATCH (m:Message {message_id: $message_id})
+        SET m.volatility = $volatility
+        """,
+        params=("message_id", "volatility"),
+        mutating=True,
+        description=(
+            "#603: record how fast what a user turn states goes out of date "
+            "(fast | medium | never), classified by rule at capture; replaces any earlier value"
+        ),
+        sparql="""
+            DELETE { ?m campy:volatility ?old }
+            INSERT { ?m campy:volatility ?volatility }
+            WHERE {
+                BIND(IRI(CONCAT("https://campy.dev/id/Message/", ?message_id)) AS ?m)
+                OPTIONAL { ?m campy:volatility ?old }
+            }
+            """,
+    ),
+    NamedQuery(
         name="capture.link_message_sent_in_session",
         cypher="""
         MATCH (s:Session {session_id: $session_id}),

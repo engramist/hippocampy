@@ -357,12 +357,15 @@ GRAPH_VOTE_TOP = 6
 CONVERSATION_BUDGET_MODES = ("fit_all", "fill")
 
 
-def conversation_stamp(speaker: Any, created: Any) -> str:
+def conversation_stamp(speaker: Any, created: Any, note: str = "") -> str:
     """B472/B482: the `[speaker, YYYY-MM-DD HH:MM] ` prefix each conversation
     turn carries in the bundle (the speaker when the turn named one, else the
-    role)."""
+    role). #602/#603: `note` (turn_origin.origin_note: the app and conversation
+    the turn came from, and a may-be-out-of-date mark) goes inside the brackets
+    after ` · `; empty leaves the stamp exactly as before."""
     who = speaker or "user"
-    return f"[{who}, {str(created)[:16].replace('T', ' ')}] " if created else f"[{who}] "
+    tail = f" · {note}" if note else ""
+    return f"[{who}, {str(created)[:16].replace('T', ' ')}{tail}] " if created else f"[{who}{tail}] "
 
 
 def conversation_turn_tokens(speaker: Any, created: Any, text: str) -> int:

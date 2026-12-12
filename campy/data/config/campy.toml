@@ -119,6 +119,21 @@ supersede = false
 # this was on carry no annotation until `backfill_turn_mentions` runs. CAMPY_TURN_DATES=0 turns it off.
 turn_dates = true
 
+[provenance]
+# #602: each conversation turn's stamp names the app and conversation it came from
+# ("via claude_code, \"hippocampy capture filter\""), when notify_turn was given source_app / source_title.
+# A turn without them renders exactly as before. CAMPY_SOURCE_STAMP=0 turns it off.
+source_stamp = true
+
+[freshness]
+# #603: a turn whose rule-set class (Message.volatility: fast = tools, stack, project status; medium = roles,
+# plans, ongoing activities; never = history) is older than its shelf life, counted to the question's own
+# "(Current date: ...)", is stamped "may be out of date". Off until gated; in no profile.
+# CAMPY_FRESHNESS_HEDGE=1 turns it on.
+# hedge = false
+fast_days = 60
+medium_days = 180
+
 [retrieval]
 # B501/B514: a user turn ending in "?" that also states something in the first person counts as
 # evidence. Gates: LongMemEval oracle preference 0.30 -> 0.567 (10 gained / 2 lost); LoCoMo-10

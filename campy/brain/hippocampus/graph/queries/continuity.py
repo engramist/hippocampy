@@ -268,11 +268,14 @@ CONTINUITY_QUERIES: tuple[NamedQuery, ...] = (
         cypher="""
             MATCH (s:Session {session_id: $session_id})
             SET s.external_app_id = COALESCE(s.external_app_id, $external_app_id),
-                s.external_session_id = COALESCE(s.external_session_id, $external_session_id)
+                s.external_session_id = COALESCE(s.external_session_id, $external_session_id),
+                s.external_title = COALESCE(s.external_title, $external_title)
             """,
         params=("session_id", "external_app_id", "external_session_id"),
+        optional_params=("external_title",),
         mutating=True,
         description="B321: best-effort populate Session.external_app_id/external_session_id "
+                    "(and #602's external_title, the conversation's name) "
                     "from capture.py's notify_turn params, without overwriting a value "
                     "already stored from an earlier turn.",
         sparql="""
@@ -281,19 +284,23 @@ CONTINUITY_QUERIES: tuple[NamedQuery, ...] = (
             DELETE {
               ?s campy:external_app_id ?old_app_id .
               ?s campy:external_session_id ?old_session_id .
+              ?s campy:external_title ?old_title .
             }
             INSERT {
               ?s campy:external_app_id ?new_app_id .
               ?s campy:external_session_id ?new_session_id .
+              ?s campy:external_title ?new_title .
             }
             WHERE {
               ?s a campy:Session ;
                  campy:session_id ?session_id .
               OPTIONAL { ?s campy:external_app_id ?old_app_id }
               OPTIONAL { ?s campy:external_session_id ?old_session_id }
+              OPTIONAL { ?s campy:external_title ?old_title }
               BIND(COALESCE(?old_app_id, ?external_app_id) AS ?new_app_id)
               BIND(COALESCE(?old_session_id, ?external_session_id) AS ?new_session_id)
-              FILTER(BOUND(?new_app_id) || BOUND(?new_session_id))
+              BIND(COALESCE(?old_title, ?external_title) AS ?new_title)
+              FILTER(BOUND(?new_app_id) || BOUND(?new_session_id) || BOUND(?new_title))
             }
         """,
     ),
