@@ -46,9 +46,10 @@ We lead with the **strictly held-out `n=70`** (`0` overlap with tuning) alongsid
 - **LongMemEval-Oracle (`n=100`):**
   - Local `llama3.1:8b`: Flat-RAG `38.0%` → Raw 32k `45.0%` → Campy `55.0%` (`+17.0`, `+23/-6`, `p=0.0023` vs Flat-RAG; `+10.0`, `+21/-11`, `p=0.110` vs Raw) → Campy `8B → 26B` (`escalate_on_abstention`): **`63.0%`** (`+8.0`, `+9/-1`, `p=0.0215`).
   - Frontier Opus (`n=100` full Oracle, `main`): **`83.0%` (`83/100`)** — `user 14/14 (100%)`, `assistant 12/12 (100%)`, `preference 9/10 (90.0%)`, `temporal 21/24 (87.5%)`, `update 14/16 (87.5%)`, `multi-session 13/24 (54.2%)`.
-- **LongMemEval-M (`~1.21M` tokens / `~475` sessions per question, stratified `n=12`, `SEED=20261209`, orthogonal `claude-sonnet` judge, captured by 9.6 GB `gemma4:e4b`):**
-  - Flat-RAG + Local `26B`: `41.7% (5/12)` (`0/6` on `multi-session` + `preference` + `temporal`) → **Campy + Local `26B` (\$0): `75.0% (9/12, +33.3 pts, +4/-0, p=0.125)`** (`3/6` on hard cats).
-  - Flat-RAG + Frontier Opus: `50.0% (6/12)` (`0/6` on hard cats) → **Campy + Frontier Opus: `75.0% (9/12, +25.0 pts, +3/-0, p=0.250)`** — **local `26B + Campy` (\$0) beats `Opus + Flat-RAG` by `+25.0 pts` and ties `Opus + Campy` 12-for-12!**
+- **LongMemEval-M Pilot (`~1.21M` tokens / `~475` sessions per question, stratified `n=12`, `SEED=20261209`, orthogonal `claude-sonnet` judge, captured by 9.6 GB `gemma4:e4b`):**
+  - Flat-RAG + Local `26B`: `41.7% (5/12)` (`0/6` hard cats) → **Campy + Local `26B` (\$0): `75.0% (9/12, +33.3 pts, +4/-0, p=0.125)`** (1 Flat-RAG miss `6b7dfb22` was an empty thinking-cap reply).
+  - Flat-RAG + Frontier Opus: `50.0% (6/12)` (`0/6` hard cats) → **Campy + Frontier Opus: `75.0% (9/12, +25.0 pts, +3/-0, p=0.250)`**.
+  - Flat-RAG + OpenAI `gpt-6-luna`: `50.0% (6/12)` (`0/6` hard cats) → **Campy + OpenAI `gpt-6-luna`: `58.3% (7/12, +8.3 pts, +1/-0, p=1.000)`**.
 - **Zero-Cost Escalation (`8B → 26B`, `n = 989` unique questions across 4 benchmarks → `+84 gained / -1 lost`):**
   - **LoCoMo (`n=809`, strict local judge):** `56.5%` → **`64.0%` (`518/809`)** (`+7.5 pts`, `+61/-0`, `p=8.7×10⁻¹⁹`, `18.8%` esc; beats 2B `ND-18b` checker `61.1%` by `+2.9 pts`; no speculative judge rescaling).
   - **DMR (`q50`):** `68.0%` → **`82.0%`** (`+14.0 pts`, `+7/-0`, `p=0.0156`).
