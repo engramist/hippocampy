@@ -968,6 +968,24 @@
         "p": 0.25
       }
     },
+    "flat_rag_gpt6luna": {
+      "correct": 6,
+      "total": 12,
+      "pct": 50.0,
+      "avg_latency_s": 5.18
+    },
+    "campy_gpt6luna": {
+      "correct": 7,
+      "total": 12,
+      "pct": 58.3,
+      "avg_latency_s": 5.72,
+      "mcnemar_vs_flat_gpt6luna": {
+        "gained": 1,
+        "lost": 0,
+        "p": 1.0
+      }
+    },
+    "notes": "Pilot sample (n=12; p=0.125/0.250/1.000). One of the four Campy-26B gains over Flat-26B (6b7dfb22) was an empty Flat-RAG answer after 327s (thinking-token cap before PR #591 retry).",
     "hard_categories_combined_n6": {
       "categories": [
         "multi-session",
@@ -976,8 +994,10 @@
       ],
       "flat_rag_26b": 0,
       "flat_rag_opus": 0,
+      "flat_rag_gpt6luna": 0,
       "campy_26b": 3,
       "campy_opus": 3,
+      "campy_gpt6luna": 1,
       "total": 6
     },
     "by_category": {
