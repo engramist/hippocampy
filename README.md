@@ -233,12 +233,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the full pipeline and
 [docs/ecosystem-rules.md](docs/ecosystem-rules.md) for the layer boundaries every
 contributor follows. Contributor navigation: [docs/codebase-anatomy.md](docs/codebase-anatomy.md).
 
-## Optional: Local Graph Viewer
+## Optional: Local Graph Inspection
 
-For inspecting your Campy graph directly, see
-[tools/graph_viewer/README.md](tools/graph_viewer/README.md) — a read-only
-browser built on the archived Kuzu Explorer project, kept out of the normal
-install/runtime path.
+For inspecting your Campy Oxigraph store directly, use the built-in Memory Control Panel (`python web/server.py`, bound strictly to `127.0.0.1:7799`) or SPARQL queries via `campy` CLI tools. *(Note: legacy `tools/graph_viewer/` targeted pre-B397 Kùzu single-file databases and does not read Oxigraph stores.)*
 
 ---
 

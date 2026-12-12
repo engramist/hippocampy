@@ -142,14 +142,15 @@ platform-equivalent path afterward for a Campy entry. If VS Code is
 installed somewhere non-standard, detection can miss it — this is a known
 limitation, not something `doctor --repair` can fix automatically.
 
-## Kùzu DB health check fails
+## Oxigraph DB health check fails
 
 **Symptom:** `campy doctor` reports `Database  FAIL` or an error opening
 `~/.campy/brain.db`.
 
-**Cause:** most commonly a version mismatch between the Kùzu database file
-format on disk and the `kuzu` Python package version currently installed,
-or the daemon was killed mid-write and left a lock file behind.
+**Cause:** most commonly another process is holding the RocksDB `LOCK` file
+inside `~/.campy/brain.db/`, or the daemon was killed mid-write (or you are
+upgrading from a legacy pre-B397 single-file Kùzu `brain.db` — see the next
+section).
 
 **Fix:**
 
@@ -160,10 +161,10 @@ campy doctor --repair              # safe repairs only; never deletes brain.db
 
 `campy doctor --repair` **never deletes or truncates `brain.db`** — repair
 is limited to config/registration issues, not database recovery. If the
-database itself is corrupted, back it up first
-(`cp ~/.campy/brain.db ~/.campy/brain.db.bak`) before attempting anything
-destructive, and treat DB corruption as a bug report, not a routine
-troubleshooting step.
+database itself is corrupted, stop the daemon (`campy stop`) and back up the
+directory first (`cp -R ~/.campy/brain.db ~/.campy/brain.db.bak`) before
+attempting anything destructive, and treat DB corruption as a bug report, not
+a routine troubleshooting step.
 
 ## Daemon crash-loops on a legacy Kùzu `brain.db` (post-Oxigraph cutover)
 
@@ -274,7 +275,7 @@ repairs stale/duplicate entries).
 
 ## Where your memory lives, and what repair/uninstall will and won't touch
 
-All user memory — the Kùzu graph database, activity log, config, and daemon
+All user memory — the Oxigraph graph store (`brain.db/`), vector index (`vectors.db`), activity log, config, and daemon
 runtime state — lives under `~/.campy` (or `~/.sidequests` if you have a
 pre-existing legacy install that hasn't been migrated; Campy will keep
 using that path rather than silently moving your data). See

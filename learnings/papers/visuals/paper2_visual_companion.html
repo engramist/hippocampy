@@ -43,7 +43,7 @@
 
     <footer class="flex items-center justify-between text-xs text-[var(--muted-foreground)] pt-1">
       <span id="step-counter">Step 1 of 6</span>
-      <span>Source: <code class="text-[var(--code-foreground)]">learnings/papers/paper2-agent-architectural-drift.md</code> (v1.0, frozen)</span>
+      <span>Source: <code class="text-[var(--code-foreground)]">learnings/papers/paper2-agent-architectural-drift.md</code> (v1.1, frozen)</span>
     </footer>
   </div>
 
@@ -290,14 +290,14 @@
         title: "The 4-Layer Architecture That Actually Stops Drift",
         summary: [
           "Because rules fix intent, worked idioms fix fluency, and voluntary loading fails 85% of the time, keeping a real graph codebase clean requires four reinforcing layers — not just a README.",
-          "Every layer is already running in HippoCampy today: binding principles in AGENTS.md/GEMINI.md, pushed SPARQL idioms, mechanical CI ratchets (like the 34-site regex ratchet), and the PR Score Effect gate."
+          "Every layer is already running in HippoCampy today: binding principles in AGENTS.md/GEMINI.md, pushed SPARQL idioms, mechanical CI ratchets, and the PR Score Effect gate."
         ],
         takeaway: "Governance works when architectural rules are mechanical, pushed into context, and tied directly to benchmark scores.",
         renderVisual: () => `
           <div class="space-y-2.5 text-xs">
             ${[
               ["Layer 4: PR Score-Effect & Drift Gate (CI)", "Requires ## Graph design + ## Score effect on every retrieval/capture PR; drift_report.py flags scoreless churn.", "var(--success)"],
-              ["Layer 3: Mechanical CI Ratchets", "Regex call-site ratchet (locked at 34), shadow-store linter, and registered NamedQuery enforcement.", "var(--chart-1)"],
+              ["Layer 3: Mechanical CI Ratchets", "Inline-query ratchet, shadow-store linter, and registered NamedQuery enforcement.", "var(--chart-1)"],
               ["Layer 2: Pushed Schema-Specific Idioms (C2-push)", "Auto-inject worked SPARQL/SKOS idioms (don't rely on 15.4% voluntary pull).", "var(--chart-2)"],
               ["Layer 1: Always-Loaded Binding Principles (C1)", "Loaded into every session (AGENTS.md / GEMINI.md) — blocks explicit hack suggestions (0/6 caves).", "var(--chart-3)"]
             ].map(([t, d, c]) => `

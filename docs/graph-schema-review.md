@@ -40,6 +40,8 @@ The current model is operational and developer-facing, so a labeled property gra
 
 That matches the repo's current Kuzu abstraction and avoids forcing RDF-style semantics where they are not needed for the core product.
 
+> *Historical note (updated 2026-12-12):* B384/B397 (2026-09-07) subsequently superseded Kùzu with Oxigraph (`pyoxigraph`, RDF-star/SPARQL) + `sqlite-vec` after Kùzu was archived/EOL. See `docs/ARCHITECTURE.md` ("Kùzu exit rationale").
+
 ### 2. Relationship semantics are explicit
 
 The schema has a healthy set of named relationship tables in `mcp_engine/schema.py` (historical path at time of writing — see `docs/codebase-anatomy.md` for current location), especially:

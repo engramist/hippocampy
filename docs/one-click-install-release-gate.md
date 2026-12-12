@@ -60,7 +60,7 @@ user.
 | macOS (Apple Silicon, arm64) | **Supported** | Primary development/validation platform for B237/B238/B239. |
 | macOS (Intel, x86_64) | **Supported, less tested** | Same code paths as Apple Silicon; no Intel-specific validation run recorded. |
 | Linux (x86_64, glibc, e.g. Ubuntu 22.04/24.04) | **Supported** | `bootstrap.sh` and `scripts/install.sh` are POSIX/bash; daemon uses `systemd`-independent polling, no launchd dependency. Validated in this card's own sandbox re-run (Linux x86_64, Python 3.12). |
-| Linux (musl/Alpine) | **Unsupported / unverified** | Not tested against musl libc; some ML dependencies (kuzu, sentence-transformers, spacy) ship manylinux wheels that may not resolve on musl. |
+| Linux (musl/Alpine) | **Unsupported / unverified** | Not tested against musl libc; some ML/storage dependencies (`pyoxigraph`, `sqlite-vec`, `sentence-transformers`, `spacy`) ship manylinux wheels that may not resolve on musl. |
 | Windows (native, no WSL) | **Unsupported** | `bootstrap.sh`/`install.sh` are bash scripts; no `.ps1`/`.bat` equivalent exists. `launchd` checks are macOS-only and silently pass as "not macOS" elsewhere, but there is no Windows service-manager integration at all. |
 | Windows (WSL2) | **Untested, likely works** | Should behave like Linux inside the WSL2 distro, but no one has run the validation harness there. Treat as unsupported until someone does. |
 | Python < 3.12 or >= 3.14 | **Unsupported, rejected explicitly** | `bootstrap.sh` Step 2 exits 1 with an actionable message; `campy doctor`'s Python Version check fails outside 3.12–3.13. |

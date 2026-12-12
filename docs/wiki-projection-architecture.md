@@ -11,7 +11,7 @@ To provide humans with a tactile, browsable, and emotionally trustworthy knowled
 ### Non-Goals
 - To build a full-featured web-based Wiki engine.
 - To support direct editing of Markdown files as the primary way to update the graph.
-- To replace KuzuDB as the authoritative state.
+- To replace the Oxigraph graph store as the authoritative state.
 - To provide real-time, per-keystroke wiki updates (updates happen during Dreaming/sweep phases).
 
 ## 2. Easy Wiki User Journeys
@@ -29,13 +29,13 @@ SideQuests provides a simple CLI interface to interact with the wiki:
 
 ## 3. Graph-Native Source of Truth (Invariant)
 
-**KuzuDB is the single source of truth.**
+**The Oxigraph graph store is the single source of truth.**
 
-The Wiki is a **read-only projection** of the graph. Any information appearing in the Wiki must exist in KuzuDB first. Changes to knowledge must be ingested through the standard SideQuests ingestion pipeline (`notify_turn`, document ingestion, or specialized tools) and consolidated into the graph before they are projected into Markdown.
+The Wiki is a **read-only projection** of the graph. Any information appearing in the Wiki must exist in the Oxigraph graph store first. Changes to knowledge must be ingested through the standard SideQuests ingestion pipeline (`notify_turn`, document ingestion, or specialized tools) and consolidated into the graph before they are projected into Markdown.
 
 ### ARC Artifact Ingestion (B225)
 
-ARC_AGI artifacts are evidence inputs and must be imported into KuzuDB before they become browseable in the Wiki. The system provides a focused ingestion tool (`ingest_arc_artifacts`) that imports selected ARC run artifacts into durable ArcRun/ArcTaskResult/ArcEvent graph records. The Wiki MUST project from those graph records; it MUST NOT scrape or treat raw ARC JSON files as an authoritative memory store.
+ARC_AGI artifacts are evidence inputs and must be imported into the Oxigraph graph store before they become browseable in the Wiki. The system provides a focused ingestion tool (`ingest_arc_artifacts`) that imports selected ARC run artifacts into durable ArcRun/ArcTaskResult/ArcEvent graph records. The Wiki MUST project from those graph records; it MUST NOT scrape or treat raw ARC JSON files as an authoritative memory store.
 
 ## 4. Obsidian as the Default UI Target
 
