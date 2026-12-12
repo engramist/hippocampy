@@ -290,6 +290,16 @@ EDGE_REIFICATION: dict[str, EdgeReification] = {
     "ARC_WORLD_MODEL_FROM_ARTIFACT": "plain",
     "ARC_WORLD_MODEL_SUMMARY_FROM_ARTIFACT": "plain",
     "BELONGS_TO": "plain",
+    # Handoff Bus Phase 1: property-free per schema.py REL_TABLES DDL; every
+    # writer is a compare-and-set update in queries/handoff_bus.py that
+    # asserts the plain triple.
+    "HANDOFF_FOR_PLAN": "plain",
+    "REPLIES_TO": "plain",
+    "HANDED_OFF_BY": "plain",
+    "HANDED_OFF_TO": "plain",
+    "ATTEMPT_OF": "plain",
+    "PROFILE_OF": "plain",
+    "BOUND_TO": "plain",
     "CONTAINS_LESSON": "plain",
     "CREATED_IN": "plain",
     "DATASET_BELONGS_TO_QUEST": "plain",

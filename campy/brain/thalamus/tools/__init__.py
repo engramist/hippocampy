@@ -80,6 +80,7 @@ from .capture import _maybe_create_passive_plan_from_turn, notify_turn
 from .context_tools import ask, compile_card_context, compile_context, ingest_data, ingest_document, memory_decision
 from .route_task import route_task
 from .generate_handoff import generate_handoff
+from .handoff_bus import complete_handoff, handoff_status, handoff_to, register_agent
 from .lessons import (
     _create_plan_graph,
     _plan_feedback_from_similarity,
@@ -144,6 +145,11 @@ TOOL_HANDLERS = {
     "memory_decision": _with_phase("recalling", memory_decision),
     "route_task":       _with_phase("recalling", route_task),
     "generate_handoff": _with_phase("recalling", generate_handoff),
+    # Handoff Bus Phase 1 (docs/superpowers/specs/2026-12-09-deterministic-agent-handoff-design.md)
+    "register_agent":   _with_phase("encoding", register_agent),
+    "handoff_to":       _with_phase("encoding", handoff_to),
+    "complete_handoff": _with_phase("encoding", complete_handoff),
+    "handoff_status":   _with_phase("recalling", handoff_status),
 
     # Lightweight metadata ops (no phase wrapping)
     "branch_quest":     branch_quest,

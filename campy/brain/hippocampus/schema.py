@@ -49,6 +49,7 @@ PROVENANCE_TABLES = (
     "ArcPrecondition", "ArcFailureMode", "ArcRecoveryPolicy",
     "ArcWorldModelStep", "EntityDisappearance",
     "Observation",  # B472 Phase 3a: a source-grounded claim extracted from a user turn
+    "Handoff",      # Handoff Bus §3: daemon-set provenance + B320 dedupe key
 )
 
 # ---------------------------------------------------------------------------
@@ -1410,6 +1411,125 @@ NODE_TABLES = {
         PRIMARY KEY (worker_id)
     """,
 
+    # Handoff Bus Phase 1 (docs/superpowers/specs/2026-12-09-deterministic-
+    # agent-handoff-design.md §3). Four tables; every pending, running and
+    # finished handoff lives here (no shadow queue). Writes go through the
+    # compare-and-set queries in graph/queries/handoff_bus.py, never
+    # write_node(), so a transition is one SPARQL update.
+    #
+    # AgentProfile: a logical agent role, keyed by the B323 "agent:<name>"
+    # worker id. Everything except role_summary is human-set
+    # (`campy handoff profile set`); register_agent can only touch
+    # role_summary and the default AgentSession.
+    "AgentProfile": """
+        agent_id             STRING,
+        runtime              STRING,
+        cwd                  STRING,
+        permission_mode      STRING,
+        allowed_tools_json   STRING,
+        max_rounds           INT64,
+        max_run_minutes      INT64,
+        default_model        STRING,
+        role_summary         STRING,
+        profile_source       STRING,
+        updated_at           TIMESTAMP,
+        PRIMARY KEY (agent_id)
+    """,
+
+    # AgentSession: one agent's resumable desktop/CLI session, per plan
+    # (plan_id NULL = the agent's default session). binding_id is
+    # "<agent_id>|<plan_id or '-'>", so a rebind overwrites in place.
+    "AgentSession": """
+        binding_id           STRING,
+        agent_id             STRING,
+        plan_id              STRING,
+        runtime              STRING,
+        session_id           STRING,
+        app                  STRING,
+        bound_at             TIMESTAMP,
+        last_resumed_at      TIMESTAMP,
+        cli_version_seen     STRING,
+        status               STRING,
+        PRIMARY KEY (binding_id)
+    """,
+
+    # Handoff: one unit of work handed from one agent to another. Joins
+    # PROVENANCE_TABLES / CONTENT_HASH_TABLES below; source and basis fields
+    # are set by the daemon, never taken from tool params (spec §3.3).
+    "Handoff": """
+        handoff_id             STRING,
+        plan_id                STRING,
+        from_agent             STRING,
+        to_agent               STRING,
+        status                 STRING,
+        needs_human_reason     STRING,
+        summary                STRING,
+        expected_action        STRING,
+        artifact_refs_json     STRING,
+        response_refs_json     STRING,
+        reply_to_handoff_id    STRING,
+        round_num              INT64,
+        round_limit            INT64,
+        outcome                STRING,
+        response_summary       STRING,
+        reviewed_commit        STRING,
+        verdict_basis_current  BOOLEAN,
+        completion_source      STRING,
+        follow_up_handoff_id   STRING,
+        payload_hash           STRING,
+        origin_kind            STRING,
+        identity_verified      BOOLEAN,
+        basis_plan_hash        STRING,
+        basis_branch           STRING,
+        basis_commit           STRING,
+        basis_captured_at      TIMESTAMP,
+        created_at             TIMESTAMP,
+        completed_at           TIMESTAMP,
+        source                 STRING,
+        source_version         STRING,
+        observed_at            TIMESTAMP,
+        evidence_ref           STRING,
+        superseded_by          STRING,
+        superseded_at          TIMESTAMP,
+        supersession_reason    STRING,
+        authority              STRING,
+        content_hash           STRING,
+        PRIMARY KEY (handoff_id)
+    """,
+
+    # HandoffAttempt: one dispatch of a handoff, and the fencing record. Only
+    # the attempt whose status is "running" holds a valid lease_token.
+    # session_key is the single-flight key ("<runtime>|<session_id>" when
+    # resuming, "new|<attempt_id>" for a fresh session).
+    "HandoffAttempt": """
+        attempt_id           STRING,
+        handoff_id           STRING,
+        attempt_no           INT64,
+        lease_token          STRING,
+        status               STRING,
+        runtime              STRING,
+        session_key          STRING,
+        session_id_in        STRING,
+        session_id_out       STRING,
+        cli_version          STRING,
+        pid                  INT64,
+        pid_started_at       TIMESTAMP,
+        pgid                 INT64,
+        heartbeat_at         TIMESTAMP,
+        lease_expires_at     TIMESTAMP,
+        output_path          STRING,
+        exit_code            INT64,
+        exit_class           STRING,
+        brief_compiled_at    TIMESTAMP,
+        context_age_s        INT64,
+        basis_drift          STRING,
+        basis_head_seen      STRING,
+        completion_hash      STRING,
+        started_at           TIMESTAMP,
+        ended_at             TIMESTAMP,
+        PRIMARY KEY (attempt_id)
+    """,
+
     # B317 — projected capability-graph facts (external platform's
     # multi-hop conformance suite). Deliberately generic: one entity table
     # + one rel table per predicate (see FACT_* below), rather than ten
@@ -1721,6 +1841,22 @@ REL_TABLES = [
     "CREATE REL TABLE IF NOT EXISTS SOLVED_BY ("
     "FROM Decision TO AgentWorker, FROM ActionItem TO AgentWorker, FROM Lesson TO AgentWorker, "
     "confidence DOUBLE, observed_at TIMESTAMP)",
+
+    # Handoff Bus Phase 1 (spec §3.2). All plain (no edge properties): what
+    # a relationship knows lives on the Handoff / HandoffAttempt node.
+    # HANDOFF_FOR_PLAN is the spec's "PART_OF: Handoff -> Plan" under its own
+    # name: PART_OF is the Concept->Concept relation that warm_frontier.py
+    # and the bundle's relation lists walk, and a Handoff must not show up
+    # there. The spec's EMITTED_IN (Handoff -> sender's Session) waits for
+    # Phase 2: only the dispatcher knows that Session, and a term with no
+    # writer and no reader fails check_write_only_terms.
+    "CREATE REL TABLE IF NOT EXISTS HANDOFF_FOR_PLAN (FROM Handoff TO Plan)",
+    "CREATE REL TABLE IF NOT EXISTS REPLIES_TO (FROM Handoff TO Handoff)",
+    "CREATE REL TABLE IF NOT EXISTS HANDED_OFF_BY (FROM Handoff TO AgentProfile)",
+    "CREATE REL TABLE IF NOT EXISTS HANDED_OFF_TO (FROM Handoff TO AgentProfile)",
+    "CREATE REL TABLE IF NOT EXISTS ATTEMPT_OF (FROM HandoffAttempt TO Handoff)",
+    "CREATE REL TABLE IF NOT EXISTS PROFILE_OF (FROM AgentProfile TO AgentWorker)",
+    "CREATE REL TABLE IF NOT EXISTS BOUND_TO (FROM AgentSession TO AgentProfile)",
 
     # ------------------------------------------------------------------
     # B317 — projected capability-graph facts. One rel table per
@@ -2104,6 +2240,12 @@ SCHEMA_MIGRATIONS: list[tuple[str, str, str]] = [
     # (temporal_lobe.observations.volatility). Nullable: NULL means no rule
     # matched, and nothing is hedged.
     ("Message", "volatility", "STRING"),
+    # Handoff Bus Phase 1 (spec §4.2): a per-plan override of the handoff
+    # round budget, and the human checkpoint the round count restarts from
+    # (`campy handoff retry --reset-rounds`, Phase 2). Both human-set and
+    # nullable: NULL means no override / count every handoff on the plan.
+    ("Plan", "handoff_max_rounds", "INT64"),
+    ("Plan", "handoff_rounds_reset_at", "TIMESTAMP"),
 ]
 
 # Alias for backwards compatibility with module-level references

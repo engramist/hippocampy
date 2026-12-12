@@ -72,14 +72,20 @@ async def _get_quest_decisions(gw, quest_id: str) -> list[dict]:
     except Exception:
         return []
     decisions = []
+    seen: set[str] = set()
     for r in (rows or []):
         did = row_get(r, "decision_id", 0)
-        if not did:
+        if not did or did in seen:  # one row per session that holds it
             continue
+        seen.add(did)
         decisions.append({
             "id": did,
             "text": row_get(r, "text_raw", 1),
             "confidence": row_get(r, "confidence", 2),
+            # Handoff Bus §8.2: where and when the claim came from
+            "source": row_get(r, "source", 3),
+            "observed_at": row_get(r, "observed_at", 4),
+            "app": row_get(r, "app", 5),
         })
     return decisions
 
@@ -92,14 +98,20 @@ async def _get_quest_constraints(gw, quest_id: str) -> list[dict]:
     except Exception:
         return []
     constraints = []
+    seen: set[str] = set()
     for r in (rows or []):
         cid = row_get(r, "constraint_id", 0)
-        if not cid:
+        if not cid or cid in seen:  # one row per session that holds it
             continue
+        seen.add(cid)
         constraints.append({
             "id": cid,
             "text": row_get(r, "text_raw", 1),
             "confidence": row_get(r, "confidence", 2),
+            # Handoff Bus §8.2: where and when the claim came from
+            "source": row_get(r, "source", 3),
+            "observed_at": row_get(r, "observed_at", 4),
+            "app": row_get(r, "app", 5),
         })
     return constraints
 
@@ -185,9 +197,15 @@ async def generate_handoff(
     session_id: str = "unknown",
     quest_id: str | None = None,
     target_model_tier: str | None = None,
+    dedupe_loaded: bool = True,
 ) -> dict:
     """
     Assemble a Handoff Artifact for `session_id`'s active quest.
+
+    `dedupe_loaded=False` (Handoff Bus §8.3) skips the [LOADED] dedup both
+    ways: nothing is marked "already seen" and nothing is tracked as loaded.
+    A dispatch brief must be whole every time, because a retried attempt
+    may run in a fresh session that never saw the first brief.
 
     Returns:
         {
@@ -246,7 +264,7 @@ async def generate_handoff(
     # surfaced to this session in a prior handoff call, then mark this
     # call's nodes as loaded.
     already_loaded: set[str] = set()
-    if session_id and session_id != "unknown":
+    if dedupe_loaded and session_id and session_id != "unknown":
         try:
             already_loaded = get_loaded_node_ids(db, session_id)
         except Exception:
@@ -264,7 +282,7 @@ async def generate_handoff(
         target_model_tier=target_model_tier,
     )
 
-    if session_id and session_id != "unknown":
+    if dedupe_loaded and session_id and session_id != "unknown":
         try:
             trackable = (
                 [{"node_id": d["id"], "node_type": "Decision", "text_raw": d.get("text") or ""} for d in decisions]

@@ -1101,6 +1101,103 @@ TOOLS: list[dict] = [
         },
     },
     {
+        "name": "register_agent",
+        "description": (
+            "Handoff Bus: set your own role_summary and, optionally, your default resumable "
+            "session (session_id, app). You cannot set runtime, cwd, permissions, max_rounds or "
+            "max_run_minutes; a human sets those with `campy handoff profile set`. Unknown "
+            "agent_id -> profile_not_found."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "agent_id": {"type": "string", "description": "Your agent id, `agent:<name>`."},
+                "role_summary": {"type": "string", "description": "What you do, in a sentence or two."},
+                "session_id": {"type": "string", "description": "Optional: your resumable session or thread id."},
+                "app": {"type": "string", "enum": ["claude-desktop", "codex-desktop", "cli"],
+                        "description": "Optional: where that session lives. Default cli."},
+            },
+            "required": ["agent_id"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "handoff_to",
+        "description": (
+            "Handoff Bus: hand work to another agent on a plan. Writes a PENDING handoff (or "
+            "NEEDS_HUMAN once the plan's round budget is spent), deduped by idempotency_key or "
+            "content. Refs resolve to commit SHAs. If you were dispatched (you hold a lease token), "
+            "use complete_handoff(next_agent=...) instead; this tool refuses with "
+            "use_complete_handoff. Errors come back as {error: {code, message}}."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "to_agent": {"type": "string", "description": "Receiving agent id, `agent:<name>`."},
+                "from_agent": {"type": "string", "description": "Your agent id (recorded as unverified)."},
+                "plan_id": {"type": "string", "description": "The plan this work belongs to."},
+                "summary": {"type": "string", "description": "What you did and what you need."},
+                "expected_action": {"type": "string", "description": "What the receiver should do."},
+                "artifact_refs": {
+                    "type": "array",
+                    "description": "Files, each a path or {path, ref}; refs resolve to full SHAs.",
+                    "items": {"anyOf": [
+                        {"type": "string"},
+                        {"type": "object", "properties": {"path": {"type": "string"},
+                                                          "ref": {"type": "string"}}},
+                    ]},
+                },
+                "reply_to_handoff_id": {"type": "string", "description": "Optional: the handoff this answers."},
+                "idempotency_key": {"type": "string", "description": "Optional: your retry key."},
+                "lease_token": {"type": "string", "description": "Only if you hold one (then use complete_handoff)."},
+            },
+            "required": ["to_agent", "from_agent", "plan_id", "summary"],
+        },
+    },
+    {
+        "name": "complete_handoff",
+        "description": (
+            "Handoff Bus: finish the handoff your lease token is for. outcome is approved, "
+            "changes_requested, done or blocked; approved and changes_requested need "
+            "reviewed_commit. With next_agent, writes the follow-up handoff in the same step "
+            "when the round budget allows and the basis is current; an approval of a moved basis "
+            "goes to NEEDS_HUMAN instead. A superseded token -> stale_attempt. Repeating the same "
+            "call returns the first result."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "handoff_id": {"type": "string"},
+                "lease_token": {"type": "string"},
+                "outcome": {"type": "string", "enum": ["approved", "changes_requested", "done", "blocked"]},
+                "summary": {"type": "string", "description": "What you found or did."},
+                "artifact_refs": {"type": "array", "items": {"anyOf": [
+                    {"type": "string"},
+                    {"type": "object", "properties": {"path": {"type": "string"},
+                                                      "ref": {"type": "string"}}},
+                ]}},
+                "reviewed_commit": {"type": "string", "description": "The commit you reviewed."},
+                "next_agent": {"type": "string", "description": "Optional: who gets the work next."},
+                "next_expected_action": {"type": "string", "description": "Optional: what they should do."},
+            },
+            "required": ["handoff_id", "lease_token", "outcome", "summary"],
+        },
+    },
+    {
+        "name": "handoff_status",
+        "description": (
+            "Handoff Bus: read a plan's handoff chain (plan_id) or one handoff with its attempts "
+            "(handoff_id). Read-only; never returns lease tokens."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "plan_id": {"type": "string"},
+                "handoff_id": {"type": "string"},
+            },
+        },
+    },
+    {
         "name": "ask",
         "description": (
             "Answer a question using project memory. Campy augments the query with "

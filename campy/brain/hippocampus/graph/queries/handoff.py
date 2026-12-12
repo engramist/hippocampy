@@ -36,17 +36,18 @@ HANDOFF_QUERIES = [
         MATCH (s:Session)-[:WORKING_ON]->(q:MainQuest {quest_id: $qid})
         MATCH (d:Decision)-[:ESTABLISHED_IN]->(s)
         WHERE d.archived = false
-        RETURN DISTINCT d.decision_id AS decision_id, d.text_raw AS text_raw, d.confidence AS confidence
+        RETURN DISTINCT d.decision_id AS decision_id, d.text_raw AS text_raw, d.confidence AS confidence,
+               d.source AS source, d.observed_at AS observed_at, s.external_app_id AS app
         ORDER BY d.created_at DESC
         LIMIT 20
         """,
         params=("qid",),
         mutating=False,
-        description="Decisions established in any session working on this quest (not just the current session)",
+        description="Decisions established in any session working on this quest (not just the current session), with source, date and app",
         sparql="""
             PREFIX campy: <https://campy.dev/ns#>
 
-            SELECT DISTINCT ?decision_id ?text_raw ?confidence
+            SELECT DISTINCT ?decision_id ?text_raw ?confidence ?source ?observed_at ?app
             WHERE {
               ?q a campy:MainQuest ; campy:quest_id ?qid .
               ?s a campy:Session ; campy:WORKING_ON ?q .
@@ -56,6 +57,9 @@ HANDOFF_QUERIES = [
                  campy:decision_id ?decision_id ;
                  campy:text_raw ?text_raw .
               OPTIONAL { ?d campy:confidence ?confidence }
+              OPTIONAL { ?d campy:source ?source }
+              OPTIONAL { ?d campy:observed_at ?observed_at }
+              OPTIONAL { ?s campy:external_app_id ?app }
             }
             LIMIT 20
         """,
@@ -66,17 +70,18 @@ HANDOFF_QUERIES = [
         MATCH (s:Session)-[:WORKING_ON]->(q:MainQuest {quest_id: $qid})
         MATCH (c:Constraint)-[:ESTABLISHED_IN]->(s)
         WHERE c.archived = false
-        RETURN DISTINCT c.constraint_id AS constraint_id, c.text_raw AS text_raw, c.confidence AS confidence
+        RETURN DISTINCT c.constraint_id AS constraint_id, c.text_raw AS text_raw, c.confidence AS confidence,
+               c.source AS source, c.observed_at AS observed_at, s.external_app_id AS app
         ORDER BY c.created_at DESC
         LIMIT 20
         """,
         params=("qid",),
         mutating=False,
-        description="Constraints established in any session working on this quest",
+        description="Constraints established in any session working on this quest, with source, date and app",
         sparql="""
             PREFIX campy: <https://campy.dev/ns#>
 
-            SELECT DISTINCT ?constraint_id ?text_raw ?confidence
+            SELECT DISTINCT ?constraint_id ?text_raw ?confidence ?source ?observed_at ?app
             WHERE {
               ?q a campy:MainQuest ; campy:quest_id ?qid .
               ?s a campy:Session ; campy:WORKING_ON ?q .
@@ -86,6 +91,9 @@ HANDOFF_QUERIES = [
                  campy:constraint_id ?constraint_id ;
                  campy:text_raw ?text_raw .
               OPTIONAL { ?c campy:confidence ?confidence }
+              OPTIONAL { ?c campy:source ?source }
+              OPTIONAL { ?c campy:observed_at ?observed_at }
+              OPTIONAL { ?s campy:external_app_id ?app }
             }
             LIMIT 20
         """,
