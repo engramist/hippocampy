@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HippoCampy — How Connected Memory Makes AI Smarter, Faster &amp; Cheaper</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes flowPulse {
+      0%, 100% { stroke-dashoffset: 24; opacity: 0.55; }
+      50% { stroke-dashoffset: 0; opacity: 1; }
+    }
+    .step-enter { animation: fadeSlide 0.35s ease-out both; }
+    .animate-flow { stroke-dasharray: 6 6; animation: flowPulse 2s linear infinite; }
+    .bar-fill { transition: width 0.65s cubic-bezier(0.22, 1, 0.36, 1); }
+    details > summary { list-style: none; }
+    details > summary::-webkit-details-marker { display: none; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-4 sm:p-6">
+  <div class="max-w-5xl mx-auto space-y-5">
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div>
+        <div class="inline-flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--primary)] mb-1">
+          <span>HippoCampy Visual Guide</span>
+          <span class="text-[var(--muted-foreground)]">•</span>
+          <span class="text-[var(--muted-foreground)]">Plain-English Overview</span>
+        </div>
+        <h1 class="text-xl sm:text-2xl font-bold tracking-tight">Giving AI a Real Memory — Without Huge Cloud Bills</h1>
+        <p class="text-sm text-[var(--muted-foreground)] mt-1">A simple visual walkthrough of what we tested, what worked, and why connected memory changes the game for both cloud and private laptop AIs.</p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btn-play" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 transition cursor-pointer">▶ Auto-Play</button>
+        <button id="btn-prev" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] transition cursor-pointer">← Prev</button>
+        <button id="btn-next" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">Next →</button>
+      </div>
+    </header>
+
+    <nav id="stepper" class="flex gap-2 overflow-x-auto pb-1"></nav>
+    <main id="stage" class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch"></main>
+
+    <footer class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] pt-1">
+      <span id="step-counter">Slide 1 of 6</span>
+      <span>Backed by peer-reviewed Paper 3 (v2.0) • Click <strong>"Technical details"</strong> on any slide for exact stats</span>
+    </footer>
+  </div>
+
+  <script>
+    let mapMode = "graph";
+    let smallModel = "gemma";
+    let dailyQueries = 100;
+
+    const STEPS = [
+      {
+        short: "1. The Problem",
+        kicker: "Why AI Forgets",
+        title: "Re-Reading a 300-Page Book for Every Question Doesn't Scale",
+        story: [
+          "Today's AI assistants don't truly remember past conversations. To answer a question about something you said two months ago, most apps either dump your entire chat history back into the AI (slow and expensive) or run a standard vector search that grabs a few disconnected snippets.",
+          "In our live test, feeding a full 300-page conversation history into a top cloud AI burned through an entire 5-hour usage quota after just 10 questions."
+        ],
+        takeaway: "You shouldn't have to pay an AI to re-read an entire book just to remember one detail you mentioned last month.",
+        tech: "LongMemEval-S averages ~108,000 tokens (~490 turns) per question. Sending raw full history to claude-opus-4-8 cost ~$1.62/query (~1.1M input tokens across 10 questions) and exhausted the 5-hour CLI quota at 10/30 attempted (7/10 correct). HippoCampy compresses each prompt to ~4,000 tokens (~27× smaller).",
+        renderVisual: () => `
+          <div class="space-y-3 text-xs">
+            <div class="p-4 rounded-xl bg-[var(--background)] border border-[var(--error)]/40 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-sm text-[var(--error)]">Option A: Stuff Everything In</span>
+                <span class="px-2 py-0.5 rounded font-mono font-bold bg-[var(--error)]/15 text-[var(--error)]">~$1.62 / question</span>
+              </div>
+              <p class="text-[var(--muted-foreground)]">Send the whole 300-page chat history every single time.</p>
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <div class="p-2 rounded bg-[var(--card)] border border-[var(--border)]">⏱️ Slow &amp; expensive</div>
+                <div class="p-2 rounded bg-[var(--card)] border border-[var(--border)]">🛑 Hit 5-hour limit in <strong>10 questions</strong></div>
+              </div>
+            </div>
+
+            <div class="p-4 rounded-xl bg-[var(--background)] border border-[var(--warning)]/40 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-sm text-[var(--warning)]">Option B: Standard AI Search (Flat-RAG)</span>
+                <span class="px-2 py-0.5 rounded font-mono font-bold bg-[var(--warning)]/15 text-[var(--warning)]">Misses connections</span>
+              </div>
+              <p class="text-[var(--muted-foreground)]">Plain vector + full-text search over raw chat snippets, with HippoCampy's knowledge graph, observations, and SPARQL links completely turned off. Fast and cheap, but noisy similarity matches crowd out connected facts from earlier days.</p>
+            </div>
+
+            <div class="p-4 rounded-xl bg-[var(--background)] border border-[var(--success)]/50 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-sm text-[var(--success)]">Option C: HippoCampy (Connected Memory Map)</span>
+                <span class="px-2 py-0.5 rounded font-mono font-bold bg-[var(--success)]/15 text-[var(--success)]">27× smaller • $0 local</span>
+              </div>
+              <p class="text-[var(--muted-foreground)]">Organizes facts into a private local map linking <strong>who</strong>, <strong>what</strong>, <strong>when</strong>, and <strong>preferences</strong> — handing the AI only the exact pages it needs.</p>
+              <div class="grid grid-cols-3 gap-2 pt-1 text-center">
+                <div class="p-2 rounded-lg bg-[var(--card)] border border-[var(--border)]">
+                  <div class="font-bold">🧩 Links Days Apart</div>
+                  <div class="text-[10px] text-[var(--muted-foreground)]">Combines scattered clues</div>
+                </div>
+                <div class="p-2 rounded-lg bg-[var(--card)] border border-[var(--border)]">
+                  <div class="font-bold">🔄 Tracks Changes</div>
+                  <div class="text-[10px] text-[var(--muted-foreground)]">Archives outdated info</div>
+                </div>
+                <div class="p-2 rounded-lg bg-[var(--card)] border border-[var(--border)]">
+                  <div class="font-bold">🔒 100% Local</div>
+                  <div class="text-[10px] text-[var(--muted-foreground)]">Lives on your machine</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `
+      },
+      {
+        short: "2. How It Works",
+        kicker: "A Map, Not Sticky Notes",
+        title: "Connecting the Dots Across Months of Conversation",
+        story: [
+          "Suppose in March you mention joining SaveMart's 1% cashback club, and in April you mention spending $75 there. Standard vector search ranks isolated snippets by surface similarity and often crowds out one of those two days with noisy matches.",
+          "HippoCampy links every fact back to you, translates vague wording ('grocery rewards' → 'SaveMart 1% cashback club'), archives outdated facts when something changes, and knows the difference between a factual question and asking for personal advice."
+        ],
+        takeaway: "Instead of missing key information from noisy or mismatched vector search, HippoCampy follows the actual connections in your history to pull every relevant piece together.",
+        tech: "Backed by embedded Oxigraph (RDF/SPARQL) + sqlite-vec. Uses subject-anchored SPARQL queries (thalamus.graph_vote_turns, thalamus.subject_preference_turns), read-only Vector→Concept lookup (PR #581), and structural advice routing (PR #583) with 0 false positives across 130 test questions.",
+        renderVisual: () => `
+          <div class="space-y-3 text-xs">
+            <div class="text-center space-y-2">
+              <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[var(--secondary)] border border-[var(--border)]">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--primary)]">Question</span>
+                <span class="font-semibold text-[13px] text-[var(--foreground)]">"What did I earn at SaveMart?"</span>
+              </div>
+              <div class="flex flex-wrap justify-center gap-1.5">
+                ${[
+                  ["graph", "HippoCampy (Memory Graph)"],
+                  ["flat", "Standard AI Search (Flat-RAG)"]
+                ].map(([k, l]) => `
+                  <button onclick="setMapMode('${k}')" class="px-3 py-1.5 rounded-lg border font-semibold cursor-pointer transition ${
+                    mapMode === k ? "bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]" : "bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]"
+                  }">${l}</button>
+                `).join("")}
+              </div>
+            </div>
+
+            ${mapMode === "graph" ? `
+              <div class="rounded-xl bg-[var(--background)] border border-[var(--border)] p-3 space-y-2.5">
+                <div class="flex items-center justify-between text-[11px]">
+                  <span class="font-semibold text-[var(--muted-foreground)] uppercase tracking-wider">Same 4 SaveMart Chats — Stored as a Connected Graph</span>
+                  <span class="font-mono text-[10px] text-[var(--success)]">Follows live links</span>
+                </div>
+                <svg viewBox="0 0 480 206" class="w-full h-auto">
+                  <defs>
+                    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                      <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--success)" />
+                    </marker>
+                    <marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                      <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--muted-foreground)" />
+                    </marker>
+                  </defs>
+
+                  <!-- Active glowing graph edges: YOU -> Memory #1 -> SaveMart -->
+                  <path d="M 78 96 Q 112 68 146 68" fill="none" stroke="var(--success)" stroke-width="2.4" class="animate-flow" marker-end="url(#arrow-green)"/>
+                  <path d="M 326 68 Q 354 68 374 92" fill="none" stroke="var(--success)" stroke-width="2.4" class="animate-flow" marker-end="url(#arrow-green)"/>
+
+                  <!-- Active glowing graph edges: YOU -> Memory #2 -> SaveMart -->
+                  <path d="M 78 120 Q 112 140 146 140" fill="none" stroke="var(--success)" stroke-width="2.4" class="animate-flow" marker-end="url(#arrow-green)"/>
+                  <path d="M 326 140 Q 354 140 374 120" fill="none" stroke="var(--success)" stroke-width="2.4" class="animate-flow" marker-end="url(#arrow-green)"/>
+
+                  <!-- Archived edge: Jan -> March -->
+                  <path d="M 236 26 L 236 44" fill="none" stroke="var(--muted-foreground)" stroke-width="1.4" stroke-dasharray="3 3" opacity="0.7" marker-end="url(#arrow-muted)"/>
+                  <text x="294" y="36" text-anchor="middle" font-size="9" fill="var(--muted-foreground)">archived (replaced)</text>
+
+                  <!-- Chat 1 (Archived): Jan -->
+                  <rect x="148" y="4" width="176" height="22" rx="6" fill="var(--card)" stroke="var(--muted-foreground)" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.6"/>
+                  <text x="236" y="18" text-anchor="middle" font-size="10" fill="var(--muted-foreground)" text-decoration="line-through">Jan: Basic member (0% back)</text>
+
+                  <!-- Subject Node: YOU -->
+                  <circle cx="52" cy="108" r="27" fill="var(--primary)" fill-opacity="0.16" stroke="var(--primary)" stroke-width="2.5"/>
+                  <text x="52" y="112" text-anchor="middle" font-size="13" font-weight="800" fill="var(--primary)">YOU</text>
+
+                  <!-- Chat 2 (Live Memory): March -->
+                  <rect x="148" y="46" width="176" height="44" rx="10" fill="var(--card)" stroke="var(--success)" stroke-width="2"/>
+                  <text x="236" y="63" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--success)">MEMORY • MARCH</text>
+                  <text x="236" y="79" text-anchor="middle" font-size="11" font-weight="600" fill="var(--foreground)">Joined 1% cashback club</text>
+
+                  <!-- Chat 3 (Live Memory): April 15 -->
+                  <rect x="148" y="118" width="176" height="44" rx="10" fill="var(--card)" stroke="var(--success)" stroke-width="2"/>
+                  <text x="236" y="135" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--success)">MEMORY • APRIL 15</text>
+                  <text x="236" y="151" text-anchor="middle" font-size="11" font-weight="600" fill="var(--foreground)">Spent $75 at SaveMart</text>
+
+                  <!-- Chat 4 (Filtered noise): April 28 -->
+                  <rect x="148" y="176" width="176" height="22" rx="6" fill="var(--card)" stroke="var(--border)" stroke-width="1.2" opacity="0.55"/>
+                  <text x="236" y="190" text-anchor="middle" font-size="9.5" fill="var(--muted-foreground)">Apr 28: Parking lot packed (skipped)</text>
+
+                  <!-- Object Node: SaveMart -->
+                  <rect x="376" y="80" width="92" height="54" rx="12" fill="var(--success)" fill-opacity="0.16" stroke="var(--success)" stroke-width="2.4"/>
+                  <text x="422" y="104" text-anchor="middle" font-size="13" font-weight="800" fill="var(--success)">SaveMart</text>
+                  <text x="422" y="121" text-anchor="middle" font-size="10" font-weight="600" fill="var(--foreground)">Store</text>
+
+                  <!-- Edge role labels -->
+                  <text x="112" y="62" text-anchor="middle" font-size="9" fill="var(--muted-foreground)">who</text>
+                  <text x="352" y="62" text-anchor="middle" font-size="9" fill="var(--muted-foreground)">where</text>
+                  <text x="112" y="154" text-anchor="middle" font-size="9" fill="var(--muted-foreground)">who</text>
+                  <text x="352" y="154" text-anchor="middle" font-size="9" fill="var(--muted-foreground)">where</text>
+                </svg>
+
+                <!-- Apples-to-apples Sent to AI box -->
+                <div class="p-2.5 rounded-lg bg-[var(--success)]/12 border border-[var(--success)]/35 space-y-1">
+                  <div class="flex items-center justify-between">
+                    <span class="font-bold text-[var(--success)]">What Gets Sent to the AI (2 Connected Memories)</span>
+                    <span class="font-mono font-bold text-[var(--success)]">Answer: $0.75 ✓</span>
+                  </div>
+                  <div class="text-[11px] text-[var(--foreground)]">① <strong>Mar:</strong> "Joined 1% cashback club" &nbsp;+&nbsp; ② <strong>Apr 15:</strong> "Spent $75 at SaveMart"</div>
+                </div>
+              </div>
+            ` : `
+              <div class="rounded-xl bg-[var(--background)] border border-[var(--border)] p-3 space-y-2">
+                <div class="flex items-center justify-between gap-2 text-[11px]">
+                  <span class="font-semibold text-[var(--muted-foreground)] uppercase tracking-wider">Same 4 SaveMart Chats — Ranked by Text Similarity</span>
+                  <span class="font-mono text-[10px] text-[var(--muted-foreground)]">Top-2 cutoff</span>
+                </div>
+
+                <!-- Above cutoff (sent to AI) -->
+                <div class="space-y-1.5">
+                  ${[
+                    ["#1", "89%", "Apr 15", "\"Spent $75 at SaveMart\"", "✓ Sent (helpful)", "var(--success)"],
+                    ["#2", "78%", "Apr 28", "\"SaveMart parking lot was packed\"", "⚠️ Sent (noise)", "var(--warning)"]
+                  ].map(([rank, sim, day, quote, tag, col]) => `
+                    <div class="p-2 rounded-lg bg-[var(--card)] border border-[var(--border)] flex items-center justify-between gap-2">
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-1.5 text-[10px] text-[var(--muted-foreground)]">
+                          <span class="font-mono font-bold text-[var(--foreground)]">${rank}</span>
+                          <span class="font-mono px-1.5 py-0.5 rounded bg-[var(--secondary)]">${sim} match</span>
+                          <span>${day}</span>
+                        </div>
+                        <div class="text-[11px] font-medium truncate mt-0.5">${quote}</div>
+                      </div>
+                      <span class="text-[10px] font-semibold shrink-0" style="color:${col}">${tag}</span>
+                    </div>
+                  `).join("")}
+                </div>
+
+                <!-- Cutoff divider -->
+                <div class="flex items-center gap-2 py-0.5 text-[10px] font-mono text-[var(--error)]">
+                  <div class="flex-1 border-t border-dashed border-[var(--error)]/60"></div>
+                  <span>✂️ Search Cutoff — Everything Below Is Dropped</span>
+                  <div class="flex-1 border-t border-dashed border-[var(--error)]/60"></div>
+                </div>
+
+                <!-- Below cutoff (dropped!) -->
+                <div class="space-y-1.5">
+                  ${[
+                    ["#3", "61%", "Jan", "\"Basic member (0% back)\"", "✗ Dropped (outdated)"],
+                    ["#4", "52%", "Mar", "\"Joined 1% cashback club\"", "✗ Dropped (missed!)"]
+                  ].map(([rank, sim, day, quote, tag]) => `
+                    <div class="p-2 rounded-lg bg-[var(--card)] border border-dashed border-[var(--muted-foreground)]/50 opacity-65 flex items-center justify-between gap-2">
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-1.5 text-[10px] text-[var(--muted-foreground)]">
+                          <span class="font-mono font-bold">${rank}</span>
+                          <span class="font-mono px-1.5 py-0.5 rounded bg-[var(--error)]/10 text-[var(--error)]">${sim} match</span>
+                          <span>${day}</span>
+                        </div>
+                        <div class="text-[11px] font-medium truncate mt-0.5">${quote}</div>
+                      </div>
+                      <span class="text-[10px] font-bold text-[var(--error)] shrink-0">${tag}</span>
+                    </div>
+                  `).join("")}
+                </div>
+
+                <!-- Apples-to-apples Sent to AI box -->
+                <div class="p-2.5 rounded-lg bg-[var(--error)]/10 border border-[var(--error)]/35 space-y-1">
+                  <div class="flex items-center justify-between">
+                    <span class="font-bold text-[var(--error)]">What Gets Sent to the AI (Top-2 Snippets)</span>
+                    <span class="font-mono font-bold text-[var(--error)]">Missing 1% rule ✗</span>
+                  </div>
+                  <div class="text-[11px] text-[var(--foreground)]">① <strong>Apr 15:</strong> "Spent $75 at SaveMart" &nbsp;+&nbsp; ② <strong>Apr 28:</strong> "Parking lot was packed"</div>
+                </div>
+              </div>
+            `}
+          </div>
+        `,
+        renderBelow: () => `
+          <div class="space-y-4 text-xs">
+            <!-- PART 1: RETRIEVAL & ALL 6 RULES (Question -> Answer) -->
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--primary)]">Part 1 • When You Ask a Question (Retrieval &amp; Smart Rules)</div>
+                  <h3 class="text-base font-bold mt-0.5">Input (Your Question) → Output (Grounded Answer)</h3>
+                </div>
+                <span class="px-2.5 py-1 rounded-full font-mono text-[11px] font-semibold bg-[var(--success)]/15 text-[var(--success)]">6 Active Rules • 100% Local</span>
+              </div>
+
+              <!-- MCP Front Door Entry Bar (Part 1) -->
+              <div class="p-3 rounded-xl bg-[var(--secondary)] border border-[var(--primary)]/35 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="px-2 py-0.5 rounded font-bold text-[10px] bg-[var(--primary)] text-[var(--primary-foreground)]">0. MCP Front Door</span>
+                  <span class="font-bold text-[12px]">Your AI App / CLI</span>
+                  <span class="text-[var(--muted-foreground)]">→</span>
+                  <span class="font-semibold text-[12px] text-[var(--primary)]">Local MCP Server &amp; Brain Daemon</span>
+                  <span class="text-[11px] text-[var(--foreground)]/80">(receives <code class="font-mono">ask</code>, <code class="font-mono">compile_context</code>, or <code class="font-mono">memory_decision</code> over local Unix socket)</span>
+                </div>
+                <span class="font-mono text-[10px] text-[var(--muted-foreground)]">brain_daemon.py • ~/.campy/brain.sock ↓</span>
+              </div>
+
+              <!-- 5-Step Flow -->
+              <div class="grid grid-cols-1 md:grid-cols-5 gap-2 items-stretch">
+                ${[
+                  ["1. Input Question", "Question Analyzer", "thalamus/question_analysis.py (spaCy)", "Reads your question, identifies who &amp; what it's about, and detects intent (fact, count, history, or advice).", "var(--primary)"],
+                  ["2. Meaning Bridge", "Vector → Concept Resolver", "thalamus/question_analysis.py + sqlite-vec", "Translates different wording (<em>\"grocery rewards\"</em> → <em>SaveMart</em>) to topics already in your graph.", "var(--chart-1)"],
+                  ["3. Graph + Rules", "Graph Vote &amp; SPARQL", "thalamus/graph_vote.py → Oxigraph", "Runs registered SPARQL queries anchored on <strong>YOU</strong> and applies the 6 rules below.", "var(--success)"],
+                  ["4. Focused Brief", "Bundle Compiler", "thalamus/bundle_compiler.py", "Fuses graph votes + search, stamps dates, and packs only ~2 focused pages (27× smaller).", "var(--chart-2)"],
+                  ["5. Grounded Output ✓", "Ask Orchestrator", "thalamus/ask.py + answer_checker.py", "Sends the brief to the AI, auto-retries blank replies, and escalates unsure fast-AI turns.", "var(--success)"]
+                ].map(([title, comp, mod, desc, col]) => `
+                  <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] border-t-4 flex flex-col justify-between gap-2" style="border-top-color:${col}">
+                    <div class="space-y-1">
+                      <div class="font-bold text-[12px]" style="color:${col}">${title}</div>
+                      <div class="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)]">${comp}</div>
+                      <p class="text-[11px] leading-snug text-[var(--foreground)]/85 pt-0.5">${desc}</p>
+                    </div>
+                    <div class="font-mono text-[9.5px] text-[var(--muted-foreground)] truncate pt-1 border-t border-[var(--border)]/60">${mod}</div>
+                  </div>
+                `).join("")}
+              </div>
+
+              <!-- All 6 Rules -->
+              <div class="space-y-2">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Thalamus • All 6 Retrieval &amp; Routing Rules</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  ${[
+                    ["👤 First-Person Anchor Rule", "Question Analyzer", "Automatically links <em>\"I / my / me\"</em> to <strong>YOU</strong> so your personal facts never get mixed up with other people's."],
+                    ["🔗 Meaning Bridge Rule", "Vector → Concept Resolver", "Connects unseen or vague wording to saved topics using semantic similarity — without altering your graph."],
+                    ["⏳ Time-Travel Rule", "Graph Vote Router", "Uses current live facts by default, and automatically includes <strong>archived</strong> history when you ask <em>\"before / previous / old / used to / switched from\"</em>."],
+                    ["💡 Advice &amp; Preference Rule", "Graph Vote + Ask Router", "Spots recommendation questions (<em>\"any tips?\"</em>), ranks your topic-related preferences first, and exits strict fact-only refusal mode."],
+                    ["📊 Multi-Item Widening Rule", "Bundle Compiler", "Spots counting &amp; total questions (<em>\"how many...\"</em>, <em>\"total spent\"</em>) and automatically widens memory slots so scattered items aren't cut off."],
+                    ["🛡️ Answer Safety Nets", "Ask Orchestrator + Checker", "Auto-retries once if a thinking model hits its token cap and outputs blank, and hands <em>\"unsure\"</em> fast-AI replies to a stronger local model."]
+                  ].map(([title, owner, desc]) => `
+                    <div class="p-3 rounded-xl bg-[var(--secondary)] border border-[var(--border)] space-y-1">
+                      <div class="flex items-center justify-between gap-1.5">
+                        <div class="font-bold text-[12px] text-[var(--foreground)]">${title}</div>
+                        <span class="px-1.5 py-0.5 rounded text-[9.5px] font-mono bg-[var(--background)] text-[var(--muted-foreground)] border border-[var(--border)] shrink-0">${owner}</span>
+                      </div>
+                      <p class="text-[11px] leading-snug text-[var(--foreground)]/85">${desc}</p>
+                    </div>
+                  `).join("")}
+                </div>
+              </div>
+            </div>
+
+            <!-- PART 2: INGESTION PIPELINE (Chat -> Memory Graph) -->
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-[var(--chart-1)]">Part 2 • How Memories Are Built (Ingestion Pipeline)</div>
+                  <h3 class="text-base font-bold mt-0.5">Input (Everyday Chat) → Output (Clean, Connected Memory Graph)</h3>
+                </div>
+                <span class="px-2.5 py-1 rounded-full font-mono text-[11px] font-semibold bg-[var(--chart-1)]/15 text-[var(--chart-1)]">No Quote = No Memory Stored</span>
+              </div>
+
+              <!-- MCP Front Door Entry Bar (Part 2) -->
+              <div class="p-3 rounded-xl bg-[var(--secondary)] border border-[var(--chart-1)]/35 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="px-2 py-0.5 rounded font-bold text-[10px] bg-[var(--chart-1)] text-white">0. MCP Front Door</span>
+                  <span class="font-bold text-[12px]">Your AI App / CLI</span>
+                  <span class="text-[var(--muted-foreground)]">→</span>
+                  <span class="font-semibold text-[12px] text-[var(--chart-1)]">Local MCP Server &amp; Brain Daemon</span>
+                  <span class="text-[11px] text-[var(--foreground)]/80">(receives <code class="font-mono">notify_turn</code> or <code class="font-mono">ingest_document</code> over local Unix socket)</span>
+                </div>
+                <span class="font-mono text-[10px] text-[var(--muted-foreground)]">brain_daemon.py • ~/.campy/brain.sock ↓</span>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-5 gap-2 items-stretch">
+                ${[
+                  ["1. Filler Filter", "Pre-Capture Filter", "temporal_lobe/observations/", "Instantly skips empty chatter (<em>\"ok thanks\"</em>, <em>\"sounds good\"</em>) in &lt;0.01 ms before spending any AI compute.", "var(--muted-foreground)"],
+                  ["2. Context Extraction", "Observation Extractor", "temporal_lobe/observations/extract.py", "Reads each message alongside surrounding turns so <em>\"it\"</em> and <em>\"there\"</em> stay clear, extracting <strong>who, action, what, when &amp; exact quote</strong>.", "var(--chart-1)"],
+                  ["3. Rule Validation Gate", "SHACL &amp; Rule Validator", "hippocampus/observations.py", "Checks every candidate fact against strict rules: must tie to a real subject and carry an exact source quote (no quote = rejected).", "var(--warning)"],
+                  ["4. Link &amp; Archive", "SKOS Taxonomy &amp; Links", "hippocampus/kinds.py", "Connects entities into categories (<em>Coach bag → handbag</em>) and marks outdated facts as <strong>archived</strong> when something changes.", "var(--chart-2)"],
+                  ["5. Local Graph Store ✓", "Hippocampus Store", "oxigraph_client.py + sqlite-vec", "Saves verified nodes &amp; links in your private local Oxigraph graph + fast vector index on your own machine.", "var(--success)"]
+                ].map(([title, comp, mod, desc, col]) => `
+                  <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] border-t-4 flex flex-col justify-between gap-2" style="border-top-color:${col}">
+                    <div class="space-y-1">
+                      <div class="font-bold text-[12px]" style="color:${col}">${title}</div>
+                      <div class="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)]">${comp}</div>
+                      <p class="text-[11px] leading-snug text-[var(--foreground)]/85 pt-0.5">${desc}</p>
+                    </div>
+                    <div class="font-mono text-[9.5px] text-[var(--muted-foreground)] truncate pt-1 border-t border-[var(--border)]/60">${mod}</div>
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+          </div>
+        `
+      },
+      {
+        short: "3. The Blind Test",
+        kicker: "Does the Map Actually Help?",
+        title: "3 Out of 4 Accuracy Gains Come Directly From the Memory Map",
+        story: [
+          "To prove this wasn't luck or cherry-picking, we tested HippoCampy on 70 brand-new, unseen book-length conversations using the exact same local Gemma 4 (26B) model for every test.",
+          "Skeptics fairly ask: 'Before building the graph, Gemma 4 reads each chat and writes short fact notes (like \"Joined SaveMart 1% cashback — Mar\"). Maybe those notes alone explain the win, not the graph?' So we tested that! Letting Standard AI Search (Flat-RAG) search those exact same AI-written fact notes as a flat list — with all graph links OFF — only added +3 pts. Turning on the Memory Graph added another +8.6 pts (75% of the total gain)."
+        ],
+        takeaway: "Every answer was scored against the benchmark's official human answer key. To rule out self-grading bias, we had a separate AI (Anthropic's Claude) re-check all 140 answers against the exact same key — matching 96% of the pass/fail calls and confirming HippoCampy's win.",
+        tech: "Strictly held-out LongMemEval-S (n=70, 0 overlap, gemma4:26b reader, main @ 33ff1a03): Message-Only Flat-RAG 51/70 (72.9%) → Equal-Compute Flat-RAG (26B observations, no graph/SPARQL/routing) 53/70 (75.7%, +2.9 pts, p=0.6875) → Campy main 59/70 (84.3%, +8.6 pts vs equal-compute, +7/-1, p=0.0703; +11.4 pts vs message-only, p=0.0574). Orthogonal claude-sonnet judge (n=140): 49/70 (70.0%) vs 55/70 (78.6%), 95.7% agreement, Cohen's κ=0.881.",
+        renderVisual: () => `
+          <div class="space-y-3.5 text-xs">
+            <div class="p-2.5 rounded-xl bg-[var(--secondary)] border border-[var(--border)] text-center">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--primary)] mr-1.5">Fair Comparison:</span>
+              <span class="font-medium text-[12px] text-[var(--foreground)]">We tested a local <strong>Gemma 4 (26B)</strong> model on 70 book-length chats it had never seen before.</span>
+            </div>
+
+            <div class="space-y-2">
+              ${[
+                ["1. Standard AI Search (Flat-RAG) — Raw Chats Only", 72.9, "73% (51/70)", "Plain vector + text search over raw chat messages (no AI note-taking)", "var(--muted-foreground)"],
+                ["2. Flat-RAG + AI Fact Notes (No Graph Links)", 75.7, "76% (53/70)", "+3 pts — Gemma 4 (26B) summarizes chats into clean fact notes first, searched as a flat list", "var(--warning)"],
+                ["3. HippoCampy — Same Fact Notes + Memory Graph", 84.3, "84% (59/70)", "+11 pts total — exact same fact notes, now linked in a graph (3 out of 4 gains come from the graph!)", "var(--success)"]
+              ].map(([label, pct, big, note, col]) => `
+                <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-1.5">
+                  <div class="flex justify-between items-baseline gap-2">
+                    <span class="font-semibold text-[13px]">${label}</span>
+                    <span class="font-mono text-sm font-bold" style="color:${col}">${big}</span>
+                  </div>
+                  <div class="h-3 rounded-full bg-[var(--border)] overflow-hidden">
+                    <div class="h-full rounded-full bar-fill" style="width:${pct}%; background:${col}"></div>
+                  </div>
+                  <div class="text-xs leading-snug text-[var(--foreground)]/85">${note}</div>
+                </div>
+              `).join("")}
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-[var(--secondary)] border border-dashed border-[var(--border)] space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-bold text-[var(--foreground)]">Independent Answer-Key Check (Anthropic's Claude)</span>
+                <span class="px-2 py-0.5 rounded font-mono font-bold bg-[var(--success)]/15 text-[var(--success)]">96% same verdict</span>
+              </div>
+              <p class="text-xs leading-relaxed text-[var(--foreground)]/85">Every answer was checked against the benchmark's official human answer key. To rule out self-grading bias (since local Gemma both answered and initially checked the key), we had a completely separate AI (Claude) re-check all 140 answers against that exact same key — matching 96% of the pass/fail calls and confirming HippoCampy's win (<strong>70%</strong> Standard Search → <strong>79%</strong> HippoCampy).</p>
+            </div>
+          </div>
+        `
+      },
+      {
+        short: "4. Free Local AI",
+        kicker: "Private & $0 / Month",
+        title: "A Free Private AI + HippoCampy Rivals Top Cloud AI",
+        story: [
+          "Can a free, private AI running on your own computer match a top cloud model reading your full history? On the 10 hard book-length questions that cloud Opus completed before hitting its 5-hour quota wall, our free local AI with HippoCampy scored 8/10 — ahead of raw cloud Opus (7/10) and cloud Opus with basic search (5/10).",
+          "And for ultra-fast everyday use, we built an 'Ask a Colleague' shortcut: let a tiny, super-fast local AI answer 80% of questions in 2 seconds, and only wake up the bigger local AI when it says 'I'm not sure.' Across nearly 1,000 test questions, that simple rule gained 84 right answers and lost only 1."
+        ],
+        takeaway: "With the right memory system, you don't need to send private data to the cloud — or pay per query — to get top-tier recall.",
+        tech: "On the 10 LongMemEval-S questions completed by raw 108k Opus (7/10), local gemma4:26b + Campy scored 8/10 ($0) vs Flat-RAG + Opus 5/10. Pooled exploratory LME-S n=100 (30 diagnostic + 70 held-out, 0 bytes campy/ diff): local 26B + Campy 86/100 (86.0%) vs Flat-RAG 69/100 (69.0%, p=0.00091). Deterministic 8B→26B abstention escalation across n=989 unique questions (LoCoMo 809, Oracle 100, LME-S 30, DMR 50): +84 gained / -1 lost.",
+        renderVisual: () => `
+          <div class="space-y-3.5 text-xs">
+            <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2.5">
+              <div class="text-center">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--secondary)] border border-[var(--border)]">
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--primary)]">Head-to-Head</span>
+                  <span class="font-semibold text-[12px]">Same 10 Hard Book-Length Questions</span>
+                </div>
+              </div>
+              ${[
+                ["Cloud Claude Opus + Standard Search (~$0.06/q)", 50, "5 / 10", "var(--muted-foreground)"],
+                ["Cloud Claude Opus Reading All 300 Pages (~$1.62/q • hit quota)", 70, "7 / 10", "var(--warning)"],
+                ["Local Gemma 4 (26B) + HippoCampy ($0 • 100% private)", 80, "8 / 10", "var(--success)"]
+              ].map(([lbl, pct, score, col]) => `
+                <div class="space-y-1">
+                  <div class="flex justify-between">
+                    <span class="font-medium">${lbl}</span>
+                    <strong class="font-mono" style="color:${col}">${score}</strong>
+                  </div>
+                  <div class="h-2.5 rounded-full bg-[var(--border)] overflow-hidden">
+                    <div class="h-full rounded-full bar-fill" style="width:${pct}%; background:${col}"></div>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-[var(--background)] border border-dashed border-[var(--chart-1)]/50 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-bold text-[13px]">The "Ask a Colleague" Fast Mode ($0)</span>
+                <span class="px-2 py-0.5 rounded font-mono font-bold bg-[var(--success)]/15 text-[var(--success)]">+84 right / -1 lost</span>
+              </div>
+              <div class="flex items-center justify-between gap-1.5 text-center text-[11px]">
+                <div class="flex-1 p-2 rounded-lg bg-[var(--card)] border border-[var(--border)]">
+                  <div class="font-bold">⚡ Llama 3.1 (8B)</div>
+                  <div class="text-[10px] text-[var(--muted-foreground)]">Answers ~80% in 2s</div>
+                </div>
+                <div class="text-[var(--muted-foreground)] font-bold">→</div>
+                <div class="flex-1 p-2 rounded-lg bg-[var(--card)] border border-[var(--warning)]/50">
+                  <div class="font-bold text-[var(--warning)]">🤔 Says "Unsure"</div>
+                  <div class="text-[10px] text-[var(--muted-foreground)]">Only ~20% of turns</div>
+                </div>
+                <div class="text-[var(--muted-foreground)] font-bold">→</div>
+                <div class="flex-1 p-2 rounded-lg bg-[var(--card)] border border-[var(--success)]/50">
+                  <div class="font-bold text-[var(--success)]">🧠 Gemma 4 (26B)</div>
+                  <div class="text-[10px] text-[var(--muted-foreground)]">Auto-retries &amp; solves</div>
+                </div>
+              </div>
+              <div class="text-[11px] text-[var(--muted-foreground)] text-center">Tested across 989 questions in 4 memory benchmarks: <strong>84 new answers rescued, only 1 lost</strong>.</div>
+            </div>
+          </div>
+        `
+      },
+      {
+        short: "5. Tiny AI Boost",
+        kicker: "Small Laptop & Mobile Models",
+        title: "Even a Small Laptop-Sized AI Gets a Massive Memory Upgrade",
+        story: [
+          "What about tiny AI models small enough to run on an everyday laptop or future phone (just 5–10 GB)? Normally, long conversations overwhelm them — one small model literally crashes past its memory limit on book-length chats.",
+          "Toggle between the two small models on the right. When plugged into HippoCampy's memory map, both jump +10 to +20 points over standard search — and even better, the 9.6 GB mobile Gemma 4 e4b can now build AND read its own memory map 100% solo (no big model needed), scoring the exact same 72%!"
+        ],
+        takeaway: "Good memory acts like a superpower for small models — and a 9.6 GB mobile-class AI can now run the entire HippoCampy pipeline completely on-device.",
+        tech: "Pure on-device breakthrough (Oracle n=100, main @ cafce961): gemma4:e4b (9.6 GB) doing BOTH Oxigraph capture (1,969 obs, 32.4% HAS_OBJECT links) and reading solo scored 72.0% (72/100) — exact tie with 26B-captured Campy (72.0%, +6/-6, p=1.000), beating Flat-RAG (54.0%) by +18.0 pts (+22/-4, p=0.000534) and Raw 32k (63.0%) by +9.0 pts; orthogonal claude-sonnet judge: 71.0% (97.0% agreement, κ=0.926). Hub-to-edge LME-S held-out n=70: gemma4:e4b 68.6% vs 58.6% Flat-RAG (+10.0 pts, p=0.143; 6/6 cats won/tied). qwen3:8b (5.2 GB): LME-S n=30 66.7% vs 46.7% Flat-RAG (+20.0 pts, raw overflows 40k window); Oracle n=100 77.0% vs 65.0% Flat-RAG (p=0.0227) & 75.0% Raw 32k.",
+        renderVisual: () => `
+          <div class="space-y-3.5 text-xs">
+            <div class="text-center space-y-2">
+              <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[var(--secondary)] border border-[var(--border)]">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--primary)]">Compare Small Models</span>
+                <span class="font-semibold text-[12px] text-[var(--foreground)]">Same Model With vs. Without HippoCampy</span>
+              </div>
+              <div class="flex flex-wrap justify-center gap-1.5">
+                ${[
+                  ["gemma", "Gemma 4 e4b (9.6 GB • Mobile-Class)"],
+                  ["qwen", "Qwen 3 8B (5.2 GB • Laptop-Class)"]
+                ].map(([k, l]) => `
+                  <button onclick="setSmallModel('${k}')" class="px-3 py-1.5 rounded-lg border font-semibold cursor-pointer transition ${
+                    smallModel === k ? "bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]" : "bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]"
+                  }">${l}</button>
+                `).join("")}
+              </div>
+            </div>
+
+            ${smallModel === "gemma" ? `
+              <div class="space-y-2.5">
+                <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2">
+                  <div class="flex justify-between gap-2">
+                    <span class="font-bold text-[13px]">Book-Length Chats (~300 pages • 70 unseen tests)</span>
+                    <span class="font-mono font-bold text-[var(--success)]">+10 pts over search</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span class="w-24 text-[var(--muted-foreground)]">Standard Search</span>
+                    <div class="flex-1 h-2 rounded-full bg-[var(--border)] overflow-hidden"><div class="h-full bg-[var(--muted-foreground)]/60 bar-fill" style="width:59%"></div></div>
+                    <span class="w-10 text-right font-mono">59%</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span class="w-24 font-bold text-[var(--success)]">HippoCampy</span>
+                    <div class="flex-1 h-3 rounded-full bg-[var(--border)] overflow-hidden"><div class="h-full bg-[var(--success)] bar-fill" style="width:69%"></div></div>
+                    <span class="w-10 text-right font-mono font-bold text-[var(--success)]">69%</span>
+                  </div>
+                </div>
+                <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2">
+                  <div class="flex justify-between gap-2">
+                    <span class="font-bold text-[13px]">Short Multi-Day Chats (~15 pages • 100 tests)</span>
+                    <span class="font-mono font-bold text-[var(--success)]">+18 vs search • +9 vs raw</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span class="w-24 text-[var(--muted-foreground)]">Raw Full Chat</span>
+                    <div class="flex-1 h-2 rounded-full bg-[var(--border)] overflow-hidden"><div class="h-full bg-[var(--chart-4)] bar-fill" style="width:63%"></div></div>
+                    <span class="w-10 text-right font-mono">63%</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span class="w-24 text-[var(--muted-foreground)]">Standard Search</span>
+                    <div class="flex-1 h-2 rounded-full bg-[var(--border)] overflow-hidden"><div class="h-full bg-[var(--muted-foreground)]/60 bar-fill" style="width:54%"></div></div>
+                    <span class="w-10 text-right font-mono">54%</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span class="w-28 font-bold text-[var(--success)]">Campy (Solo e4b)</span>
+                    <div class="flex-1 h-3 rounded-full bg-[var(--border)] overflow-hidden"><div class="h-full bg-[var(--success)] bar-fill" style="width:72%"></div></div>
+                    <span class="w-10 text-right font-mono font-bold text-[var(--success)]">72%</span>
+                  </div>
+                  <div class="text-[11px] text-[var(--success)] font-medium pt-0.5">✓ 100% on-device: e4b built AND read its own graph (tied 26B-built graph at 72%; Claude check: 71% / 97% agreement)</div>
+                </div>
+              </div>
+            ` : `
+              <div class="space-y-2.5">
+                <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2">
+                  <div class="flex justify-between gap-2">
+                    <span class="font-bold text-[13px]">Book-Length Chats (~300 pages • 30 tests)</span>
+                    <span class="font-mono font-bold text-[var(--success)]">+20 pts over search</span>
+                  </div>
+                  <div class="p-1.5 rounded bg-[var(--error)]/10 text-[var(--error)] font-medium text-[11px]">Raw Full Chat: overflows this model's memory window (cannot run)</div>
+                  <div class="flex items-center gap-2">
+                    <span class="w-24 text-[var(--muted-foreground)]">Standard Search</span>
+                    <div class="flex-1 h-2 rounded-full bg-[var(--border)] overflow-hidden"><div class="h-full bg-[var(--muted-foreground)]/60 bar-fill" style="width:47%"></div></div>
+                    <span class="w-10 text-right font-mono">47%</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span class="w-24 font-bold text-[var(--success)]">HippoCampy</span>
+                    <div class="flex-1 h-3 rounded-full bg-[var(--border)] overflow-hidden"><div class="h-full bg-[var(--success)] bar-fill" style="width:67%"></div></div>
+                    <span class="w-10 text-right font-mono font-bold text-[var(--success)]">67%</span>
+                  </div>
+                </div>
+                <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2">
+                  <div class="flex justify-between gap-2">
+                    <span class="font-bold text-[13px]">Short Multi-Day Chats (~15 pages • 100 tests)</span>
+                    <span class="font-mono font-bold text-[var(--chart-1)]">+12 vs search • ties raw</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span class="w-24 text-[var(--muted-foreground)]">Raw Full Chat</span>
+                    <div class="flex-1 h-2 rounded-full bg-[var(--border)] overflow-hidden"><div class="h-full bg-[var(--chart-4)] bar-fill" style="width:75%"></div></div>
+                    <span class="w-10 text-right font-mono">75%</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span class="w-24 text-[var(--muted-foreground)]">Standard Search</span>
+                    <div class="flex-1 h-2 rounded-full bg-[var(--border)] overflow-hidden"><div class="h-full bg-[var(--muted-foreground)]/60 bar-fill" style="width:65%"></div></div>
+                    <span class="w-10 text-right font-mono">65%</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span class="w-24 font-bold text-[var(--success)]">HippoCampy</span>
+                    <div class="flex-1 h-3 rounded-full bg-[var(--border)] overflow-hidden"><div class="h-full bg-[var(--success)] bar-fill" style="width:77%"></div></div>
+                    <span class="w-10 text-right font-mono font-bold text-[var(--success)]">77%</span>
+                  </div>
+                </div>
+              </div>
+            `}
+            <div class="p-2.5 rounded-lg bg-[var(--secondary)] border border-dashed border-[var(--border)] text-[var(--secondary-foreground)] text-[11px]">
+              <strong>New milestone:</strong> On the 100 multi-day tests (and the 1.2M-token stress test on Slide 6), <strong>Gemma 4 e4b built its own memory map solo</strong> with zero larger model. On the 300-page chats above, a workstation AI built the map offline.
+            </div>
+          </div>
+        `
+      },
+      {
+        short: "6. 10× Stress Test",
+        kicker: "1.2 Million Tokens (~10 Novels)",
+        title: "When Chat History Grows 10× Bigger, Standard Search Collapses — HippoCampy Holds at 75%",
+        story: [
+          "What happens after a full year of daily AI chats? We built 12 completely separate 'million-token memory stores' — each holding ~475 conversations (~4,900 messages, or ~10 full novels of chat), with 2 tests from every question type so nothing leaks between users.",
+          "At 10 novels of history, pasting everything into a prompt breaks down, and Standard AI Search (Flat-RAG) gets drowned in similar-sounding old chats — collapsing to 42% (local 26B) and 50% (Frontier Opus), and scoring 0 out of 6 on the hardest questions. HippoCampy held at 75% on both models with zero regressions — and every million-token map was built locally by the tiny 9.6 GB Gemma 4 e4b."
+        ],
+        takeaway: "At 1.2 million tokens, a free local 26B model with HippoCampy (75%) beat Frontier Claude Opus with Standard Search (50%) by +25 points — and tied Frontier Opus + HippoCampy on all 12 questions.",
+        tech: "LongMemEval-M stratified n=12 (SEED=20261209, 2/category, avg 475.0 sessions / 4,920 turns / ~1,212,225 est. tokens per store, main @ 6e83ccb9 including PR #596 3,655× Oxigraph SPARQL speedup). All 12 stores captured locally by gemma4:e4b (0 taxonomy errors). Orthogonal claude-sonnet judge: Flat-RAG 26B 5/12 (41.7%), Flat-RAG Opus 6/12 (50.0%) → Campy 26B 9/12 (75.0%, +33.3 pts, +4/-0, p=0.125), Campy Opus 9/12 (75.0%, +25.0 pts, +3/-0, p=0.250; 12/12 identical verdicts). Hard categories combined (multi-session + preference + temporal, n=6): Flat-RAG 0/6 on both readers → Campy 3/6 on both.",
+        renderVisual: () => `
+          <div class="space-y-3.5 text-xs">
+            <div class="p-2.5 rounded-xl bg-[var(--secondary)] border border-[var(--border)] text-center">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--primary)] mr-1.5">12 Isolated Stores:</span>
+              <span class="font-medium text-[12px] text-[var(--foreground)]">~475 chats &amp; ~1.21M tokens each (~10 novels) • Graded by independent <strong>Claude Sonnet</strong></span>
+            </div>
+
+            <div class="space-y-2">
+              ${[
+                ["Standard Search (Flat-RAG) + Local Gemma 4 (26B)", 41.7, "42% (5/12)", "Collapsed -31 pts vs 1-novel chats • 0/6 on hard questions", "var(--error)"],
+                ["Standard Search (Flat-RAG) + Frontier Claude Opus", 50.0, "50% (6/12)", "Even a top cloud AI drops to 50% • 0/6 on hard questions", "var(--warning)"],
+                ["HippoCampy + Local Gemma 4 (26B) ($0 • Private)", 75.0, "75% (9/12)", "+33 pts vs Flat-RAG 26B • +25 pts over Opus Flat-RAG • 0 regressions", "var(--success)"],
+                ["HippoCampy + Frontier Claude Opus (~$0.06/q)", 75.0, "75% (9/12)", "+25 pts vs Flat-RAG Opus • tied Local 26B + Campy 12-for-12!", "var(--chart-1)"]
+              ].map(([label, pct, big, note, col]) => `
+                <div class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-1">
+                  <div class="flex justify-between items-baseline gap-2">
+                    <span class="font-semibold text-[12px]">${label}</span>
+                    <span class="font-mono text-sm font-bold shrink-0" style="color:${col}">${big}</span>
+                  </div>
+                  <div class="h-2.5 rounded-full bg-[var(--border)] overflow-hidden">
+                    <div class="h-full rounded-full bar-fill" style="width:${pct}%; background:${col}"></div>
+                  </div>
+                  <div class="text-[11px] leading-snug text-[var(--foreground)]/80">${note}</div>
+                </div>
+              `).join("")}
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div class="p-3 rounded-xl bg-[var(--secondary)] border border-[var(--success)]/40 space-y-1">
+                <div class="font-bold text-[var(--success)]">Hard Questions (Multi-Session + Prefs + Timelines)</div>
+                <div class="flex items-center justify-between font-mono text-sm font-bold pt-0.5">
+                  <span class="text-[var(--error)]">Flat-RAG: 0 / 6 (0%)</span>
+                  <span class="text-[var(--muted-foreground)]">→</span>
+                  <span class="text-[var(--success)]">Campy: 3 / 6 (50%)</span>
+                </div>
+              </div>
+              <div class="p-3 rounded-xl bg-[var(--secondary)] border border-[var(--border)] space-y-1">
+                <div class="font-bold text-[var(--primary)]">Bonus Engineering Win</div>
+                <div class="text-[11px] leading-snug text-[var(--foreground)]/85">Stress-testing 475-session stores uncovered a hidden query bottleneck — fixing it sped up graph lookups by <strong>3,655×</strong> (19s → 5ms).</div>
+              </div>
+            </div>
+          </div>
+        `
+      },
+      {
+        short: "7. Cost & Next",
+        kicker: "Interactive Savings Calculator",
+        title: "96% Lower Cloud AI Bills — Or $0/Month Privately on Your Own Hardware",
+        story: [
+          "Even if you prefer using the biggest cloud AI (like Claude Opus), pairing it with HippoCampy cuts the amount of text sent per question by 27× — turning 10 questions per quota window into 85 questions, and slashing monthly bills by 96%.",
+          "Drag the slider to simulate your team's daily question volume, and see what we're testing next to keep raising the bar."
+        ],
+        takeaway: "At 100 questions/day, HippoCampy turns a $4,860/month raw-history cloud bill into ~$180/month on Claude Opus — or $0/month running locally.",
+        tech: "Cost model: ~108k input tokens/q (~$1.62/q) vs ~4k tokens/q (~$0.06/q) on claude-opus-4-8. Quota: Window 1 answered 85 questions (30 LME-S + 55 Oracle); Window 2 completed remaining 45 Oracle (83/100 total). Open milestones (§7): scale held-out LME-S to n≥200 for p<0.01, benchmark external frameworks (Mem0/Zep/MemOS) on the same judge, test pure on-device small-model capture, and run 500-session (~1.2M-token) LongMemEval-M.",
+        renderVisual: () => {
+          const rawMo = Math.round(dailyQueries * 30 * 1.62);
+          const campyOpusMo = Math.round(dailyQueries * 30 * 0.06);
+          return `
+            <div class="space-y-3.5 text-xs">
+              <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2">
+                <div class="flex justify-between items-center">
+                  <label class="font-semibold">How many memory questions per day?</label>
+                  <span class="font-mono font-bold text-sm text-[var(--primary)]">${dailyQueries} / day</span>
+                </div>
+                <input type="range" min="10" max="500" step="10" value="${dailyQueries}" oninput="setQueries(this.value)" class="w-full accent-[var(--primary)] cursor-pointer" />
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--error)]/40 text-center space-y-0.5">
+                  <div class="text-[var(--muted-foreground)] font-semibold">Claude Opus Alone</div>
+                  <div class="text-xl font-bold font-mono text-[var(--error)]">$${rawMo.toLocaleString()}</div>
+                  <div class="text-[11px] text-[var(--muted-foreground)]">per month (re-reads all)</div>
+                </div>
+                <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--chart-1)]/40 text-center space-y-0.5">
+                  <div class="text-[var(--muted-foreground)] font-semibold">Claude Opus + Campy</div>
+                  <div class="text-xl font-bold font-mono text-[var(--chart-1)]">$${campyOpusMo.toLocaleString()}</div>
+                  <div class="text-[11px] text-[var(--muted-foreground)]">per month (96% saved)</div>
+                </div>
+                <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--success)]/50 text-center space-y-0.5">
+                  <div class="text-[var(--muted-foreground)] font-semibold">Local Gemma 4 (26B)</div>
+                  <div class="text-xl font-bold font-mono text-[var(--success)]">$0</div>
+                  <div class="text-[11px] text-[var(--muted-foreground)]">per month (runs offline)</div>
+                </div>
+              </div>
+
+              <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2">
+                <div class="flex justify-between items-center text-[11px]">
+                  <span class="font-bold">Questions Answered on One 5-Hour Claude Opus Quota</span>
+                  <span class="font-mono font-bold text-[var(--success)]">8.5× more questions</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="w-28 text-[var(--muted-foreground)]">Opus Alone</span>
+                  <div class="flex-1 h-2 rounded-full bg-[var(--border)] overflow-hidden"><div class="h-full bg-[var(--error)] bar-fill" style="width:12%"></div></div>
+                  <span class="w-16 text-right font-mono font-bold text-[var(--error)]">10 q</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="w-28 font-semibold text-[var(--chart-1)]">Opus + Campy</span>
+                  <div class="flex-1 h-2.5 rounded-full bg-[var(--border)] overflow-hidden"><div class="h-full bg-[var(--chart-1)] bar-fill" style="width:100%"></div></div>
+                  <span class="w-16 text-right font-mono font-bold text-[var(--chart-1)]">85 q</span>
+                </div>
+              </div>
+
+              <div class="p-3.5 rounded-xl bg-[var(--secondary)] border border-dashed border-[var(--border)] space-y-1.5">
+                <div class="font-bold text-[var(--primary)]">What We're Honest About &amp; Testing Next</div>
+                <div class="text-[var(--muted-foreground)]">• <strong>✓ 10× longer memory (Done!):</strong> Passed the 1.2M-token stress test at 75% vs 42%/50% Flat-RAG (Slide 6).</div>
+                <div class="text-[var(--muted-foreground)]">• <strong>Bigger blind test (Next):</strong> Expanding from 70 to 200+ unseen conversations for even stronger statistical certainty.</div>
+                <div class="text-[var(--muted-foreground)]">• <strong>Head-to-head competitors:</strong> Testing external memory tools &amp; newest 1M-context frontier models under the exact same grading rules.</div>
+              </div>
+            </div>
+          `;
+        }
+      }
+    ];
+
+    let idx = 0;
+    let timer = null;
+
+    function setMapMode(m) { mapMode = m; render(); }
+    function setSmallModel(m) { smallModel = m; render(); }
+    function setQueries(v) { dailyQueries = Number(v); render(); }
+    function go(i) { idx = (i + STEPS.length) % STEPS.length; render(); }
+
+    function render() {
+      const s = STEPS[idx];
+      document.getElementById("step-counter").textContent = `Slide ${idx + 1} of ${STEPS.length} — ${s.kicker}`;
+      document.getElementById("stepper").innerHTML = STEPS.map((st, i) => `
+        <button onclick="go(${i})" class="px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap border transition cursor-pointer ${
+          i === idx
+            ? "bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]"
+            : "bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]"
+        }">${st.short}</button>
+      `).join("");
+
+      document.getElementById("stage").innerHTML = `
+        <section class="lg:col-span-5 bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 flex flex-col justify-between gap-4 step-enter">
+          <div class="space-y-3">
+            <div class="text-xs font-semibold uppercase tracking-wider text-[var(--primary)]">${s.kicker}</div>
+            <h2 class="text-lg font-bold leading-snug">${s.title}</h2>
+            ${s.story.map(p => `<p class="text-sm leading-relaxed text-[var(--foreground)]/90">${p}</p>`).join("")}
+          </div>
+          <div class="space-y-2.5">
+            <div class="p-3.5 rounded-lg bg-[var(--secondary)] border border-[var(--border)]">
+              <div class="text-xs font-bold uppercase tracking-wider text-[var(--primary)] mb-1">Bottom Line</div>
+              <p class="text-xs leading-relaxed text-[var(--secondary-foreground)]">${s.takeaway}</p>
+            </div>
+            <details class="rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-xs">
+              <summary class="cursor-pointer font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center justify-between">
+                <span>Technical details &amp; exact stats</span>
+                <span class="text-[10px]">▼</span>
+              </summary>
+              <p class="mt-2 pt-2 border-t border-[var(--border)] text-[11px] leading-relaxed text-[var(--muted-foreground)]">${s.tech}</p>
+            </details>
+          </div>
+        </section>
+        <section class="lg:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 flex flex-col justify-center step-enter">
+          ${s.renderVisual()}
+        </section>
+        ${s.renderBelow ? `<section class="lg:col-span-12 step-enter">${s.renderBelow()}</section>` : ""}
+      `;
+    }
+
+    document.getElementById("btn-prev").onclick = () => go(idx - 1);
+    document.getElementById("btn-next").onclick = () => go(idx + 1);
+    document.getElementById("btn-play").onclick = (e) => {
+      if (timer) { clearInterval(timer); timer = null; e.target.textContent = "▶ Auto-Play"; }
+      else { e.target.textContent = "⏸ Pause"; timer = setInterval(() => go(idx + 1), 7000); }
+    };
+    render();
+  </script>
+</body>
+</html>

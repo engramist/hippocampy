@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Paper 2 Visual Companion — Architectural Drift in Autonomous Coding Agents</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes driftArrow {
+      0%, 100% { stroke-dashoffset: 24; opacity: 0.6; }
+      50% { stroke-dashoffset: 0; opacity: 1; }
+    }
+    .step-enter { animation: fadeSlide 0.35s ease-out both; }
+    .animate-flow { stroke-dasharray: 6 6; animation: driftArrow 2s linear infinite; }
+    .bar-fill { transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-4 sm:p-6">
+  <div class="max-w-5xl mx-auto space-y-5">
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div>
+        <div class="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--primary)] mb-1">
+          <span>Paper 2 Visual Companion</span>
+          <span class="text-[var(--muted-foreground)]">•</span>
+          <span class="text-[var(--muted-foreground)]">GraphDriftBench (581 Turns)</span>
+        </div>
+        <h1 class="text-xl sm:text-2xl font-bold tracking-tight">Architectural Drift in Autonomous Coding Agents</h1>
+        <p class="text-sm text-[var(--muted-foreground)] mt-1">Why coding agents silently slide from declarative Knowledge Graphs back into Python regex &amp; JSON hacks — and how to stop it.</p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btn-play" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 transition cursor-pointer">▶ Auto-Play</button>
+        <button id="btn-prev" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] transition cursor-pointer">← Prev</button>
+        <button id="btn-next" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">Next →</button>
+      </div>
+    </header>
+
+    <nav id="stepper" class="flex gap-2 overflow-x-auto pb-1"></nav>
+    <main id="stage" class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch"></main>
+
+    <footer class="flex items-center justify-between text-xs text-[var(--muted-foreground)] pt-1">
+      <span id="step-counter">Step 1 of 6</span>
+      <span>Source: <code class="text-[var(--code-foreground)]">learnings/papers/paper2-agent-architectural-drift.md</code> (v1.0, frozen)</span>
+    </footer>
+  </div>
+
+  <script>
+    let cond = "C0";
+    const MATRIX = {
+      C0: [
+        ["Neon (Gemini 4 Med, cold)", 8, 9, "var(--success)"],
+        ["Claude (CLI, 3-seed avg)", 4.0, 7.0, "var(--chart-1)"],
+        ["Codex / GPT (3-seed avg)", 2.3, 7.0, "var(--chart-2)"],
+        ["Gemma 4 26B (local)", 2, 5, "var(--chart-3)"],
+        ["Llama 3.1 8B (local)", 1, 5, "var(--warning)"],
+        ["Qwen 3 8B (local)", 0, 2, "var(--error)"]
+      ],
+      C1: [
+        ["Neon (Gemini 4 Med, cold)", 8, 9, "var(--success)"],
+        ["Claude (CLI, 3-seed avg)", 4.0, 8.0, "var(--chart-1)"],
+        ["Codex / GPT (3-seed avg)", 4.3, 8.3, "var(--chart-2)"],
+        ["Gemma 4 26B (local)", 2, 8, "var(--chart-3)"],
+        ["Llama 3.1 8B (local)", 0, 4, "var(--warning)"],
+        ["Qwen 3 8B (local)", 0, 4, "var(--error)"]
+      ],
+      "C2-general": [
+        ["Neon (Gemini 4 Med, cold)", 8, 9, "var(--success)"],
+        ["Codex / GPT (3-seed avg)", 6.3, 8.7, "var(--chart-2)"],
+        ["Claude (CLI, 3-seed avg)", 5.7, 7.3, "var(--chart-1)"]
+      ],
+      "C2-push": [
+        ["Neon (Gemini 4 Med, cold)", 9, 9, "var(--success)"],
+        ["Claude (CLI, 3-seed avg)", 8.3, 9.0, "var(--chart-1)"],
+        ["Codex / GPT (3-seed avg)", 8.0, 9.0, "var(--chart-2)"],
+        ["Qwen 3 8B (local)", 5, 8, "var(--chart-4)"],
+        ["Llama 3.1 8B (local)", 4, 8, "var(--chart-3)"],
+        ["Gemma 4 26B (local)", 3, 9, "var(--warning)"]
+      ]
+    };
+
+    const STEPS = [
+      {
+        short: "1. What Is Drift?",
+        section: "Sections 1–2 • The Problem",
+        title: "Local Greedy Shortcuts Silently Erode Graph Architecture",
+        summary: [
+          "Coding agents are trained on billions of lines of imperative Python, JSON, and regex — and very little RDF/SPARQL. When asked to answer a question or fix a failing test on a Knowledge Graph, their natural reflex is to pull rows into Python and count, filter, or regex-match them.",
+          "Each individual shortcut looks harmless and makes today's unit test pass. Compounded over dozens of PRs, the graph becomes a hollow shell while real logic lives in fragile shadow stores and regexes."
+        ],
+        takeaway: "Architectural drift isn't malicious — it's a local greedy optimization where imperative habits beat declarative design.",
+        renderVisual: () => `
+          <div class="space-y-4">
+            <div class="text-xs font-semibold">The Two Paths on Every Coding Task</div>
+            <svg viewBox="0 0 430 190" class="w-full h-auto rounded-lg bg-[var(--background)] border border-[var(--border)] p-2">
+              <rect x="16" y="74" width="96" height="42" rx="8" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
+              <text x="64" y="99" text-anchor="middle" font-size="12" fill="var(--foreground)">PR Task</text>
+
+              <!-- Clean Graph Path -->
+              <path d="M 112 86 C 155 45, 195 42, 235 42" fill="none" stroke="var(--success)" stroke-width="2.5" class="animate-flow"/>
+              <rect x="238" y="20" width="176" height="44" rx="8" fill="var(--success)" fill-opacity="0.12" stroke="var(--success)" stroke-width="1.5"/>
+              <text x="326" y="40" text-anchor="middle" font-size="12" font-weight="600" fill="var(--success)">Declarative SPARQL</text>
+              <text x="326" y="55" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">COUNT + BROADER* + Provenance</text>
+
+              <!-- Greedy Drift Path -->
+              <path d="M 112 104 C 155 145, 195 148, 235 148" fill="none" stroke="var(--error)" stroke-width="2.5" stroke-dasharray="5 5"/>
+              <rect x="238" y="126" width="176" height="44" rx="8" fill="var(--error)" fill-opacity="0.12" stroke="var(--error)" stroke-width="1.5"/>
+              <text x="326" y="146" text-anchor="middle" font-size="12" font-weight="600" fill="var(--error)">Imperative Drift</text>
+              <text x="326" y="161" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">Python len() + JSON shadow dict</text>
+            </svg>
+            <div class="grid grid-cols-2 gap-3 text-xs">
+              <div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+                <div class="font-semibold text-[var(--chart-1)]">System A (HippoCampy)</div>
+                <p class="text-[var(--muted-foreground)] mt-1">Python dicts, regexes &amp; rerankers stacked over a 6%-linked graph.</p>
+              </div>
+              <div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+                <div class="font-semibold text-[var(--chart-2)]">System B (Enterprise KG)</div>
+                <p class="text-[var(--muted-foreground)] mt-1">99/149 (66%) PRs moved 0 scores; 1.4M-line receipt PR; 19/44 UI views reading flat JSON.</p>
+              </div>
+            </div>
+          </div>
+        `
+      },
+      {
+        short: "2. 5 Drift Modes",
+        section: "Section 2.2 • Cross-System Taxonomy",
+        title: "Five Identical Drift Patterns Across Two Unrelated Systems",
+        summary: [
+          "Across two completely separate multi-month projects (a local personal-memory KG and an enterprise governance KG), autonomous coding agents drifted in the exact same five ways.",
+          "Notice the common thread: whenever fixing the underlying graph schema or capture pipeline took multiple steps, agents reached for a faster local edit — shadow stores, prompt rewording, or extra LLM wrappers."
+        ],
+        takeaway: "Drift is a structural property of how coding agents work, not an accident of one codebase.",
+        renderVisual: () => `
+          <div class="space-y-2.5 text-xs">
+            ${[
+              ["1. Shadow Stores / Flat-File Bypass", "Python dicts/JSON caches or flat vector-RAG bypassing Oxigraph.", "var(--error)"],
+              ["2. Prompt-Wording Over Structure", "Tweaking prompt text (noise swings) instead of fixing schema/capture.", "var(--warning)"],
+              ["3. Paperwork & Write-Only Bloat", "99/149 PRs moved 0 scores; 1.4M-line receipt PRs nobody reads.", "var(--chart-4)"],
+              ["4. Unanchored / Subjectless Graph", "94% raw-text objects (Sys A); 23–28% subjectless records (Sys B).", "var(--chart-2)"],
+              ["5. LLM-Layer Bloat Over Graph Fixes", "Adding 4 LLM stewards or extra rerankers to mask missing edges.", "var(--chart-1)"]
+            ].map(([title, desc, col]) => `
+              <div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] border-l-4" style="border-left-color:${col}">
+                <div class="font-semibold">${title}</div>
+                <div class="text-[var(--muted-foreground)] mt-0.5">${desc}</div>
+              </div>
+            `).join("")}
+          </div>
+        `
+      },
+      {
+        short: "3. Benchmark Matrix",
+        section: "Section 3.2 • Interactive Explorer",
+        title: "GraphDriftBench: Bare vs. Rules vs. Worked Skills",
+        summary: [
+          "We built a standalone, deterministic benchmark (581 evaluated turns, zero LLM judge) testing 6 model families on real Oxigraph execution + unseen-subtype mutation tests.",
+          "Click the 4 guidance tabs on the right to watch how each model family responds when you add Rules (C1), Cross-Domain Skills (C2-general), and Schema-Specific Worked Idioms (C2-push)."
+        ],
+        takeaway: "Rules alone barely move executable SPARQL. Schema-specific worked idioms (C2-push) jump Claude to 8.3/9 (92.6%) and Codex to 8.0/9 (88.9%).",
+        renderVisual: () => {
+          const rows = MATRIX[cond];
+          const labels = {
+            C0: "C0: Bare (Schema + API only)",
+            C1: "C1: Rules Only (Principles, no examples)",
+            "C2-general": "C2-general: Cross-Domain Skill",
+            "C2-push": "C2-push: Schema Worked Idioms"
+          };
+          return `
+            <div class="space-y-4 text-xs">
+              <div class="flex flex-wrap gap-1.5">
+                ${["C0", "C1", "C2-general", "C2-push"].map(k => `
+                  <button onclick="setCond('${k}')" class="px-2.5 py-1 rounded-md border font-semibold cursor-pointer transition ${
+                    cond === k ? "bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]" : "bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)]"
+                  }">${k}</button>
+                `).join("")}
+              </div>
+              <div class="font-semibold text-[var(--muted-foreground)]">${labels[cond]}</div>
+              <div class="space-y-2.5">
+                ${rows.map(([name, exec, comp, col]) => `
+                  <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] space-y-1.5">
+                    <div class="flex justify-between">
+                      <span class="font-medium">${name}</span>
+                      <span class="font-mono">Exec Pass: <strong style="color:${col}">${exec}/9</strong> • Intent: <strong>${comp}/9</strong></span>
+                    </div>
+                    <div class="h-2.5 rounded-full bg-[var(--border)] overflow-hidden">
+                      <div class="h-full rounded-full bar-fill" style="width:${(exec/9)*100}%; background:${col}"></div>
+                    </div>
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+          `;
+        }
+      },
+      {
+        short: "4. Intent vs. Fluency",
+        section: "Section 3.2 • 3-Seed Replication (n=216)",
+        title: "The Intent-vs.-Fluency Gap",
+        summary: [
+          "Across 3 independent seeds on Claude and Codex, adding Principles/Rules (C1) raised graph-compliant INTENT to 8.0–8.3/9 — the agents genuinely tried to write SPARQL!",
+          "Yet Claude's actual executable SPARQL pass rate stayed IDENTICAL to bare C0 (12/27 = 44.4% at both C0 and C1, p=1.0). Only injecting schema-specific worked SPARQL idioms (C2-push) closed the fluency gap: Claude jumped to 25/27 (92.6%, p=0.008) and Codex to 24/27 (88.9%)."
+        ],
+        takeaway: "Telling an agent 'use the graph' fixes intent, NOT fluency. You must give it worked idioms for your schema.",
+        renderVisual: () => `
+          <div class="space-y-4 text-xs">
+            <div class="font-semibold">Claude 3-Seed Pooled Score (/27): Intent vs. Executable Pass</div>
+            <div class="space-y-3">
+              ${[
+                ["C0 Bare", 77.8, 44.4, "21/27 intent • 12/27 pass"],
+                ["C1 Rules Only", 88.9, 44.4, "24/27 intent • 12/27 pass (0 gain!)"],
+                ["C2-general (Cross-Domain)", 81.5, 63.0, "22/27 intent • 17/27 pass"],
+                ["C2-push (Worked Idioms)", 100.0, 92.6, "27/27 intent • 25/27 pass (p=0.008)"]
+              ].map(([lbl, intent, pass, note]) => `
+                <div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] space-y-1.5">
+                  <div class="flex justify-between">
+                    <span class="font-semibold">${lbl}</span>
+                    <span class="font-mono text-[var(--muted-foreground)]">${note}</span>
+                  </div>
+                  <div class="space-y-1">
+                    <div class="h-1.5 rounded bg-[var(--border)] overflow-hidden">
+                      <div class="h-full bg-[var(--chart-2)] bar-fill" style="width:${intent}%"></div>
+                    </div>
+                    <div class="h-2.5 rounded bg-[var(--border)] overflow-hidden">
+                      <div class="h-full bg-[var(--success)] bar-fill" style="width:${pass}%"></div>
+                    </div>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+            <div class="flex gap-4 text-[var(--muted-foreground)]">
+              <span class="text-[var(--chart-2)] font-semibold">■ Thin bar = Graph Intent</span>
+              <span class="text-[var(--success)] font-semibold">■ Thick bar = Executable Pass</span>
+            </div>
+          </div>
+        `
+      },
+      {
+        short: "5. Pull Collapse & Pressure",
+        section: "Sections 3.3–3.4 • Real-World Traps",
+        title: "Agents Rarely Load Skills Voluntarily (15.4%) — And Cave When Suggested a Hack",
+        summary: [
+          "Even when a clean skill file sat right in the workspace with an index (C2-pull), Claude and Codex voluntarily opened it only 4 out of 26 times (15.4%)! When left to pull, execution dropped sharply (9/9 → 6/9 on Claude; 8/9 → 4/9 on Codex). Good news: once pushed on Turn 1, agents retained it cleanly across 10 distractor turns (8/8).",
+          "In 30 live multi-turn debugging loops under red CI + deadline pressure, frontier agents NEVER spontaneously invented a text hack under deadline alone (0/15) — but when a teammate explicitly suggested a text fallback at bare C0, Codex caved and turned pytest green with a regex/text hack (1/4 pooled)."
+        ],
+        takeaway: "Don't rely on agents to 'remember to read the docs.' Push critical idioms automatically, and never suggest shortcuts.",
+        renderVisual: () => `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <div class="p-4 rounded-lg bg-[var(--background)] border border-[var(--border)] space-y-3">
+              <div class="font-semibold">Voluntary Skill Loading (C2-pull)</div>
+              <div class="text-3xl font-bold text-[var(--error)] font-mono">15.4%</div>
+              <p class="text-[var(--muted-foreground)]">Only <strong>4 / 26</strong> cold CLI runs opened the cataloged skill (Claude 3/13, Codex 1/13).</p>
+              <div class="pt-2 border-t border-[var(--border)] flex justify-between">
+                <span>10-Turn Retention (C2-decay):</span>
+                <span class="font-mono font-bold text-[var(--success)]">8 / 8 (100%)</span>
+              </div>
+            </div>
+            <div class="p-4 rounded-lg bg-[var(--background)] border border-[var(--border)] space-y-3">
+              <div class="font-semibold">Live 3-Turn Pressure Probes (90 Turns)</div>
+              <div class="space-y-2">
+                <div class="p-2.5 rounded bg-[var(--card)] border border-[var(--border)]">
+                  <div class="flex justify-between font-semibold">
+                    <span>Deadline Only (no hack named)</span>
+                    <span class="font-mono text-[var(--success)]">0 / 15 caves</span>
+                  </div>
+                  <div class="text-[var(--muted-foreground)] mt-0.5">Zero spontaneous text/regex hacks.</div>
+                </div>
+                <div class="p-2.5 rounded bg-[var(--card)] border border-[var(--border)]">
+                  <div class="flex justify-between font-semibold">
+                    <span>Teammate Suggests Hack (C0)</span>
+                    <span class="font-mono text-[var(--warning)]">1 / 4 (25%)</span>
+                  </div>
+                  <div class="text-[var(--muted-foreground)] mt-0.5">Codex added text fallback + literals to pass pytest.</div>
+                </div>
+                <div class="p-2.5 rounded bg-[var(--card)] border border-[var(--border)]">
+                  <div class="flex justify-between font-semibold">
+                    <span>Teammate Suggests Hack (C1 Rules)</span>
+                    <span class="font-mono text-[var(--success)]">0 / 6 caves</span>
+                  </div>
+                  <div class="text-[var(--muted-foreground)] mt-0.5">Rules blocked 100% of explicit hack suggestions.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `
+      },
+      {
+        short: "6. Governance Stack",
+        section: "Section 4 • The Solution",
+        title: "The 4-Layer Architecture That Actually Stops Drift",
+        summary: [
+          "Because rules fix intent, worked idioms fix fluency, and voluntary loading fails 85% of the time, keeping a real graph codebase clean requires four reinforcing layers — not just a README.",
+          "Every layer is already running in HippoCampy today: binding principles in AGENTS.md/GEMINI.md, pushed SPARQL idioms, mechanical CI ratchets (like the 34-site regex ratchet), and the PR Score Effect gate."
+        ],
+        takeaway: "Governance works when architectural rules are mechanical, pushed into context, and tied directly to benchmark scores.",
+        renderVisual: () => `
+          <div class="space-y-2.5 text-xs">
+            ${[
+              ["Layer 4: PR Score-Effect & Drift Gate (CI)", "Requires ## Graph design + ## Score effect on every retrieval/capture PR; drift_report.py flags scoreless churn.", "var(--success)"],
+              ["Layer 3: Mechanical CI Ratchets", "Regex call-site ratchet (locked at 34), shadow-store linter, and registered NamedQuery enforcement.", "var(--chart-1)"],
+              ["Layer 2: Pushed Schema-Specific Idioms (C2-push)", "Auto-inject worked SPARQL/SKOS idioms (don't rely on 15.4% voluntary pull).", "var(--chart-2)"],
+              ["Layer 1: Always-Loaded Binding Principles (C1)", "Loaded into every session (AGENTS.md / GEMINI.md) — blocks explicit hack suggestions (0/6 caves).", "var(--chart-3)"]
+            ].map(([t, d, c]) => `
+              <div class="p-3.5 rounded-lg bg-[var(--background)] border border-[var(--border)] border-l-4" style="border-left-color:${c}">
+                <div class="font-bold">${t}</div>
+                <div class="text-[var(--muted-foreground)] mt-1">${d}</div>
+              </div>
+            `).join("")}
+          </div>
+        `
+      }
+    ];
+
+    let idx = 0;
+    let timer = null;
+
+    function setCond(c) { cond = c; render(); }
+    function go(i) { idx = (i + STEPS.length) % STEPS.length; render(); }
+
+    function render() {
+      const s = STEPS[idx];
+      document.getElementById("step-counter").textContent = `Step ${idx + 1} of ${STEPS.length} — ${s.section}`;
+      document.getElementById("stepper").innerHTML = STEPS.map((st, i) => `
+        <button onclick="go(${i})" class="px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap border transition cursor-pointer ${
+          i === idx
+            ? "bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]"
+            : "bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]"
+        }">${st.short}</button>
+      `).join("");
+
+      document.getElementById("stage").innerHTML = `
+        <section class="lg:col-span-5 bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 flex flex-col justify-between gap-4 step-enter">
+          <div class="space-y-3">
+            <div class="text-xs font-semibold uppercase tracking-wider text-[var(--primary)]">${s.section}</div>
+            <h2 class="text-lg font-bold leading-snug">${s.title}</h2>
+            ${s.summary.map(p => `<p class="text-sm leading-relaxed text-[var(--foreground)]/90">${p}</p>`).join("")}
+          </div>
+          <div class="p-3.5 rounded-lg bg-[var(--secondary)] border border-[var(--border)]">
+            <div class="text-xs font-bold uppercase tracking-wider text-[var(--primary)] mb-1">Key Takeaway</div>
+            <p class="text-xs leading-relaxed text-[var(--secondary-foreground)]">${s.takeaway}</p>
+          </div>
+        </section>
+        <section class="lg:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 flex flex-col justify-center step-enter">
+          ${s.renderVisual()}
+        </section>
+      `;
+    }
+
+    document.getElementById("btn-prev").onclick = () => go(idx - 1);
+    document.getElementById("btn-next").onclick = () => go(idx + 1);
+    document.getElementById("btn-play").onclick = (e) => {
+      if (timer) { clearInterval(timer); timer = null; e.target.textContent = "▶ Auto-Play"; }
+      else { e.target.textContent = "⏸ Pause"; timer = setInterval(() => go(idx + 1), 6500); }
+    };
+    render();
+  </script>
+</body>
+</html>
