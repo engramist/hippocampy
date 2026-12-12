@@ -53,7 +53,7 @@ Results are ranked using a multi-factor scoring formula:
 
 ### Example 1: Artifact-First Question
 **Query:** "What did we decide about the database?"
-1.  `current_truth` matches a `Decision` node: *"We chose Kùzu as our embedded graph DB."*
+1.  `current_truth` matches a `Decision` node: *"We chose Oxigraph as our embedded graph DB (replacing legacy Kùzu per B397)."*
 2.  **Result Shape:** Artifact-only (Decision table).
 3.  **Interpretation:** High confidence. LLM presents this as the "resolved truth."
 
@@ -75,7 +75,7 @@ Results are ranked using a multi-factor scoring formula:
 ## 6. Known Limits and Non-Goals
 *   **Non-Goal: Deduplication.** If a Concept and its reified Decision both match a query with high similarity, both may appear in the results. The LLM is responsible for synthesizing these into a coherent answer.
 *   **Limit: Deep Traversal.** `current_truth` does not perform graph-walking; it is a vector-first entry point. Use `explore_graph` for relational discovery.
-*   **Limit: Schema Evolution.** If a relationship type is not in the allowlist in `tools.py`, it cannot be traversed via `explore_graph` even if it exists in the Kùzu DB.
+*   **Limit: Schema Evolution.** If a relationship type is not in the allowlist in `tools.py`, it cannot be traversed via `explore_graph` even if it exists in the Oxigraph store.
 
 ## 7. Meta-Harness Experience Store Queries (B104)
 

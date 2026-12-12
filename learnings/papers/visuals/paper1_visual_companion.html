@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Paper 1 Visual Companion — Why Knowledge Graphs Fail in LLM Agent Memory</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    @keyframes pulseFlow {
+      0%, 100% { stroke-dashoffset: 24; opacity: 0.55; }
+      50% { stroke-dashoffset: 0; opacity: 1; }
+    }
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-flow {
+      stroke-dasharray: 6 6;
+      animation: pulseFlow 2.2s linear infinite;
+    }
+    .step-enter {
+      animation: fadeSlide 0.35s ease-out both;
+    }
+    .bar-fill {
+      transition: width 0.7s cubic-bezier(0.22, 1, 0.36, 1), height 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-4 sm:p-6">
+  <div class="max-w-5xl mx-auto space-y-5">
+    <!-- Header -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div>
+        <div class="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--primary)] mb-1">
+          <span>Paper 1 Visual Companion</span>
+          <span class="text-[var(--muted-foreground)]">•</span>
+          <span class="text-[var(--muted-foreground)]">Capture-Quality Post-Mortem</span>
+        </div>
+        <h1 class="text-xl sm:text-2xl font-bold tracking-tight">Why Knowledge Graphs Fail in LLM Agent Memory</h1>
+        <p class="text-sm text-[var(--muted-foreground)] mt-1">A plain-English, section-by-section animated walkthrough of the 6 core findings.</p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btn-play" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 transition cursor-pointer">
+          ▶ Auto-Play
+        </button>
+        <button id="btn-prev" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] transition cursor-pointer">
+          ← Prev
+        </button>
+        <button id="btn-next" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+          Next →
+        </button>
+      </div>
+    </header>
+
+    <!-- Stepper Navigation -->
+    <nav id="stepper" class="flex gap-2 overflow-x-auto pb-1"></nav>
+
+    <!-- Main Interactive Stage -->
+    <main id="stage" class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch"></main>
+
+    <!-- Footer Progress -->
+    <footer class="flex items-center justify-between text-xs text-[var(--muted-foreground)] pt-1">
+      <span id="step-counter">Step 1 of 6</span>
+      <span>Source: <code class="text-[var(--code-foreground)]">learnings/papers/paper1-kg-memory-postmortem.md</code> (v1.0, frozen)</span>
+    </footer>
+  </div>
+
+  <script>
+    const STEPS = [
+      {
+        short: "1. The Myth",
+        section: "Sections 1–3.1 • Post-Mortem",
+        title: "Why Naive Graph Memory Actually Hurt Accuracy",
+        summary: [
+          "Everyone assumes adding a Knowledge Graph on top of vector search will automatically boost memory accuracy. When we tested four classic graph retrieval levers on LoCoMo (n=809), every single one tied or LOST (-1.4 to -7.6 pts).",
+          "Why? When we opened the Oxigraph database, ~94% of extracted objects from legacy 8B capture were floating free-text strings — only ~6% were actually linked to real Concept nodes. Half of all Concepts were isolated degree-1 islands, and 35–53% of extracted facts had errors."
+        ],
+        takeaway: "You cannot fix a broken, unlinked graph at retrieval time. Fancy SPARQL queries over a 6%-linked graph just inject noise.",
+        renderVisual: () => `
+          <div class="space-y-4">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold">Legacy 8B Graph State vs. Retrieval Impact</span>
+              <span class="px-2 py-0.5 rounded bg-[var(--error)]/15 text-[var(--error)] font-mono">~6% Linked</span>
+            </div>
+            <svg viewBox="0 0 420 175" class="w-full h-auto rounded-lg bg-[var(--background)] border border-[var(--border)] p-2">
+              <!-- Islands -->
+              <circle cx="65" cy="55" r="22" fill="var(--chart-1)" fill-opacity="0.18" stroke="var(--chart-1)" stroke-width="2"/>
+              <text x="65" y="59" text-anchor="middle" font-size="12" fill="var(--foreground)">User</text>
+              <line x1="87" y1="55" x2="148" y2="55" stroke="var(--chart-1)" stroke-width="2" class="animate-flow"/>
+              <rect x="150" y="38" width="108" height="34" rx="8" fill="var(--card)" stroke="var(--success)" stroke-width="1.5"/>
+              <text x="204" y="59" text-anchor="middle" font-size="12" fill="var(--foreground)">Linked (6%)</text>
+
+              <!-- Broken floating strings -->
+              <line x1="82" y1="72" x2="148" y2="115" stroke="var(--error)" stroke-width="1.5" stroke-dasharray="4 4"/>
+              <rect x="150" y="98" width="128" height="34" rx="8" fill="var(--error)" fill-opacity="0.1" stroke="var(--error)" stroke-dasharray="4 3"/>
+              <text x="214" y="119" text-anchor="middle" font-size="12" fill="var(--error)">"it / that show" (94%)</text>
+
+              <!-- Isolated islands -->
+              <circle cx="345" cy="52" r="18" fill="var(--muted-foreground)" fill-opacity="0.15" stroke="var(--muted-foreground)"/>
+              <text x="345" y="56" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">Island</text>
+              <circle cx="355" cy="120" r="18" fill="var(--muted-foreground)" fill-opacity="0.15" stroke="var(--muted-foreground)"/>
+              <text x="355" y="124" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">Island</text>
+              <text x="345" y="162" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">~50% degree-1 nodes</text>
+            </svg>
+            <div class="space-y-2 text-xs">
+              ${[
+                ["Concept-walk retrieval", "-5.6 to -7.6 pts", 82, "var(--error)"],
+                ["Unfiltered graph-facts", "-1.4 to -2.5 pts", 35, "var(--error)"],
+                ["2-hop SKOS bridge (RRF)", "-2.58 pts", 36, "var(--warning)"],
+                ["14-flag graph hygiene", "+0.2 pts (tie)", 8, "var(--muted-foreground)"]
+              ].map(([name, val, w, col]) => `
+                <div class="space-y-1">
+                  <div class="flex justify-between"><span>${name}</span><span class="font-mono font-semibold" style="color:${col}">${val}</span></div>
+                  <div class="h-2 rounded-full bg-[var(--background)] overflow-hidden">
+                    <div class="h-full rounded-full bar-fill" style="width:${w}%; background:${col}"></div>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        `
+      },
+      {
+        short: "2. The Fix Stack",
+        section: "Section 4 • Capture & Taxonomy",
+        title: "Fixing the Graph at Intake (4 General Mechanisms)",
+        summary: [
+          "Instead of patching retrieval, we rebuilt capture around a 3-turn sliding context window + closed Concept lexicon using Gemma 4 26B. Seeing the two turns right before a user message resolves pronouns like 'it' or 'that show' into real entities.",
+          "Then a CPU-only Evergreen SKOS Taxonomy links Concepts via WordNet hypernyms, while SPARQL hub-filtering drops over-broad hub nodes (>25 facts) right inside the query."
+        ],
+        takeaway: "Blind human audit (50 triples): factual error collapsed from 35–53% down to 4.0%, and HAS_OBJECT linking surged from ~6% to 76–78%.",
+        renderVisual: () => `
+          <div class="space-y-4">
+            <div class="grid grid-cols-2 gap-3 text-center">
+              <div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+                <div class="text-xs text-[var(--muted-foreground)]">Triple Factual Error</div>
+                <div class="text-lg font-bold text-[var(--success)] mt-1">35–53% → 4.0%</div>
+              </div>
+              <div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+                <div class="text-xs text-[var(--muted-foreground)]">HAS_OBJECT Linked</div>
+                <div class="text-lg font-bold text-[var(--chart-1)] mt-1">6% → 77.9%</div>
+              </div>
+            </div>
+            <div class="space-y-2">
+              ${[
+                ["1. 3-Turn Entity-Resolved Capture", "Resolves 'it / that show' → 'The Marvelous Mrs. Maisel' using 3-turn window + lexicon.", "var(--chart-1)"],
+                ["2. Evergreen SKOS Taxonomy ($0 CPU)", "Links Concepts via WordNet hypernyms (INSTANCE_OF / BROADER) + morphological aliases.", "var(--chart-2)"],
+                ["3. SPARQL Hub Filtering (<= 25)", "Drops generic hubs inside SPARQL via HAVING COUNT — lifts pure-SPARQL reach 2.65×.", "var(--chart-3)"],
+                ["4. Shape-Gated Graph Answering", "Renders [computed: ...] only on temporal 'when' shapes so 8B doesn't early-stop.", "var(--chart-4)"]
+              ].map(([t, d, c]) => `
+                <div class="p-3 rounded-lg bg-[var(--background)] border-l-4 border border-[var(--border)]" style="border-left-color:${c}">
+                  <div class="text-xs font-semibold">${t}</div>
+                  <div class="text-xs text-[var(--muted-foreground)] mt-0.5">${d}</div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        `
+      },
+      {
+        short: "3. LoCoMo Shift",
+        section: "Section 5.1 • LoCoMo-10 (n=809 + 222)",
+        title: "Same Overall Score, Smarter Where It Counts",
+        summary: [
+          "On LoCoMo-10 (n=809), adding the 26B Entity-Resolved + Taxonomy + Date-Only Graph Facts stack reached 61.4% vs. the 61.1% text-escalation baseline — statistically a tie overall.",
+          "Look under the hood and the capability profile shifted sharply toward hard reasoning: Multi-Hop +3.9 pts, Temporal +3.5 pts, and Category-5 Abstention (knowing when NOT to hallucinate) jumped +5.4 pts (73.0% → 78.4%)."
+        ],
+        takeaway: "Pure-SPARQL zero-vector reach nearly tripled (13.7% → 36.3%), and 26B capture alone drove the +5.4 pt honesty/abstention win.",
+        renderVisual: () => `
+          <div class="space-y-3 text-xs">
+            <div class="flex justify-between items-center">
+              <span class="font-semibold">LoCoMo Category Shifts (Baseline → 26B Graph Stack)</span>
+              <span class="text-[var(--muted-foreground)]">n=809 + 222</span>
+            </div>
+            ${[
+              ["Multi-Hop (n=153)", 29.4, 33.3, "+3.9 pts", "var(--success)"],
+              ["Temporal (n=171)", 66.1, 69.6, "+3.5 pts", "var(--success)"],
+              ["Cat-5 Abstention (n=222)", 73.0, 78.4, "+5.4 pts", "var(--success)"],
+              ["Single-Hop (n=434)", 72.8, 70.7, "-2.1 pts", "var(--warning)"],
+              ["Pure-SPARQL Reach", 13.7, 36.3, "2.65×", "var(--chart-1)"]
+            ].map(([label, b, a, delta, col]) => `
+              <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] space-y-1.5">
+                <div class="flex justify-between">
+                  <span class="font-medium">${label}</span>
+                  <span class="font-mono font-semibold" style="color:${col}">${b}% → ${a}% (${delta})</span>
+                </div>
+                <div class="grid grid-cols-1 gap-1">
+                  <div class="h-1.5 rounded bg-[var(--border)] overflow-hidden">
+                    <div class="h-full bg-[var(--muted-foreground)]/60 bar-fill" style="width:${b}%"></div>
+                  </div>
+                  <div class="h-2 rounded bg-[var(--border)] overflow-hidden">
+                    <div class="h-full bar-fill" style="width:${a}%; background:${col}"></div>
+                  </div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        `
+      },
+      {
+        short: "4. The Big Surprise",
+        section: "Section 5.2 • LongMemEval-Oracle (n=100)",
+        title: "Typed-Link Density Does NOT Track Accuracy!",
+        summary: [
+          "On held-out LongMemEval-Oracle (n=100, identical 8B reader), 26B Entity-Resolved capture beat Flat-RAG by +17.0 pts (55% vs 38%, p=0.0023) and beat raw Full-History by +10.0 pts (55% vs 45%).",
+          "The shock came from our 2×2 factorial: when we ran 8B Entity-Resolved capture, typed HAS_OBJECT links COLLAPSED from 25% down to 3.0% — yet QA accuracy STILL ROSE (47% → 51%)! Why? The 3-turn coreference window turned vague fragments into concrete, searchable Observation text."
+        ],
+        takeaway: "Context-aware Observation text — not just typed-link density — drove the held-out accuracy lift.",
+        renderVisual: () => `
+          <div class="space-y-4 text-xs">
+            <div class="font-semibold">Accuracy Climbs Monotonically While Typed Links Dip to 3%</div>
+            <div class="space-y-2.5">
+              ${[
+                ["Flat-RAG (Stripped)", 38, null, "var(--muted-foreground)"],
+                ["Full-History (Raw 32k)", 45, null, "var(--chart-4)"],
+                ["Default 8B Capture", 47, 25.0, "var(--chart-2)"],
+                ["8B Entity-Resolved", 51, 3.0, "var(--warning)"],
+                ["26B Entity-Resolved", 55, 77.9, "var(--success)"]
+              ].map(([name, acc, link, col]) => `
+                <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] space-y-1.5">
+                  <div class="flex justify-between">
+                    <span class="font-medium">${name}</span>
+                    <span class="font-mono">QA: <strong style="color:${col}">${acc}%</strong>${link !== null ? ` • Links: <strong>${link}%</strong>` : ""}</span>
+                  </div>
+                  <div class="h-2 rounded bg-[var(--border)] overflow-hidden">
+                    <div class="h-full bar-fill" style="width:${acc}%; background:${col}"></div>
+                  </div>
+                  ${link !== null ? `
+                    <div class="h-1.5 rounded bg-[var(--border)] overflow-hidden">
+                      <div class="h-full bar-fill bg-[var(--chart-1)]" style="width:${link}%"></div>
+                    </div>
+                  ` : ""}
+                </div>
+              `).join("")}
+            </div>
+            <div class="flex gap-4 text-[var(--muted-foreground)]">
+              <span>■ Top bar = QA Accuracy (%)</span>
+              <span class="text-[var(--chart-1)]">■ Thin bar = HAS_OBJECT Link Density (%)</span>
+            </div>
+          </div>
+        `
+      },
+      {
+        short: "5. Length Crossover",
+        section: "Section 5.2 • Exploratory Tertiles",
+        title: "Where Structured Memory Beats Reading Everything",
+        summary: [
+          "Splitting the 100 Oracle questions into three equal length buckets revealed a crisp crossover: on short histories (<4.7k tokens), dumping the raw conversation into the 8B reader wins (78.8% vs. 69.7%).",
+          "Once histories exceed ~7k tokens, raw Full-History collapses to 24.2% while 26B structured capture holds 60.6% (+36.4 pts, 13 gained / 1 lost, p=0.0018)."
+        ],
+        takeaway: "Don't over-engineer memory for short chats — structured memory earns its keep once history outgrows the reader's attention sweet spot.",
+        renderVisual: () => `
+          <div class="space-y-4 text-xs">
+            <div class="font-semibold">26B Capture vs. Raw Full-History by Conversation Length</div>
+            <div class="grid grid-cols-3 gap-3">
+              ${[
+                ["Short (<4.7k)", 69.7, 78.8, "Full-History wins", "var(--muted-foreground)"],
+                ["Medium (4.7–7k)", 35.3, 32.4, "Tie (+5/-4)", "var(--warning)"],
+                ["Long (>7.1k)", 60.6, 24.2, "Campy 13–1 (p=0.0018)", "var(--success)"]
+              ].map(([bucket, cap, raw, note, col]) => `
+                <div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] flex flex-col justify-between gap-3">
+                  <div class="font-semibold text-center">${bucket}</div>
+                  <div class="h-32 flex items-end justify-center gap-3 px-2">
+                    <div class="w-8 flex flex-col items-center gap-1">
+                      <span class="font-mono text-[var(--chart-1)] font-semibold">${cap}%</span>
+                      <div class="w-full rounded-t bg-[var(--chart-1)] bar-fill" style="height:${cap}px"></div>
+                    </div>
+                    <div class="w-8 flex flex-col items-center gap-1">
+                      <span class="font-mono text-[var(--muted-foreground)]">${raw}%</span>
+                      <div class="w-full rounded-t bg-[var(--muted-foreground)]/50 bar-fill" style="height:${raw}px"></div>
+                    </div>
+                  </div>
+                  <div class="text-center font-medium" style="color:${col}">${note}</div>
+                </div>
+              `).join("")}
+            </div>
+            <div class="flex justify-center gap-5 text-[var(--muted-foreground)]">
+              <span class="text-[var(--chart-1)] font-semibold">■ 26B Structured Capture</span>
+              <span>■ Raw Full-History (32k ctx)</span>
+            </div>
+          </div>
+        `
+      },
+      {
+        short: "6. 108k Stress Test",
+        section: "Section 5.3 • Pre-Registered LongMemEval-S",
+        title: "Honest Boundary: At 108k Tokens, Reader Capacity Decides",
+        summary: [
+          "We pre-registered a 30-question test on full ~108k-token LongMemEval-S histories (~490 turns/question). All three pre-registered 8B hypotheses were FALSIFIED: 26B capture scored 36.7% on the 8B reader, tying Flat-RAG and trailing 128k Full-History (50.0%, which took 15.5 minutes per question!).",
+          "Forensic audit uncovered why: BOTH Flat-RAG and Campy already had 91.7% evidence recall! The 8B reader was simply over-abstaining and botching arithmetic. Swapping the reader to 26B immediately jumped scores to 60.0% (Flat-RAG) and 66.7% (Campy)."
+        ],
+        takeaway: "Always measure evidence recall before blaming retrieval. Paper 1 ends honestly here — setting up Paper 3's breakthroughs!",
+        renderVisual: () => `
+          <div class="space-y-3 text-xs">
+            <div class="p-3 rounded-lg bg-[var(--primary)]/10 border border-[var(--primary)]/30 flex items-center justify-between">
+              <span class="font-semibold">Evidence Recall Already in Prompt:</span>
+              <span class="font-mono font-bold text-[var(--primary)] text-sm">44 / 48 (91.7%)</span>
+            </div>
+            ${[
+              ["8B Reader + Flat-RAG (~4s/q)", 36.7, "11/30", "var(--muted-foreground)"],
+              ["8B Reader + 26B Capture (~5s/q)", 36.7, "11/30", "var(--warning)"],
+              ["8B Reader + 128k Raw Full-History (932s/q!)", 50.0, "15/30", "var(--chart-4)"],
+              ["26B Reader + Flat-RAG", 60.0, "18/30", "var(--chart-2)"],
+              ["26B Reader + 26B Capture (Paper 1 end)", 66.7, "20/30", "var(--success)"]
+            ].map(([lbl, pct, frac, col]) => `
+              <div class="space-y-1">
+                <div class="flex justify-between"><span>${lbl}</span><span class="font-mono font-semibold" style="color:${col}">${pct}% (${frac})</span></div>
+                <div class="h-2.5 rounded-full bg-[var(--background)] border border-[var(--border)] overflow-hidden">
+                  <div class="h-full rounded-full bar-fill" style="width:${pct}%; background:${col}"></div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        `
+      }
+    ];
+
+    let idx = 0;
+    let timer = null;
+
+    function render() {
+      const s = STEPS[idx];
+      document.getElementById("step-counter").textContent = `Step ${idx + 1} of ${STEPS.length} — ${s.section}`;
+      document.getElementById("stepper").innerHTML = STEPS.map((st, i) => `
+        <button onclick="go(${i})" class="px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap border transition cursor-pointer ${
+          i === idx
+            ? "bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]"
+            : "bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]"
+        }">${st.short}</button>
+      `).join("");
+
+      document.getElementById("stage").innerHTML = `
+        <section class="lg:col-span-5 bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 flex flex-col justify-between gap-4 step-enter">
+          <div class="space-y-3">
+            <div class="text-xs font-semibold uppercase tracking-wider text-[var(--primary)]">${s.section}</div>
+            <h2 class="text-lg font-bold leading-snug">${s.title}</h2>
+            ${s.summary.map(p => `<p class="text-sm leading-relaxed text-[var(--foreground)]/90">${p}</p>`).join("")}
+          </div>
+          <div class="p-3.5 rounded-lg bg-[var(--secondary)] border border-[var(--border)]">
+            <div class="text-xs font-bold uppercase tracking-wider text-[var(--primary)] mb-1">Key Takeaway</div>
+            <p class="text-xs leading-relaxed text-[var(--secondary-foreground)]">${s.takeaway}</p>
+          </div>
+        </section>
+        <section class="lg:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 flex flex-col justify-center step-enter">
+          ${s.renderVisual()}
+        </section>
+      `;
+    }
+
+    function go(i) { idx = (i + STEPS.length) % STEPS.length; render(); }
+    document.getElementById("btn-prev").onclick = () => go(idx - 1);
+    document.getElementById("btn-next").onclick = () => go(idx + 1);
+    document.getElementById("btn-play").onclick = (e) => {
+      if (timer) {
+        clearInterval(timer); timer = null;
+        e.target.textContent = "▶ Auto-Play";
+      } else {
+        e.target.textContent = "⏸ Pause";
+        timer = setInterval(() => go(idx + 1), 6500);
+      }
+    };
+    render();
+  </script>
+</body>
+</html>
