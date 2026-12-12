@@ -1044,5 +1044,24 @@
         "campy_opus": 1
       }
     }
+  },
+  "lme_oracle_100_raw_opus_baseline": {
+    "suite": "longmemeval_oracle_100",
+    "arm": "raw_full_history_opus",
+    "model": "claude-opus-4-8 (effort=medium)",
+    "judge": "claude-sonnet (effort=low, orthogonal)",
+    "correct": 91,
+    "total": 100,
+    "pct": 91.0,
+    "avg_latency_s": 5.23,
+    "by_category": {
+      "knowledge-update": [14, 16],
+      "multi-session": [22, 24],
+      "single-session-assistant": [12, 12],
+      "single-session-preference": [7, 10],
+      "single-session-user": [13, 14],
+      "temporal-reasoning": [23, 24]
+    },
+    "comparison_vs_campy_opus_83": "Raw 6k-token Oracle Opus (91.0%) beats Campy+Opus (83.0%) by +8.0 pts overall — driven entirely by multi-session (22/24 vs 13/24) and temporal (23/24 vs 21/24), while Campy+Opus beats Raw Opus on single-session-preference (9/10 vs 7/10) and single-session-user (14/14 vs 13/14). Confirms crossover boundary: short distractor-free ~6k histories do not need retrieval; memory graphs win at 100k-1.2M tokens."
   }
 }
