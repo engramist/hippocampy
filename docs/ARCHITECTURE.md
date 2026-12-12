@@ -120,7 +120,7 @@ evidence came in).
 
 ## Project Mission
 
-**HippoCampy (Campy) — Phase 0: Standalone Brain Daemon** — Build a standalone local AI memory system backed by a Gated Consolidation Loop and a Graph-Native Kùzu database. The system exposes MCP STDIO adapters for Claude Code and Codex. OpenClaw integration is deferred to a later phase.
+**HippoCampy (Campy) — Phase 0: Standalone Brain Daemon** — Build a standalone local AI memory system backed by a Gated Consolidation Loop and an embedded Oxigraph (RDF-star) + `sqlite-vec` graph/vector store. The system exposes MCP STDIO adapters for Claude Code and Codex. OpenClaw integration is deferred to a later phase.
 
 The core invention is the **Gated Consolidation Loop** — an active cognitive processing engine modeled on human biomimetic heuristics (Kahneman System 1/2, Representativeness, Availability) that transforms passive AI memory into a self-correcting, auditable knowledge graph structured around a Main Quest / Side Quest paradigm.
 
@@ -252,8 +252,8 @@ All LLM calls use an OpenAI-SDK-compatible interface so Ollama and cloud provide
 - All file read/write strictly confined to the project directory — paths must be canonicalized via `realpath()`
 - Block `..` escapes and symlink traversal; only allowlisted extensions (`.db`, `.log`) may be written
 - Memory Control Panel web server binds to `127.0.0.1` only, never `0.0.0.0`
-- **No encryption at rest for the primary KuzuDB store.** The graph database on disk
-  (`~/.campy/db/` or the configured path) is not encrypted by Campy itself — this is a
+- **No encryption at rest for the primary Oxigraph store.** The graph store (`~/.campy/brain.db/`)
+  and vector index (`~/.campy/vectors.db`, or the configured paths) are not encrypted by Campy itself — this is a
   deliberate scope decision, not an oversight. Campy is a local single-user tool
   (`LocalSingleUserResolver`, see `campy/brain/auth.py`); its threat model assumes the
   filesystem itself is the trust boundary, the same assumption most local-first single-user
@@ -294,7 +294,7 @@ tuning details, and non-provisional strategy. Core IP claims covered by the file
 
 ```
 Brain Daemon (Python, standalone)
-  ├── Kùzu embedded DB (graph + vector)
+  ├── Oxigraph (graph) + sqlite-vec/FTS5 (non-authoritative index)
   ├── Gated Consolidation Loop (9 steps: 1, 1b, 2, 3, 3b, 4, 5, 6, 7)
   ├── Unix domain socket IPC server
   └── Memory Control Panel (FastAPI, 127.0.0.1 only)
@@ -327,7 +327,7 @@ Durable capture assurance:
 
   The durable capture layer is not a second source of truth. It writes an
   append-only local journal, deduplicates by source event id, and replays
-  extracted user/assistant message text through `notify_turn` so KuzuDB remains
+  extracted user/assistant message text through `notify_turn` so Oxigraph remains
   the canonical memory store.
 
   Capture connectors must ignore tool results, hidden reasoning, and
@@ -460,7 +460,7 @@ spaCy dep parser identifies nsubj→verb→dobj triples. The verb lemma is match
 
 Domain-agnostic: works equally for software, writing, research, business, personal projects. These verbs mean the same thing in any domain.
 
-Types that require entity type context (CHOSEN_OVER, IMPLEMENTS, EXTENDS, ALTERNATIVE_TO) are deferred to Step 3b, which has full gist + schema.org context. Edges confirmed here are written to Kùzu immediately.
+Types that require entity type context (CHOSEN_OVER, IMPLEMENTS, EXTENDS, ALTERNATIVE_TO) are deferred to Step 3b, which has full gist + schema.org context. Edges confirmed here are written to Oxigraph immediately.
 
 **Step 2 — gist Rapid Classification (Kahneman System 1 / System 2):**
 Maps each concept to a gist ontological class using a hybrid dual-process approach:
@@ -503,7 +503,7 @@ Handles all types Step 1b cannot extract from syntax alone:
 | `EXTENDS` | Domain-dependent — "builds on" means different things per domain |
 | `ALTERNATIVE_TO` | Requires situational context (option vs. decision) |
 
-Also refines any Step 1b edge that has low confidence from ambiguous syntax. Results written to Kùzu alongside CO_OCCURS_WITH edges.
+Also refines any Step 1b edge that has low confidence from ambiguous syntax. Results written to Oxigraph alongside CO_OCCURS_WITH edges.
 
 **Step 4 — Heuristic Pattern Matching + Selective Attention (Representativeness Heuristic + Cocktail Party Effect):** With ontological context known, classify into artifact type. The confidence gate IS the selective attention filter — most conversation noise passes through unrecorded; only meaningful signal fires:
 - < 60% → noise, vector-log only, no structural node created (filtered out — cocktail party background)
@@ -665,7 +665,7 @@ Re-scoring factors:
 ## Read Flow — Graph-Native RAG
 
 1. Embed user prompt
-2. Vector search Kùzu for similar nodes
+2. Vector search `sqlite-vec` for similar nodes
 3. Graph traversal (1–2 hops) from retrieved nodes
 4. Rank results by `pathway_strength × confidence × (1 + outcome_boost)`
 5. Inject structured context into assistant system prompt
@@ -744,7 +744,7 @@ Three-layer fallback when agents don't actively declare plans:
 2. **Retrospective inference** — background sweep spots consecutive PlannedEvent messages and infers plan structure
 3. **Dedup guard** — passive plans never duplicate actively declared plans (embedding similarity > 0.90 check)
 
-## Kùzu Graph Schema
+## Oxigraph Graph Schema
 
 The graph is a first-class citizen. Any entity with identity, relationships, or query value is a node — not a property on another node.
 
@@ -939,7 +939,7 @@ When Step 4 classifies a Concept at >90% confidence as a specific artifact type,
 **Implementation:** Python `asyncio` + built-in `json`. No external JSON-RPC library — minimal dependencies, maximum speed and control.
 
 ```
-LLM → [stdio, JSON-RPC 2.0] → Adapter → [Unix socket, JSON-RPC 2.0] → Brain Daemon → Kùzu
+LLM → [stdio, JSON-RPC 2.0] → Adapter → [Unix socket, JSON-RPC 2.0] → Brain Daemon → Oxigraph
 ```
 
 ## MCP Tool Surface
@@ -1063,7 +1063,7 @@ Config defaults (all optional, `campy.toml` `[compression]` section): `compressi
 
 These tools exist so external ARC consumers can use Campy as graph-native memory without reintroducing ARC runtime code into this repo:
 
-- **`ingest_arc_artifacts`** — import ARC_AGI run artifacts into KuzuDB as durable graph records
+- **`ingest_arc_artifacts`** — import ARC_AGI run artifacts into Oxigraph as durable graph records
 - **`publish_mechanic_summary`** — persist learned ARC mechanics and action/effect patterns
 - **`recall_mechanic_priors`** — retrieve graph-backed mechanic priors for an ARC agent
 - **`recall_scene_graph_priors`** — retrieve progress priors keyed by scene graph signatures
@@ -1162,7 +1162,7 @@ The OpenClaw gateway constructs system prompts for OpenClaw plugin sessions usin
 
 ## Wiki Projection (B221-B224)
 
-The wiki is a read-only Markdown projection of graph state designed for tactile browsing in Obsidian or any Markdown viewer. KuzuDB remains the single source of truth.
+The wiki is a read-only Markdown projection of graph state designed for tactile browsing in Obsidian or any Markdown viewer. Oxigraph remains the single source of truth.
 
 Core invariants:
 - generated pages are cache artifacts, not authoritative state
@@ -1179,7 +1179,7 @@ Primary implementation files:
 
 ### ARC Artifact Projection
 
-ARC_AGI artifacts do not become wiki pages directly. They first flow through `ingest_arc_artifacts`, which writes `ArcRun`, `ArcTaskResult`, `ArcArtifact`, `ArcEvent`, `ArcMechanic`, and world-model evaluation nodes into KuzuDB. The `arc_agi` wiki persona then projects those graph records into browsable Markdown.
+ARC_AGI artifacts do not become wiki pages directly. They first flow through `ingest_arc_artifacts`, which writes `ArcRun`, `ArcTaskResult`, `ArcArtifact`, `ArcEvent`, `ArcMechanic`, and world-model evaluation nodes into Oxigraph. The `arc_agi` wiki persona then projects those graph records into browsable Markdown.
 
 ## Error / Degraded Mode
 
@@ -1224,7 +1224,7 @@ campy setup --target codex
 1. Detects Ollama or prompts for cloud provider + API key
 2. Writes `campy.toml` (project root) or `~/.campy/config.toml` (global)
 3. Registers MCP adapter in the standard config file for each target
-4. Starts Brain Daemon + runs smoke test (Ollama ping + Kùzu schema init + `tools/list` round-trip)
+4. Starts Brain Daemon + runs smoke test (Ollama ping + Oxigraph store init + `tools/list` round-trip)
 
 ## Quest Lifecycle (Phase 0)
 
@@ -1276,7 +1276,7 @@ campy setup --target codex
 - durable schema for generic memory and ARC-facing evidence records
 - MCP/adapter tool surfaces used by external consumers
 - artifact ingestion tools that convert ARC outputs into graph memory
-- wiki projections generated from KuzuDB records
+- wiki projections generated from Oxigraph records
 
 Historical ARC backlog cards/plans may be archived or migrated, but active ARC solver architecture should be documented in `ARC_AGI`, not here. See `docs/arc-extraction-cleanup-audit.md` for the current boundary manifest.
 
@@ -1289,7 +1289,7 @@ The system operates fully autonomously — no human confirmation required for un
 Optional developer tooling note:
 - local graph-browsing/debug workflows are allowed, but they must remain optional tooling outside the
   main Campy runtime/install path
-- if we use Kuzu Explorer or similar tools to inspect the graph, treat them as read-only developer
+- if we use external SPARQL/graph viewers to inspect the store, treat them as read-only developer
   visibility aids, not part of the core product surface
 ace
 
@@ -1695,7 +1695,7 @@ oversight:
   (`sentence-transformers/all-MiniLM-L6-v2`, 384-dim — run via ONNX Runtime (through `fastembed` as of B355, directly via `onnx_embedder.py` as of B512) as of
   B355, previously PyTorch/`SentenceTransformer`; same model, same output, see B342/B353/B355
   below), and **every embedding column across ~53 node tables in `schema.py` is `FLOAT[384]`**,
-  with Kùzu HNSW indexes built on that fixed dimension. `schema.py` has a startup dimension
+  with `sqlite-vec` vector indexes built on that fixed dimension. `schema.py` has a startup dimension
   check specifically to stop a mismatched model from corrupting the index.
 - No Bedrock embedding model outputs 384 dimensions: Titan Text Embeddings V2 supports
   1024/512/256, Cohere Embed outputs 1024. Switching embeddings to Bedrock is therefore not a
@@ -2544,8 +2544,8 @@ See `docs/deployment-agentcore.md` for the full writeup. Short version: the eval
 platform's own architecture policy registers Campy behind `AgentCore agent → Gateway (AWS_IAM)
 → Lambda (thin adapter) → Campy HTTP MCP surface`, not a direct `mcp.mcp_server` Gateway target
 — a **policy** decision (the provider supports both; they picked Lambda). Tasks 1–3 remain the
-prerequisite either way: the Lambda still needs an HTTP surface to proxy to (Kùzu is
-single-process-writer, so the Lambda cannot open the database file directly), and
+prerequisite either way: the Lambda still needs an HTTP surface to proxy to (Oxigraph/RocksDB is
+single-process-writer, so the Lambda cannot open the database directory directly), and
 `IAMPrincipalResolver` is what verifies its calls. Two items are recorded as open in that doc
 rather than guessed at: identity does not currently propagate through the platform's Gateway (no
 `metadata_configuration` set), so B315's transport-derived-workspace rule cannot fully hold
@@ -2884,7 +2884,7 @@ finding — see `brain_daemon.py` for both:**
 
 1. **Periodic self-restart** (`_periodic_restart`, `[daemon] restart_interval_hours`, default 24h):
    time-based, same pattern gunicorn/uWSGI use for exactly this class of problem (`max_requests` worker
-   recycling). Bounds the worst case regardless of root cause — KuzuDB is the durable source of truth
+   recycling). Bounds the worst case regardless of root cause — Oxigraph is the durable source of truth
    (see CLAUDE.md's "No Shadow Stores" rule, detailed in `docs/ecosystem-rules.md`), so a restart loses
    no real state.
 2. **Footprint-aware watchdog** (`_periodic_footprint_watchdog`, `[watchdog]` section, B354): reacts to

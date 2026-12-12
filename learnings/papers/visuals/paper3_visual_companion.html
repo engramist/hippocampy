@@ -45,7 +45,7 @@
 
     <footer class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] pt-1">
       <span id="step-counter">Slide 1 of 6</span>
-      <span>Backed by peer-reviewed Paper 3 (v2.0) • Click <strong>"Technical details"</strong> on any slide for exact stats</span>
+      <span>Based on the Paper 3 technical report (v2.1) • Click <strong>"Technical details"</strong> on any slide for exact stats</span>
     </footer>
   </div>
 
@@ -392,13 +392,13 @@
       {
         short: "3. The Blind Test",
         kicker: "Does the Map Actually Help?",
-        title: "3 Out of 4 Accuracy Gains Come Directly From the Memory Map",
+        title: "Most of the Gain Comes From HippoCampy's Retrieval and Routing, Not Just the Fact Notes",
         story: [
-          "To prove this wasn't luck or cherry-picking, we tested HippoCampy on 70 brand-new, unseen book-length conversations using the exact same local Gemma 4 (26B) model for every test.",
-          "Skeptics fairly ask: 'Before building the graph, Gemma 4 reads each chat and writes short fact notes (like \"Joined SaveMart 1% cashback — Mar\"). Maybe those notes alone explain the win, not the graph?' So we tested that! Letting Standard AI Search (Flat-RAG) search those exact same AI-written fact notes as a flat list — with all graph links OFF — only added +3 pts. Turning on the Memory Graph added another +8.6 pts (75% of the total gain)."
+          "To check this wasn't luck, we tested HippoCampy on 70 book-length conversations held out from tuning at the time (later audited for debugging, so a fresh pre-registered 400-question run is now underway) using the exact same local Gemma 4 (26B) model for every test.",
+          "Skeptics fairly ask: 'Before building the graph, Gemma 4 reads each chat and writes short fact notes (like \"Joined SaveMart 1% cashback — Mar\"). Maybe those notes alone explain the win, not the graph?' So we tested that! Letting Standard AI Search (Flat-RAG) search those exact same AI-written fact notes as a flat list only added +3 pts. Turning on HippoCampy's retrieval and routing stack added another +8.6 pts (about three-quarters of the total gain; a cleaner split of pure graph retrieval vs. advice routing is running in the pre-registered 400-question study)."
         ],
-        takeaway: "Every answer was scored against the benchmark's official human answer key. To rule out self-grading bias, we had a separate AI (Anthropic's Claude) re-check all 140 answers against the exact same key — matching 96% of the pass/fail calls and confirming HippoCampy's win.",
-        tech: "Strictly held-out LongMemEval-S (n=70, 0 overlap, gemma4:26b reader, main @ 33ff1a03): Message-Only Flat-RAG 51/70 (72.9%) → Equal-Compute Flat-RAG (26B observations, no graph/SPARQL/routing) 53/70 (75.7%, +2.9 pts, p=0.6875) → Campy main 59/70 (84.3%, +8.6 pts vs equal-compute, +7/-1, p=0.0703; +11.4 pts vs message-only, p=0.0574). Orthogonal claude-sonnet judge (n=140): 49/70 (70.0%) vs 55/70 (78.6%), 95.7% agreement, Cohen's κ=0.881.",
+        takeaway: "Every answer was scored against the benchmark's official human answer key. To rule out self-grading bias, we had a separate AI (Anthropic's Claude) re-check all 140 answers against the exact same key — matching 96% of the pass/fail calls and confirming the direction of HippoCampy's lead.",
+        tech: "Legacy held-out LongMemEval-S (n=70, held out at run time on main @ bbcf01e0; later audited for PRs #591/#592, so cannot test current main): Message-Only Flat-RAG 51/70 (72.9%) → Equal-Compute Flat-RAG (26B observations, no graph/SPARQL/routing) 53/70 (75.7%, +2.9 pts, p=0.6875) → Campy main 59/70 (84.3%, +8.6 pts vs equal-compute, +7/-1, p=0.0703; +11.4 pts vs message-only, p=0.0574). Discordant audit (§2.1): of the 7 gains, 1 was an empty thinking-cap reply and 2 were likely advice_routing, leaving ~4/1 from graph retrieval itself. Orthogonal claude-sonnet judge (n=140): 49/70 (70.0%) vs 55/70 (78.6%, +8.6 pts, p=0.1796), 95.7% agreement, Cohen's κ=0.881.",
         renderVisual: () => `
           <div class="space-y-3.5 text-xs">
             <div class="p-2.5 rounded-xl bg-[var(--secondary)] border border-[var(--border)] text-center">
@@ -410,7 +410,7 @@
               ${[
                 ["1. Standard AI Search (Flat-RAG) — Raw Chats Only", 72.9, "73% (51/70)", "Plain vector + text search over raw chat messages (no AI note-taking)", "var(--muted-foreground)"],
                 ["2. Flat-RAG + AI Fact Notes (No Graph Links)", 75.7, "76% (53/70)", "+3 pts — Gemma 4 (26B) summarizes chats into clean fact notes first, searched as a flat list", "var(--warning)"],
-                ["3. HippoCampy — Same Fact Notes + Memory Graph", 84.3, "84% (59/70)", "+11 pts total — exact same fact notes, now linked in a graph (3 out of 4 gains come from the graph!)", "var(--success)"]
+                ["3. HippoCampy — Same Fact Notes + Retrieval & Routing", 84.3, "84% (59/70)", "+11 pts total — about three-quarters from retrieval & routing on the same notes (cleaner graph vs. advice-routing split planned in n=400 run)", "var(--success)"]
               ].map(([label, pct, big, note, col]) => `
                 <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-1.5">
                   <div class="flex justify-between items-baseline gap-2">
@@ -430,7 +430,7 @@
                 <span class="font-bold text-[var(--foreground)]">Independent Answer-Key Check (Anthropic's Claude)</span>
                 <span class="px-2 py-0.5 rounded font-mono font-bold bg-[var(--success)]/15 text-[var(--success)]">96% same verdict</span>
               </div>
-              <p class="text-xs leading-relaxed text-[var(--foreground)]/85">Every answer was checked against the benchmark's official human answer key. To rule out self-grading bias (since local Gemma both answered and initially checked the key), we had a completely separate AI (Claude) re-check all 140 answers against that exact same key — matching 96% of the pass/fail calls and confirming HippoCampy's win (<strong>70%</strong> Standard Search → <strong>79%</strong> HippoCampy).</p>
+              <p class="text-xs leading-relaxed text-[var(--foreground)]/85">Every answer was checked against the benchmark's official human answer key. To rule out self-grading bias (since local Gemma both answered and initially checked the key), we had a completely separate AI (Claude) re-check all 140 answers against that exact same key — matching 96% of the pass/fail calls and confirming the direction of HippoCampy's lead (<strong>70%</strong> Standard Search → <strong>79%</strong> HippoCampy, p = 0.18 at n=70).</p>
             </div>
           </div>
         `
@@ -441,7 +441,7 @@
         title: "A Free Private AI + HippoCampy Rivals Top Cloud AI",
         story: [
           "Can a free, private AI running on your own computer match a top cloud model reading your full history? On the 10 hard book-length questions that cloud Opus completed before hitting its 5-hour quota wall, our free local AI with HippoCampy scored 8/10 — ahead of raw cloud Opus (7/10) and cloud Opus with basic search (5/10).",
-          "And for ultra-fast everyday use, we built an 'Ask a Colleague' shortcut: let a tiny, super-fast local AI answer 80% of questions in 2 seconds, and only wake up the bigger local AI when it says 'I'm not sure.' Across nearly 1,000 test questions, that simple rule gained 84 right answers and lost only 1."
+          "And for ultra-fast everyday use, we built an 'Ask a Colleague' shortcut: let a tiny, super-fast local AI answer most questions in a few seconds, and only wake up the bigger local AI when it says 'I'm not sure.' Across nearly 1,000 test questions, that simple rule recovered 26B-level accuracy at a fraction of the 26B calls (+84 right / -1 lost)."
         ],
         takeaway: "With the right memory system, you don't need to send private data to the cloud — or pay per query — to get top-tier recall.",
         tech: "On the 10 LongMemEval-S questions completed by raw 108k Opus (7/10), local gemma4:26b + Campy scored 8/10 ($0) vs Flat-RAG + Opus 5/10. Pooled exploratory LME-S n=100 (30 diagnostic + 70 held-out, 0 bytes campy/ diff): local 26B + Campy 86/100 (86.0%) vs Flat-RAG 69/100 (69.0%, p=0.00091). Deterministic 8B→26B abstention escalation across n=989 unique questions (LoCoMo 809, Oracle 100, LME-S 30, DMR 50): +84 gained / -1 lost.",
@@ -451,7 +451,7 @@
               <div class="text-center">
                 <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--secondary)] border border-[var(--border)]">
                   <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--primary)]">Head-to-Head</span>
-                  <span class="font-semibold text-[12px]">Same 10 Hard Book-Length Questions</span>
+                  <span class="font-semibold text-[12px]">Same 10 Hard Book-Length Questions (Exploratory, In-Sample)</span>
                 </div>
               </div>
               ${[
@@ -505,8 +505,8 @@
           "What about tiny AI models small enough to run on an everyday laptop or future phone (just 5–10 GB)? Normally, long conversations overwhelm them — one small model literally crashes past its memory limit on book-length chats.",
           "Toggle between the two small models on the right. When plugged into HippoCampy's memory map, both jump +10 to +20 points over standard search — and even better, the 9.6 GB mobile Gemma 4 e4b can now build AND read its own memory map 100% solo (no big model needed), scoring the exact same 72%!"
         ],
-        takeaway: "Good memory acts like a superpower for small models — and a 9.6 GB mobile-class AI can now run the entire HippoCampy pipeline completely on-device.",
-        tech: "Pure on-device breakthrough (Oracle n=100, main @ cafce961): gemma4:e4b (9.6 GB) doing BOTH Oxigraph capture (1,969 obs, 32.4% HAS_OBJECT links) and reading solo scored 72.0% (72/100) — exact tie with 26B-captured Campy (72.0%, +6/-6, p=1.000), beating Flat-RAG (54.0%) by +18.0 pts (+22/-4, p=0.000534) and Raw 32k (63.0%) by +9.0 pts; orthogonal claude-sonnet judge: 71.0% (97.0% agreement, κ=0.926). Hub-to-edge LME-S held-out n=70: gemma4:e4b 68.6% vs 58.6% Flat-RAG (+10.0 pts, p=0.143; 6/6 cats won/tied). qwen3:8b (5.2 GB): LME-S n=30 66.7% vs 46.7% Flat-RAG (+20.0 pts, raw overflows 40k window); Oracle n=100 77.0% vs 65.0% Flat-RAG (p=0.0227) & 75.0% Raw 32k.",
+        takeaway: "Good memory acts like a superpower for small models — a 9.6 GB mobile-class AI can now build and read its own memory on short multi-day chats; long-chat on-device capture is next.",
+        tech: "Pure on-device breakthrough (Oracle n=100, main @ b1b0084a / PR #595): gemma4:e4b (9.6 GB) doing BOTH Oxigraph capture (1,969 obs, 32.4% HAS_OBJECT links) and reading solo scored 72.0% (72/100) — exact tie with 26B-captured Campy (72.0%, +6/-6, p=1.000), beating Flat-RAG (54.0%) by +18.0 pts (+22/-4, p=0.000534) and Raw 32k (63.0%) by +9.0 pts; orthogonal claude-sonnet judge: 71.0% (97.0% agreement, κ=0.926). Hub-to-edge LME-S (legacy held-out n=70): gemma4:e4b 68.6% vs 58.6% Flat-RAG (+10.0 pts, p=0.143; 6/6 cats won/tied). qwen3:8b (5.2 GB): LME-S n=30 (in-sample diagnostic) 66.7% vs 46.7% Flat-RAG (+20.0 pts, p=0.070; raw overflows 40k window); Oracle n=100 77.0% vs 65.0% Flat-RAG (p=0.0227) & 75.0% Raw 32k.",
         renderVisual: () => `
           <div class="space-y-3.5 text-xs">
             <div class="text-center space-y-2">
@@ -530,7 +530,7 @@
               <div class="space-y-2.5">
                 <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2">
                   <div class="flex justify-between gap-2">
-                    <span class="font-bold text-[13px]">Book-Length Chats (~300 pages • 70 unseen tests)</span>
+                    <span class="font-bold text-[13px]">Book-Length Chats (~300 pages • 70 held-out tests)</span>
                     <span class="font-mono font-bold text-[var(--success)]">+10 pts over search</span>
                   </div>
                   <div class="flex items-center gap-2">
@@ -571,7 +571,7 @@
               <div class="space-y-2.5">
                 <div class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2">
                   <div class="flex justify-between gap-2">
-                    <span class="font-bold text-[13px]">Book-Length Chats (~300 pages • 30 tests)</span>
+                    <span class="font-bold text-[13px]">Book-Length Chats (~300 pages • 30 in-sample tests)</span>
                     <span class="font-mono font-bold text-[var(--success)]">+20 pts over search</span>
                   </div>
                   <div class="p-1.5 rounded bg-[var(--error)]/10 text-[var(--error)] font-medium text-[11px]">Raw Full Chat: overflows this model's memory window (cannot run)</div>
@@ -617,27 +617,28 @@
       },
       {
         short: "6. 10× Stress Test",
-        kicker: "1.2 Million Tokens (~10 Novels)",
-        title: "When Chat History Grows 10× Bigger, Standard Search Collapses — HippoCampy Holds at 75%",
+        kicker: "1.2 Million Tokens (~10 Novels • Pilot)",
+        title: "In a 12-Question Million-Token Pilot, HippoCampy Scored 75% vs 42–50% for Standard Search",
         story: [
-          "What happens after a full year of daily AI chats? We built 12 completely separate 'million-token memory stores' — each holding ~475 conversations (~4,900 messages, or ~10 full novels of chat), with 2 tests from every question type so nothing leaks between users.",
-          "At 10 novels of history, pasting everything into a prompt breaks down, and Standard AI Search (Flat-RAG) gets drowned in similar-sounding old chats — collapsing to 42% (local 26B) and 50% (Frontier Opus), and scoring 0 out of 6 on the hardest questions. HippoCampy held at 75% on both models with zero regressions — and every million-token map was built locally by the tiny 9.6 GB Gemma 4 e4b."
+          "What happens after a full year of daily AI chats? In an initial 12-question pilot, we built 12 completely separate 'million-token memory stores' — each holding ~475 conversations (~4,900 messages, or ~10 full novels of chat), with 2 tests from every question type so nothing leaks between users.",
+          "Across all three AI vendors tested (Google Gemma 4 26B, Anthropic Claude Opus, and OpenAI GPT-6 Luna), Standard AI Search (Flat-RAG) scored 42–50% and got 0 out of 6 on the hardest questions. HippoCampy improved every vendor with zero regressions (+8 gained / 0 lost pooled: 75% on Gemma 26B and Opus, 58% on fast GPT-6 Luna) — and every million-token map was built locally by the tiny 9.6 GB Gemma 4 e4b. Pilot only (n=12, not yet statistically significant per arm); a larger run is planned."
         ],
-        takeaway: "At 1.2 million tokens, a free local 26B model with HippoCampy (75%) beat Frontier Claude Opus with Standard Search (50%) by +25 points — and tied Frontier Opus + HippoCampy on all 12 questions.",
-        tech: "LongMemEval-M stratified n=12 (SEED=20261209, 2/category, avg 475.0 sessions / 4,920 turns / ~1,212,225 est. tokens per store, main @ 6e83ccb9 including PR #596 3,655× Oxigraph SPARQL speedup). All 12 stores captured locally by gemma4:e4b (0 taxonomy errors). Orthogonal claude-sonnet judge: Flat-RAG 26B 5/12 (41.7%), Flat-RAG Opus 6/12 (50.0%) → Campy 26B 9/12 (75.0%, +33.3 pts, +4/-0, p=0.125), Campy Opus 9/12 (75.0%, +25.0 pts, +3/-0, p=0.250; 12/12 identical verdicts). Hard categories combined (multi-session + preference + temporal, n=6): Flat-RAG 0/6 on both readers → Campy 3/6 on both.",
+        takeaway: "In this initial 1.2M-token pilot (n=12), HippoCampy lifted all three vendors with zero regressions (+8/-0 pooled) — and local Gemma 4 26B ($0) + HippoCampy reached 75% vs 50% for Frontier Opus with Standard Search.",
+        tech: "LongMemEval-M stratified n=12 pilot (SEED=20261209, 2/category, avg 475.0 sessions / 4,920 turns / ~1,212,225 est. tokens per store, main @ 6e83ccb9 including PR #596 3,655× Oxigraph SPARQL speedup). All 12 stores captured locally by gemma4:e4b (0 taxonomy errors). Orthogonal claude-sonnet judge: Flat-RAG 26B 5/12 (41.7%, 1 miss was an empty thinking-cap reply), Flat-RAG Opus 6/12 (50.0%), Flat-RAG gpt-6-luna 6/12 (50.0%) → Campy 26B 9/12 (75.0%, +4/-0, p=0.125), Campy Opus 9/12 (75.0%, +3/-0, p=0.250), Campy gpt-6-luna 7/12 (58.3%, +1/-0, p=1.000). Underpowered per arm at n=12. Hard categories combined (n=6): Flat-RAG 0/6 on all 3 readers → Campy 3/6 (26B & Opus), 1/6 (gpt-6-luna).",
         renderVisual: () => `
           <div class="space-y-3.5 text-xs">
             <div class="p-2.5 rounded-xl bg-[var(--secondary)] border border-[var(--border)] text-center">
-              <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--primary)] mr-1.5">12 Isolated Stores:</span>
+              <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--primary)] mr-1.5">12-Store Pilot:</span>
               <span class="font-medium text-[12px] text-[var(--foreground)]">~475 chats &amp; ~1.21M tokens each (~10 novels) • Graded by independent <strong>Claude Sonnet</strong></span>
             </div>
 
             <div class="space-y-2">
               ${[
-                ["Standard Search (Flat-RAG) + Local Gemma 4 (26B)", 41.7, "42% (5/12)", "Collapsed -31 pts vs 1-novel chats • 0/6 on hard questions", "var(--error)"],
-                ["Standard Search (Flat-RAG) + Frontier Claude Opus", 50.0, "50% (6/12)", "Even a top cloud AI drops to 50% • 0/6 on hard questions", "var(--warning)"],
-                ["HippoCampy + Local Gemma 4 (26B) ($0 • Private)", 75.0, "75% (9/12)", "+33 pts vs Flat-RAG 26B • +25 pts over Opus Flat-RAG • 0 regressions", "var(--success)"],
-                ["HippoCampy + Frontier Claude Opus (~$0.06/q)", 75.0, "75% (9/12)", "+25 pts vs Flat-RAG Opus • tied Local 26B + Campy 12-for-12!", "var(--chart-1)"]
+                ["Standard Search (Flat-RAG) + Local Gemma 4 (26B)", 41.7, "42% (5/12)", "0/6 on hard questions (note: 1 miss was an empty thinking-cap reply)", "var(--error)"],
+                ["Standard Search (Flat-RAG) + Frontier Claude Opus", 50.0, "50% (6/12)", "0/6 on hard questions • same 50% on OpenAI GPT-6 Luna Flat-RAG", "var(--warning)"],
+                ["HippoCampy + OpenAI GPT-6 Luna (Fast • ~$0.01/q)", 58.3, "58% (7/12)", "+8 pts vs GPT-6 Flat-RAG (50% → 58%, +1/-0) • 0 regressions", "var(--chart-2)"],
+                ["HippoCampy + Local Gemma 4 (26B) ($0 • Private)", 75.0, "75% (9/12)", "+33 pts vs Flat-RAG 26B (+4/-0, p=0.125) • 3/6 on hard questions", "var(--success)"],
+                ["HippoCampy + Frontier Claude Opus (~$0.06/q)", 75.0, "75% (9/12)", "+25 pts vs Flat-RAG Opus (+3/-0, p=0.250) • 3/6 on hard questions", "var(--chart-1)"]
               ].map(([label, pct, big, note, col]) => `
                 <div class="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-1">
                   <div class="flex justify-between items-baseline gap-2">
@@ -678,7 +679,7 @@
           "Drag the slider to simulate your team's daily question volume, and see what we're testing next to keep raising the bar."
         ],
         takeaway: "At 100 questions/day, HippoCampy turns a $4,860/month raw-history cloud bill into ~$180/month on Claude Opus — or $0/month running locally.",
-        tech: "Cost model: ~108k input tokens/q (~$1.62/q) vs ~4k tokens/q (~$0.06/q) on claude-opus-4-8. Quota: Window 1 answered 85 questions (30 LME-S + 55 Oracle); Window 2 completed remaining 45 Oracle (83/100 total). Open milestones (§7): scale held-out LME-S to n≥200 for p<0.01, benchmark external frameworks (Mem0/Zep/MemOS) on the same judge, test pure on-device small-model capture, and run 500-session (~1.2M-token) LongMemEval-M.",
+        tech: "Cost model: ~108k input tokens/q (~$1.62/q at Anthropic's $15/M input rate as of 2026-12-08) vs ~4k tokens/q (~$0.06/q) on claude-opus-4-8 (~27× token reduction). Quota: Window 1 answered 85 questions (30 LME-S + 55 Oracle); Window 2 completed remaining 45 Oracle (83/100; paired Raw Opus Oracle baseline = 91/100 on ~6k distractor-free histories, confirming the short-history crossover boundary). Open milestones (v2.1 §7): pre-registered 4-arm run on 400 untouched LME-S questions (with advice_routing-only arm & equal empty-answer retries, currently running), e4b capture on 108k LME-S, external frameworks (Mem0/Zep/MemOS), and a larger LME-M sample.",
         renderVisual: () => {
           const rawMo = Math.round(dailyQueries * 30 * 1.62);
           const campyOpusMo = Math.round(dailyQueries * 30 * 0.06);
@@ -728,10 +729,10 @@
               </div>
 
               <div class="p-3.5 rounded-xl bg-[var(--secondary)] border border-dashed border-[var(--border)] space-y-1.5">
-                <div class="font-bold text-[var(--primary)]">What We're Honest About &amp; Testing Next</div>
-                <div class="text-[var(--muted-foreground)]">• <strong>✓ 10× longer memory (Done!):</strong> Passed the 1.2M-token stress test at 75% vs 42%/50% Flat-RAG (Slide 6).</div>
-                <div class="text-[var(--muted-foreground)]">• <strong>Bigger blind test (Next):</strong> Expanding from 70 to 200+ unseen conversations for even stronger statistical certainty.</div>
-                <div class="text-[var(--muted-foreground)]">• <strong>Head-to-head competitors:</strong> Testing external memory tools &amp; newest 1M-context frontier models under the exact same grading rules.</div>
+                <div class="font-bold text-[var(--primary)]">What We're Honest About &amp; Testing Next (v2.1 §7)</div>
+                <div class="text-[var(--muted-foreground)]">• <strong>Pre-registered 400-question blind test (Running now):</strong> 4-arm ablation on all 400 never-touched LME-S chats (separating pure graph retrieval from advice routing, with equal empty-answer retries).</div>
+                <div class="text-[var(--muted-foreground)]">• <strong>Short-history crossover (Measured):</strong> On short ~6k-token distractor-free chats (Oracle), Raw Opus gets 91% vs Campy 83% — retrieval earns its keep at 100k–1.2M tokens.</div>
+                <div class="text-[var(--muted-foreground)]">• <strong>Open next:</strong> Larger million-token sample (beyond n=12 pilot), external memory competitors (Mem0/Zep/MemOS), and long-chat on-device capture.</div>
               </div>
             </div>
           `;

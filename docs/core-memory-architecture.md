@@ -25,8 +25,8 @@ Read-only Markdown surfaces generated from graph state.
 - **Primary UI:** Obsidian (local vault).
 - **Secondary UI:** Any Markdown viewer.
 - **Ownership:** Campy (Dreaming phase).
-- **Invariant:** Graph-native state in KuzuDB is the single source of truth.
-  - **ARC artifacts:** ARC_AGI run artifacts are evidence inputs and must be ingested into KuzuDB (for example via `ingest_arc_artifacts`) before the Wiki projects them. The Wiki must not treat raw ARC JSON files as authoritative memory.
+- **Invariant:** Graph-native state in Oxigraph is the single source of truth (`vectors.db` is a non-authoritative index).
+  - **ARC artifacts:** ARC_AGI run artifacts are evidence inputs and must be ingested into the Oxigraph graph store (for example via `ingest_arc_artifacts`) before the Wiki projects them. The Wiki must not treat raw ARC JSON files as authoritative memory.
 
 Detailed specification: [docs/wiki-projection-architecture.md](wiki-projection-architecture.md)
 
@@ -95,7 +95,7 @@ Campy Brain Daemon
 
 ```
 Brain Daemon (Python)
-  ├── Kuzu embedded database
+  ├── Oxigraph embedded graph store + sqlite-vec index
   ├── memory ingestion + retrieval engine
   ├── local IPC surfaces
   └── local-only web panel
@@ -114,7 +114,7 @@ The daemon owns the durable state.
 ## Technology Stack
 
 - Python
-- Kuzu `0.11.3` as the embedded graph/vector database
+- Oxigraph (`pyoxigraph`) as the embedded RDF-star graph store + `sqlite-vec` as the vector/FTS5 index (replacing legacy Kùzu per B397)
 - spaCy for low-cost entity extraction
 - sentence-transformers for local embeddings
 - FastAPI for the local-only UI/runtime endpoints

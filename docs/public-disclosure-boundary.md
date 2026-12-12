@@ -186,7 +186,7 @@ See PATENTS.md for filing facts and deadline.
 
 1. ✅ `/Users/djshelton` paths → remove or replace with `$USER` or `~`
 2. ✅ `/Desktop/GitProjects/hippocampy` → remove or replace with `$(git rev-parse --show-toplevel)`
-3. ✅ `brain.db` (Kuzu database) → exclude from distribution
+3. ✅ `brain.db/` (Oxigraph directory) and `vectors.db` (`sqlite-vec` index) → exclude from distribution
 4. ✅ `brain.sock` (daemon socket) → exclude from distribution
 5. ✅ `submission_results_*.json` (ARC run outputs) → exclude from wheel; keep in repo for historical reference
 6. ✅ `agent_execution_trace.json` → exclude from distribution

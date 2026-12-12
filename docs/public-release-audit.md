@@ -59,7 +59,8 @@ The following should be excluded from wheel/sdist:
 
 ```
 .sidequests/                    # User runtime state
-brain.db                         # Local Kuzu database
+brain.db/                        # Local Oxigraph store directory
+vectors.db                       # Local sqlite-vec vector index
 brain.sock                       # Daemon socket
 *.log                           # Log files
 submission_results*.json        # ARC run outputs

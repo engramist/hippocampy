@@ -48,9 +48,9 @@ architecture decision forbids exactly that; Campy's existing `TOOL_HANDLERS` is 
 being reused, per that decision's own framing.
 
 Why Campy's HTTP surface is the prerequisite (not an alternative) for this topology, not just
-one option among several: **Kùzu is single-process-writer.** A Lambda cannot open the database
-file directly — concurrent Lambda invocations would contend for exclusive access on the same
-embedded database. The Lambda must proxy to a long-running Campy process (the daemon this repo
+one option among several: **Oxigraph/RocksDB is single-process-writer.** A Lambda cannot open the database
+directory directly — concurrent Lambda invocations would contend for the exclusive RocksDB process lock on the same
+embedded store. The Lambda must proxy to a long-running Campy process (the daemon this repo
 already runs), which is exactly what the streamable-HTTP transport is for.
 
 ## What Tasks 1–3 are still needed for

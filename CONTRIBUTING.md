@@ -26,7 +26,7 @@ with specific fix instructions. Fix the issues and push — the gate re-runs aut
 GitHub Copilot code review automatically reviews the PR for ecosystem compliance
 (per `.github/copilot-instructions.md`):
 - Code goes in the right directory per `docs/ecosystem-rules.md`
-- No shadow stores (persistent state must go through KuzuDB)
+- No shadow stores (persistent state must go through the Oxigraph graph store; `vectors.db` is an index, not a store)
 - New MCP tools are registered in `TOOL_HANDLERS`
 - Schema changes include a migration entry
 

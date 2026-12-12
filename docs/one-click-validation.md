@@ -53,7 +53,7 @@ had just created in the isolated temp `HOME`.
 run real (non-dry-run) installs via a real `pipx`, using a minimal
 zero-dependency fixture package (`tests/fixtures/fake_campy_pkg`) instead of
 the real `hippocampy` package, so they don't need to install
-sentence-transformers/spacy/kuzu on every test run. They prove the
+sentence-transformers/spacy/pyoxigraph/sqlite-vec on every test run. They prove the
 install/verify *mechanics* (PATH resolution, temp-HOME/PATH isolation) work
 correctly. They cannot prove real `campy doctor`/`campy tool list`/daemon
 behavior, since the fixture doesn't implement those subcommands meaningfully
