@@ -133,6 +133,13 @@ from campy.brain.auth import (
 )
 from campy.brain.brainstem.activity_log import compact_details, emit_activity
 from campy.brain.brainstem.config import load_config
+from campy.brain.brainstem.handoff_dispatcher import (
+    ADMIN_PREFIX as HANDOFF_ADMIN_PREFIX,
+    DispatcherConfig as HandoffDispatcherConfig,
+    HandoffDispatcher,
+    defer_while_attempts_run,
+    handle_admin_call as handle_handoff_admin_call,
+)
 from campy.brain.hippocampus.graph.oxigraph_client import OxigraphClient
 from campy.brain.hippocampus.graph import embeddings as emb
 from campy.brain.hippocampus.graph.router import WorkspaceRouter
@@ -673,6 +680,8 @@ class BrainDaemon:
         # that might run before start() (tests constructing BrainDaemon
         # directly) falls back to self.db, matching pre-B316 behavior.
         self._router: WorkspaceRouter | None = None
+        # Handoff Bus Phase 2 (§6): the dispatcher, started in start().
+        self._handoff_dispatcher: HandoffDispatcher | None = None
 
     # ------------------------------------------------------------------
     # Startup
@@ -842,6 +851,23 @@ class BrainDaemon:
                 )
             )
 
+        # Handoff Bus Phase 2 (§6): dispatch PENDING handoffs to the receiving
+        # agent's CLI. Nothing is dispatched unless a human set that agent's
+        # profile (`campy handoff profile set`). `[handoff] dispatcher_enabled
+        # = false` turns it off; handoff_to/complete_handoff still work and
+        # handoffs then wait as PENDING.
+        handoff_settings = HandoffDispatcherConfig.from_config(self.config)
+        if handoff_settings.enabled:
+            self._handoff_dispatcher = HandoffDispatcher(
+                self.db, self.config, settings=handoff_settings,
+            )
+            dispatcher_task = asyncio.create_task(
+                self._handoff_dispatcher.run_forever(), name="handoff_dispatcher"
+            )
+            dispatcher_task.add_done_callback(
+                lambda t: _restart_on_failure(t, self._handoff_dispatcher.run_forever)
+            )
+
         # Start Memory Control Panel web server (M7)
         web_port = self.config.get("web", {}).get("port", 7799)
         web_task = asyncio.create_task(
@@ -985,6 +1011,23 @@ class BrainDaemon:
                     "result": {"protocolVersion": "2024-11-05",
                                "serverInfo": {"name": "campy-daemon", "version": "0.1.0"},
                                "capabilities": {"tools": {}}}}
+        # Handoff Bus: `campy handoff profile set|list|status|retry|cancel`
+        # run here while the daemon holds the store's writer lock (Neon's
+        # note on Phase 1). Socket only: these are not MCP tools, so neither
+        # tools/list nor the HTTP /mcp transport (which calls route_tool_call
+        # directly) offers them. Always the local workspace, as the CLI's
+        # direct-open fallback is.
+        if method.startswith(HANDOFF_ADMIN_PREFIX):
+            try:
+                result = await handle_handoff_admin_call(method, params or {}, self.db,
+                                                         config=self.config)
+            except Exception as e:  # noqa: BLE001 - reported to the CLI, never raised
+                return {"jsonrpc": "2.0", "id": req_id,
+                        "error": {"code": -32000, "message": f"{type(e).__name__}: {e}"}}
+            emit_activity("tool", config=self.config, method=method, status="ok",
+                          details={"handoff_admin": method[len(HANDOFF_ADMIN_PREFIX):]})
+            return {"jsonrpc": "2.0", "id": req_id, "result": result}
+
         if method == "tools/list":
             expose_arc = arc_tools_exposed(self.config)
             tools = [
@@ -1302,6 +1345,21 @@ class BrainDaemon:
         jitter = random.uniform(0.9, 1.1)
         delay_seconds = interval_hours * 3600 * jitter
         await asyncio.sleep(delay_seconds)
+        # Handoff Bus §6.4: wait (up to the cap) while a dispatched agent CLI is
+        # running, so the restart does not cut across an attempt. A CLI that is
+        # still running at the cap keeps running; the next daemon adopts it.
+        dispatcher = getattr(self, "_handoff_dispatcher", None)
+        if dispatcher is not None:
+            deferred = await defer_while_attempts_run(
+                dispatcher.has_running_attempts,
+                cap_seconds=dispatcher.settings.restart_defer_minutes * 60,
+                poll_seconds=30.0,
+            )
+            if deferred["waited_s"] > 0:
+                emit_activity(
+                    "daemon", config=self.config, lane="maintenance", status="ok",
+                    details={"task": "scheduled_restart_deferred", **deferred},
+                )
         _logger.info(
             "[Restart] Scheduled self-restart after %.1fh uptime (B342 fragmentation "
             "mitigation) -- launchd KeepAlive will bring up a fresh process",
@@ -1480,6 +1538,11 @@ class BrainDaemon:
 
     def shutdown(self):
         self.running = False
+        # Handoff Bus §6.4: stop dispatching; dispatched CLIs run on in their
+        # own process groups and the next daemon adopts them.
+        dispatcher = getattr(self, "_handoff_dispatcher", None)
+        if dispatcher is not None:
+            dispatcher.stop()
         # B316: close every open workspace client, not just the local one.
         # shutdown() runs from a signal handler and cannot await, so this
         # uses the router's synchronous close_all_sync() rather than the

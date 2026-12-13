@@ -1,0 +1,1024 @@
+"""
+campy/brain/brainstem/handoff_dispatcher.py -- Handoff Bus Phase 2: the dispatcher.
+
+Implements §6 of docs/superpowers/specs/2026-12-09-deterministic-agent-handoff-
+design.md (revision 2) on top of the Phase 1 graph core
+(campy/brain/thalamus/handoff_bus.py):
+
+- dispatch loop (§6.1): PENDING -> CAS claim -> brief -> spawn the agent's CLI
+  in its own process group, brief on stdin, output to the attempt's file;
+- heartbeat and watchdog (§6.2): renew the lease while the process lives, kill
+  the group at `max_run_minutes`, classify the exit when the process is gone;
+- exit classification (§6.3) with the Gate 0 error patterns;
+- restart reconciliation (§6.4): adopt live processes, classify dead ones;
+- 24h freshness backstop (§8.4);
+- one notification per NEEDS_HUMAN entry (§4.1 rule 7), whichever path put
+  the handoff there (dispatcher, complete_handoff or handoff_to);
+- the EMITTED_IN edge (§3.2) once a dispatched sender's session id is known.
+
+All state lives in the graph (no side files, no shadow queue). The only files
+are the attempt output (`output_path`, §3.1) and a brief file that exists only
+between writing it and the CLI opening it as stdin.
+
+Every source of nondeterminism is injected (clock, process operations,
+runtime adapters, notifier), so tests drive the dispatcher with a fake clock
+and fake runtime processes. This module lives in brainstem/, not thalamus/,
+and has no regex: error patterns are plain substring checks.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import shutil
+import signal
+import sys
+import time
+from collections.abc import Awaitable, Callable, Iterable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any, Protocol
+
+import psutil
+
+from campy.brain.thalamus.handoff_bus import (
+    DEFAULT_MAX_RUN_MINUTES,
+    HandoffBus,
+    HandoffBusError,
+    is_under_root,
+)
+
+_logger = logging.getLogger(__name__)
+
+DEFAULT_PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+
+# §6.3, confirmed on DJ's Mac by Gate 0 (C4 for Claude, X7 for Codex).
+SESSION_MISSING_PATTERNS: dict[str, tuple[str, ...]] = {
+    "claude": ("No conversation found with session ID:",),
+    "codex": ("no rollout found for thread id",),
+}
+
+# §6.3 "rate limit, network, overloaded". Matched case-insensitively against the
+# tail of the output of a run that exited non-zero. Gate 0 did not record these
+# shapes (it never hit a rate limit), so they are the CLIs' usual wording.
+TRANSIENT_PATTERNS: tuple[str, ...] = (
+    "rate limit", "rate_limit", "ratelimit", "too many requests", "overloaded",
+    "econnreset", "etimedout", "enotfound", "econnrefused", "eai_again", "network error",
+    "connection error", "connection reset", "socket hang up", "service unavailable",
+    "temporarily unavailable", "stream disconnected",
+)
+
+# Checked before the transient list, so "authentication ... timed out" still
+# reads as a configuration problem a person has to fix.
+PERMANENT_PATTERNS: tuple[str, ...] = (
+    "not logged in", "invalid api key", "please run /login", "authentication",
+    "unauthorized", "permission denied", "unknown option", "unexpected argument",
+    "unrecognized", "command not found", "no such file or directory",
+)
+
+EXIT_CLASSES = ("completed", "exited_unreported", "failed_session_missing", "failed_transient",
+                "failed_permanent")
+
+_UNREPORTED_REASON = "exited_unreported"
+
+
+# ---------------------------------------------------------------------------
+# Configuration
+# ---------------------------------------------------------------------------
+
+@dataclass
+class RuntimeSettings:
+    bin: str | None = None
+    prompt_via: str = "stdin"          # "stdin" (spec §6.1) or "arg" (the form Gate 0 verified for resume)
+    session_missing_patterns: tuple[str, ...] = ()
+
+
+@dataclass
+class DispatcherConfig:
+    enabled: bool = True
+    tick_seconds: float = 30.0                       # §6.1 / §6.2 cadence
+    backstop_hours: float = 24.0                     # §8.4
+    kill_grace_seconds: float = 10.0                 # §4.1 rule 2: SIGTERM, wait, SIGKILL
+    transient_backoff_seconds: tuple[float, ...] = (60.0, 300.0)   # §6.3: 1m, 5m
+    max_transient_retries: int = 2                   # §6.3
+    max_session_missing_retries: int = 1             # §6.3: "re-queue once"
+    restart_defer_minutes: float = 30.0              # §6.4: B342 waits up to 30 min
+    output_dir: Path = field(default_factory=lambda: _default_campy_home() / "handoffs")
+    notify: bool = True                              # macOS notification on NEEDS_HUMAN
+    path: str = DEFAULT_PATH
+    env_passthrough: tuple[str, ...] = ()
+    tail_chars: int = 2000
+    runtimes: dict[str, RuntimeSettings] = field(default_factory=lambda: {
+        "claude": RuntimeSettings(session_missing_patterns=SESSION_MISSING_PATTERNS["claude"]),
+        "codex": RuntimeSettings(session_missing_patterns=SESSION_MISSING_PATTERNS["codex"]),
+    })
+
+    @classmethod
+    def from_config(cls, config: dict | None) -> DispatcherConfig:
+        """`[handoff]` in campy.toml. Every key optional; see PLAN-phase2.md."""
+        section = dict((config or {}).get("handoff") or {})
+        out = cls()
+        out.enabled = bool(section.get("dispatcher_enabled", out.enabled))
+        for key in ("tick_seconds", "backstop_hours", "kill_grace_seconds", "restart_defer_minutes"):
+            if key in section:
+                setattr(out, key, float(section[key]))
+        if "transient_backoff_seconds" in section:
+            out.transient_backoff_seconds = tuple(float(x) for x in section["transient_backoff_seconds"])
+        for key in ("max_transient_retries", "max_session_missing_retries", "tail_chars"):
+            if key in section:
+                setattr(out, key, int(section[key]))
+        if section.get("output_dir"):
+            out.output_dir = Path(str(section["output_dir"])).expanduser()
+        if "notify" in section:
+            out.notify = bool(section["notify"])
+        if section.get("path"):
+            out.path = str(section["path"])
+        if section.get("env_passthrough"):
+            out.env_passthrough = tuple(str(x) for x in section["env_passthrough"])
+        for runtime in ("claude", "codex"):
+            sub = section.get(runtime) or {}
+            settings = out.runtimes[runtime]
+            if sub.get("bin"):
+                settings.bin = str(sub["bin"])
+            if sub.get("prompt_via") in ("stdin", "arg"):
+                settings.prompt_via = sub["prompt_via"]
+            if sub.get("session_missing_patterns"):
+                settings.session_missing_patterns = tuple(str(x) for x in sub["session_missing_patterns"])
+        return out
+
+
+def _default_campy_home() -> Path:
+    override = os.environ.get("CAMPY_HOME")
+    return Path(override).expanduser() if override else Path.home() / ".campy"
+
+
+def build_env(cfg: DispatcherConfig) -> dict[str, str]:
+    """§6.1 step 5: an explicit environment, not the daemon's.
+
+    launchd starts the daemon with almost nothing set, and Gate 0 ran every
+    check with that kind of environment. The CLIs need HOME (their auth lives
+    under it and in the keychain), a PATH that finds node / git, and a locale.
+    Anything else (an API key, a proxy) has to be named in
+    `[handoff] env_passthrough`.
+    """
+    env = {"PATH": cfg.path or DEFAULT_PATH, "LANG": os.environ.get("LANG") or "en_US.UTF-8"}
+    for name in ("HOME", "USER", "LOGNAME", "TMPDIR", "SHELL"):
+        if os.environ.get(name):
+            env[name] = os.environ[name]
+    for name in cfg.env_passthrough:
+        if name in os.environ:
+            env[name] = os.environ[name]
+    return env
+
+
+# ---------------------------------------------------------------------------
+# Runtime adapters (§6.1 step 5, flags from Gate 0)
+# ---------------------------------------------------------------------------
+
+def _json_objects(text: str) -> Iterable[dict]:
+    """Every JSON object in `text`: the whole text, then line by line."""
+    stripped = text.strip()
+    if stripped.startswith("{"):
+        try:
+            whole = json.loads(stripped)
+            if isinstance(whole, dict):
+                yield whole
+        except ValueError:
+            pass
+    for line in text.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(obj, dict):
+            yield obj
+
+
+class RuntimeAdapter(Protocol):
+    runtime: str
+
+    def command(self, profile: dict, session_id: str | None, prompt: str | None) -> list[str]:
+        """argv for one attempt; `prompt` is None when the brief goes on stdin."""
+
+    def parse_session_id(self, output: str) -> str | None:
+        """The session / thread id the CLI reported, from its output."""
+
+
+@dataclass
+class ClaudeAdapter:
+    """`claude -p --output-format json [--resume <id>] <flags> --` (brief on stdin).
+
+    Gate 0 (C5): `--allowedTools` takes several values, so it is followed by
+    `--`; the verified headless set is `--allowedTools mcp__campy Write`.
+    """
+
+    bin: str
+    runtime: str = "claude"
+
+    def command(self, profile: dict, session_id: str | None, prompt: str | None) -> list[str]:
+        cmd = [self.bin, "-p", "--output-format", "json"]
+        if session_id:
+            cmd += ["--resume", session_id]
+        if profile.get("default_model"):
+            cmd += ["--model", str(profile["default_model"])]
+        if profile.get("permission_mode"):
+            cmd += ["--permission-mode", str(profile["permission_mode"])]
+        tools = _allowed_tools(profile)
+        if tools:
+            cmd += ["--allowedTools", *tools]
+        cmd.append("--")
+        if prompt is not None:
+            cmd.append(prompt)
+        return cmd
+
+    def parse_session_id(self, output: str) -> str | None:
+        found = None
+        for obj in _json_objects(output):
+            if isinstance(obj.get("session_id"), str) and obj["session_id"]:
+                found = obj["session_id"]          # the last result object wins
+        return found
+
+
+@dataclass
+class CodexAdapter:
+    """`codex exec --json <flags> [resume <id>] -` (brief on stdin).
+
+    Gate 0 (X6, X8): fresh `codex exec --json -` reads stdin and reports the
+    thread in a `thread.started` event; resume is `codex exec --json resume
+    <id> <prompt>` and keeps the thread id; headless needs `--sandbox
+    workspace-write`. The profile's `permission_mode` is the sandbox mode.
+    """
+
+    bin: str
+    runtime: str = "codex"
+
+    def command(self, profile: dict, session_id: str | None, prompt: str | None) -> list[str]:
+        cmd = [self.bin, "exec", "--json"]
+        if profile.get("permission_mode"):
+            cmd += ["--sandbox", str(profile["permission_mode"])]
+        if profile.get("default_model"):
+            cmd += ["--model", str(profile["default_model"])]
+        if session_id:
+            cmd += ["resume", session_id]
+        cmd.append("-" if prompt is None else prompt)
+        return cmd
+
+    def parse_session_id(self, output: str) -> str | None:
+        for obj in _json_objects(output):
+            if obj.get("type") == "thread.started" and obj.get("thread_id"):
+                return str(obj["thread_id"])
+        return None
+
+
+def _allowed_tools(profile: dict) -> list[str]:
+    raw = profile.get("allowed_tools_json")
+    try:
+        tools = json.loads(raw) if raw else []
+    except ValueError:
+        tools = []
+    return [str(t) for t in tools if str(t).strip()]
+
+
+def default_adapters(cfg: DispatcherConfig) -> dict[str, RuntimeAdapter]:
+    def _bin(runtime: str) -> str:
+        configured = cfg.runtimes[runtime].bin
+        if configured:
+            return configured
+        return shutil.which(runtime, path=cfg.path) or f"/opt/homebrew/bin/{runtime}"
+    return {"claude": ClaudeAdapter(_bin("claude")), "codex": CodexAdapter(_bin("codex"))}
+
+
+# ---------------------------------------------------------------------------
+# Exit classification (§6.3)
+# ---------------------------------------------------------------------------
+
+def classify_exit(*, completed: bool, returncode: int | None, output_tail: str, runtime: str,
+                  resumed: bool, session_missing_patterns: Iterable[str] = ()) -> str:
+    """One of EXIT_CLASSES. `returncode` is None for an adopted process whose
+    exit status the daemon could not see (it was not the parent)."""
+    if completed:
+        return "completed"
+    tail = output_tail or ""
+    lowered = tail.lower()
+    if resumed and any(p.lower() in lowered for p in session_missing_patterns):
+        return "failed_session_missing"
+    if returncode == 0 or returncode is None and not lowered.strip():
+        return "exited_unreported"
+    if any(p in lowered for p in PERMANENT_PATTERNS):
+        return "failed_permanent"
+    if any(p in lowered for p in TRANSIENT_PATTERNS):
+        return "failed_transient"
+    if returncode is None:
+        # Not our child (adopted after a restart) and nothing recognisable in its
+        # output: the safe reading is "exited without reporting".
+        return "exited_unreported"
+    return "failed_permanent"
+
+
+def _last_line(text: str, limit: int = 160) -> str:
+    for line in reversed((text or "").splitlines()):
+        if line.strip():
+            return line.strip()[:limit]
+    return ""
+
+
+# ---------------------------------------------------------------------------
+# Processes
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Spawned:
+    pid: int
+    pgid: int
+    started_at: datetime | None
+    wait: Callable[[], Awaitable[int]]
+    returncode: Callable[[], int | None]
+
+
+class ProcessOps:
+    """The real process operations. Tests use this too, against fake CLIs."""
+
+    async def spawn(self, cmd: list[str], *, cwd: str, env: dict[str, str], stdin_path: Path | None,
+                    output_path: Path) -> Spawned:
+        stdin_fd = os.open(stdin_path, os.O_RDONLY) if stdin_path else asyncio.subprocess.DEVNULL
+        out_fd = os.open(output_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *cmd, cwd=cwd, env=env, stdin=stdin_fd, stdout=out_fd, stderr=asyncio.subprocess.STDOUT,
+                start_new_session=True,   # its own session and process group (§4.1 rule 2)
+            )
+        finally:
+            if stdin_path:
+                os.close(stdin_fd)
+            os.close(out_fd)
+        try:
+            pgid = os.getpgid(proc.pid)
+        except OSError:
+            pgid = proc.pid
+        return Spawned(pid=proc.pid, pgid=pgid, started_at=self.start_time(proc.pid),
+                       wait=proc.wait, returncode=lambda: proc.returncode)
+
+    @staticmethod
+    def start_time(pid: int) -> datetime | None:
+        try:
+            return datetime.fromtimestamp(psutil.Process(pid).create_time(), tz=UTC)
+        except (psutil.Error, OSError, ValueError):
+            return None
+
+    def is_alive(self, pid: int | None, started_at: datetime | None) -> bool:
+        """The process exists, is not a zombie, and is the one we started (pid reuse)."""
+        if not pid:
+            return False
+        try:
+            proc = psutil.Process(int(pid))
+            if proc.status() == psutil.STATUS_ZOMBIE:
+                return False
+            if started_at is not None:
+                actual = datetime.fromtimestamp(proc.create_time(), tz=UTC)
+                if abs((actual - _aware(started_at)).total_seconds()) > 2:
+                    return False
+            return True
+        except (psutil.Error, OSError, ValueError, TypeError):
+            return False
+
+    @staticmethod
+    def group_alive(pgid: int | None) -> bool:
+        if not pgid or pgid <= 1:
+            return False
+        try:
+            os.killpg(int(pgid), 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        try:
+            members = [p for p in psutil.process_iter(["status"])
+                       if _pgid_of(p.pid) == int(pgid)]
+            return any(p.info.get("status") != psutil.STATUS_ZOMBIE for p in members)
+        except (psutil.Error, OSError):
+            return True
+
+    async def kill_group(self, pgid: int | None, grace_seconds: float) -> bool:
+        """SIGTERM the group, wait `grace_seconds`, SIGKILL; True once confirmed gone."""
+        if not self.group_alive(pgid):
+            return True
+        for sig, wait_s in ((signal.SIGTERM, grace_seconds), (signal.SIGKILL, max(2.0, grace_seconds))):
+            try:
+                os.killpg(int(pgid), sig)
+            except ProcessLookupError:
+                return True
+            except PermissionError:
+                return False
+            deadline = time.monotonic() + wait_s
+            while time.monotonic() < deadline:
+                if not self.group_alive(pgid):
+                    return True
+                await asyncio.sleep(0.05)
+        return not self.group_alive(pgid)
+
+
+def _pgid_of(pid: int) -> int | None:
+    try:
+        return os.getpgid(pid)
+    except OSError:
+        return None
+
+
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+# ---------------------------------------------------------------------------
+# Notifications (§4.1 rule 7)
+# ---------------------------------------------------------------------------
+
+class Notifier(Protocol):
+    async def __call__(self, title: str, message: str) -> None: ...
+
+
+async def macos_notify(title: str, message: str) -> None:
+    """A plain macOS notification. Text goes in as argv, never spliced into the
+    AppleScript, so nothing in it can run as script."""
+    if sys.platform != "darwin":
+        return
+    script = ["-e", "on run argv", "-e",
+              "display notification (item 2 of argv) with title (item 1 of argv)", "-e", "end run"]
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "/usr/bin/osascript", *script, title, message,
+            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+        await asyncio.wait_for(proc.wait(), timeout=5)
+    except Exception:  # observability only; never block the dispatcher
+        _logger.debug("handoff notification failed", exc_info=True)
+
+
+def _default_activity(event: str, config: dict | None, details: dict, status: str = "ok") -> None:
+    from campy.brain.brainstem.activity_log import emit_activity
+    emit_activity(event, config=config, lane="handoff", status=status, details=details)
+
+
+# ---------------------------------------------------------------------------
+# The dispatcher
+# ---------------------------------------------------------------------------
+
+_ACTIVE: HandoffDispatcher | None = None
+
+
+def request_wake() -> None:
+    """Wake the running dispatcher now (handoff_to, complete_handoff, retry)."""
+    if _ACTIVE is not None:
+        _ACTIVE.wake()
+
+
+class HandoffDispatcher:
+    """One per daemon, over the local workspace's graph."""
+
+    def __init__(
+        self,
+        db: Any = None,
+        config: dict | None = None,
+        *,
+        bus: HandoffBus | None = None,
+        settings: DispatcherConfig | None = None,
+        adapters: dict[str, RuntimeAdapter] | None = None,
+        procs: ProcessOps | None = None,
+        clock: Callable[[], datetime] | None = None,
+        notifier: Notifier | None = None,
+        activity: Callable[[str, dict | None, dict, str], None] | None = None,
+        cli_version: Callable[[str, RuntimeAdapter], Awaitable[str | None]] | None = None,
+    ) -> None:
+        self.config = config or {}
+        self.settings = settings or DispatcherConfig.from_config(self.config)
+        if bus is None:
+            lease = ((self.config.get("handoff") or {}).get("lease_seconds")
+                     or self.config.get("handoff_lease_seconds"))
+            kwargs: dict[str, Any] = {"lease_seconds": int(lease)} if lease else {}
+            if clock is not None:
+                kwargs["clock"] = clock
+            bus = HandoffBus(db, **kwargs)
+        self.bus = bus
+        self.clock = clock or bus.clock
+        self.adapters = adapters or default_adapters(self.settings)
+        self.procs = procs or ProcessOps()
+        self.notifier = notifier or (macos_notify if self.settings.notify else _no_notify)
+        self.activity = activity or _default_activity
+        self._cli_version_fn = cli_version or _cli_version
+        self._versions: dict[str, str | None] = {}
+        self._children: dict[str, Spawned] = {}
+        self._wake: asyncio.Event | None = None
+        self._stopping = False
+        self._reconciled = False
+
+    # -- lifecycle -----------------------------------------------------------------
+
+    def wake(self) -> None:
+        if self._wake is not None:
+            self._wake.set()
+
+    def stop(self) -> None:
+        """Stop the loop. Running CLIs are left alone: they are in their own
+        process groups, write to files, and are adopted on the next start (§6.4)."""
+        self._stopping = True
+        self.wake()
+
+    async def run_forever(self) -> None:
+        global _ACTIVE
+        _ACTIVE = self
+        self._wake = asyncio.Event()
+        try:
+            await self.reconcile()
+            while not self._stopping:
+                try:
+                    await self.tick()
+                except Exception:
+                    _logger.exception("[HandoffBus] dispatcher tick failed")
+                try:
+                    await asyncio.wait_for(self._wake.wait(), timeout=self.settings.tick_seconds)
+                except TimeoutError:
+                    pass
+                self._wake.clear()
+        finally:
+            if _ACTIVE is self:
+                _ACTIVE = None
+
+    async def tick(self) -> None:
+        """One pass: watchdog, then dispatch, then notifications."""
+        if not self._reconciled:
+            await self.reconcile()
+        await self.watchdog()
+        await self.dispatch_pending()
+        await self.notify_needs_human()
+
+    async def has_running_attempts(self) -> bool:
+        """True while any dispatched CLI is still alive (running or finishing)."""
+        running = await self.bus.gw.run("handoff_bus.list_running_attempts", {})
+        live = await self.bus.gw.run("handoff_bus.list_live_processes", {})
+        return bool(running) or bool(live)
+
+    # -- §6.4 restart reconciliation ------------------------------------------------
+
+    async def reconcile(self) -> None:
+        """On startup: adopt live processes, classify dead ones, and settle any
+        attempt the last daemon claimed but never recorded a process for."""
+        self._reconciled = True
+        for row in await self.bus.gw.run("handoff_bus.list_unspawned_attempts", {}) or []:
+            if row.get("attempt_id") in self._children:
+                continue
+            await self._end(row["lease_token"], row, attempt_status="failed_permanent",
+                            handoff_status="NEEDS_HUMAN", reason="spawn_not_recorded",
+                            exit_class="failed_permanent")
+            await self._process_ended(row)
+        for row in await self.bus.gw.run("handoff_bus.list_live_processes", {}) or []:
+            if self.procs.is_alive(row.get("pid"), row.get("pid_started_at")):
+                self.activity("handoff_adopted", self.config, _ids(row), "ok")
+            else:
+                await self._on_exit(row, returncode=None)
+
+    # -- §6.2 watchdog ----------------------------------------------------------------
+
+    async def watchdog(self) -> None:
+        now = self.clock()
+        for row in await self.bus.gw.run("handoff_bus.list_live_processes", {}) or []:
+            child = self._children.get(row["attempt_id"])
+            if child is not None:
+                exited = child.returncode() is not None
+                rc = child.returncode()
+            else:
+                exited = not self.procs.is_alive(row.get("pid"), row.get("pid_started_at"))
+                rc = None
+            if exited:
+                await self._on_exit(row, returncode=rc)
+                continue
+            limit = int(row.get("max_run_minutes") or DEFAULT_MAX_RUN_MINUTES)
+            started = row.get("started_at")
+            if isinstance(started, datetime) and now - started > timedelta(minutes=limit):
+                await self._kill_overrun(row, limit)
+                continue
+            if row.get("attempt_status") == "running":
+                try:
+                    await self.bus.renew_lease(row["lease_token"])
+                except HandoffBusError:
+                    pass  # completed or ended between the read and the renewal
+
+    async def _kill_overrun(self, row: dict, limit: int) -> None:
+        confirmed = await self.procs.kill_group(row.get("pgid") or row.get("pid"),
+                                                self.settings.kill_grace_seconds)
+        if not confirmed:
+            self.activity("handoff_kill_unconfirmed", self.config, _ids(row), "error")
+            return  # try again next tick; the attempt stays as it is until the group is gone
+        if row.get("attempt_status") == "running":
+            tail = self._read_output(row)[1]
+            await self._end(row["lease_token"], row, attempt_status="killed",
+                            handoff_status="NEEDS_HUMAN", reason=f"max_run_minutes ({limit})",
+                            exit_class="killed", tail=tail)
+        await self._process_ended(row)
+        self.activity("handoff_killed", self.config, {**_ids(row), "minutes": limit}, "ok")
+
+    # -- exits -------------------------------------------------------------------------
+
+    def _read_output(self, row: dict) -> tuple[str, str]:
+        """(text to parse for the session id, tail to classify and quote)."""
+        path = row.get("output_path")
+        if not path:
+            return "", ""
+        try:
+            with open(path, "rb") as fh:
+                size = os.fstat(fh.fileno()).st_size
+                if size <= 512 * 1024:
+                    data = fh.read()
+                else:  # Codex reports the thread first, Claude its result last
+                    head = fh.read(64 * 1024)
+                    fh.seek(size - 256 * 1024)
+                    data = head + b"\n" + fh.read()
+        except OSError:
+            return "", ""
+        text = data.decode("utf-8", errors="replace")
+        return text, text[-self.settings.tail_chars:].strip()
+
+    async def _on_exit(self, row: dict, *, returncode: int | None) -> None:
+        # §4.1 rule 2: nothing is re-dispatched until the old group is confirmed dead.
+        if not await self.procs.kill_group(row.get("pgid") or row.get("pid"),
+                                           self.settings.kill_grace_seconds):
+            self.activity("handoff_kill_unconfirmed", self.config, _ids(row), "error")
+            return
+        text, tail = self._read_output(row)
+        runtime = row.get("runtime") or ""
+        adapter = self.adapters.get(runtime)
+        session_out = adapter.parse_session_id(text) if adapter else None
+        token = row["lease_token"]
+        attempt = await self.bus._attempt_by_token(token) or {}
+        status = attempt.get("attempt_status")
+
+        if session_out:
+            await self.bus.gw.run("handoff_bus.record_session_out",
+                                  {"attempt_id": row["attempt_id"], "session_id_out": session_out})
+            await self._persist_session(row, session_out)
+
+        if status == "completed":
+            follow = attempt.get("follow_up_handoff_id")
+            sender_session = session_out or row.get("session_id_in")
+            if follow and sender_session:
+                await self.bus.gw.run("handoff_bus.link_emitted_in",
+                                      {"handoff_id": follow, "session_id": sender_session})
+            self.activity("handoff_completed", self.config, _ids(row), "ok")
+        elif status == "running":
+            settings = self.settings.runtimes.get(runtime) or RuntimeSettings()
+            klass = classify_exit(completed=False, returncode=returncode, output_tail=tail,
+                                  runtime=runtime, resumed=bool(row.get("session_id_in")),
+                                  session_missing_patterns=settings.session_missing_patterns)
+            await self._apply_exit_class(row, klass, returncode, tail, session_out)
+        await self._process_ended(row)
+
+    async def _apply_exit_class(self, row: dict, klass: str, rc: int | None, tail: str,
+                                session_out: str | None) -> None:
+        token = row["lease_token"]
+        hid = row.get("handoff_id")
+        attempts = await self.bus.gw.run("handoff_bus.get_attempts_for_handoff", {"handoff_id": hid})
+        prior = [a.get("attempt_status") for a in attempts or [] if a.get("attempt_id") != row["attempt_id"]]
+        common = {"exit_code": rc, "exit_class": klass, "session_id_out": session_out, "tail": tail}
+
+        if klass == "exited_unreported":
+            # §4.1 rule 4: never success; the output tail is kept, quoted, as the response.
+            await self._end(token, row, attempt_status="exited_unreported", handoff_status="NEEDS_HUMAN",
+                            reason=_UNREPORTED_REASON, **common)
+            self.activity("handoff_exited_unreported", self.config, {**_ids(row), "rc": rc}, "ok")
+        elif klass == "failed_session_missing":
+            await self._rotate_binding(row)
+            if prior.count("failed_session_missing") >= self.settings.max_session_missing_retries:
+                await self._end(token, row, attempt_status="failed_session_missing",
+                                handoff_status="NEEDS_HUMAN", reason="session_missing_again", **common)
+            else:
+                await self._end(token, row, attempt_status="failed_session_missing",
+                                handoff_status="PENDING", **common)
+        elif klass == "failed_transient":
+            used = prior.count("failed_transient")
+            if used >= self.settings.max_transient_retries:
+                await self._end(token, row, attempt_status="failed_transient", handoff_status="NEEDS_HUMAN",
+                                reason=f"transient_retries_exhausted: {_last_line(tail, 120)}", **common)
+            else:
+                backoff = self.settings.transient_backoff_seconds
+                delay = backoff[min(used, len(backoff) - 1)] if backoff else 0
+                after = self.clock() + timedelta(seconds=delay)
+                await self._end(token, row, attempt_status="failed_transient", handoff_status="PENDING",
+                                dispatch_after=after, **common)
+                self.activity("handoff_retry_scheduled", self.config,
+                              {**_ids(row), "delay_s": int(delay)}, "ok")
+        else:
+            reason = f"failed_permanent: rc={rc}" + (f": {_last_line(tail, 120)}" if tail else "")
+            await self._end(token, row, attempt_status="failed_permanent", handoff_status="NEEDS_HUMAN",
+                            reason=reason, **common)
+
+    async def _end(self, token: str, row: dict, *, attempt_status: str, handoff_status: str,
+                   reason: str | None = None, exit_code: int | None = None, exit_class: str | None = None,
+                   session_id_out: str | None = None, tail: str | None = None,
+                   dispatch_after: datetime | None = None) -> None:
+        try:
+            await self.bus.end_attempt(
+                token, attempt_status=attempt_status, handoff_status=handoff_status,
+                needs_human_reason=reason,
+                response_summary=tail if attempt_status == "exited_unreported" else None,
+                exit_code=exit_code, exit_class=exit_class, session_id_out=session_id_out,
+                dispatch_after=dispatch_after,
+            )
+        except HandoffBusError:
+            # complete_handoff won the race between our read and this write: the
+            # attempt is completed, which is the outcome we want to keep.
+            return
+
+    async def _process_ended(self, row: dict) -> None:
+        await self.bus.gw.run("handoff_bus.mark_process_ended",
+                              {"attempt_id": row["attempt_id"], "now": self.clock()})
+        self._children.pop(row["attempt_id"], None)
+
+    async def _binding_for(self, row: dict) -> dict | None:
+        agent = row.get("to_agent")
+        if not agent:
+            return None
+        return await self.bus.session_binding(agent, row.get("plan_id") or "")
+
+    async def _rotate_binding(self, row: dict) -> None:
+        binding = await self._binding_for(row)
+        if binding and binding.get("session_id") == row.get("session_id_in"):
+            await self.bus.gw.run("handoff_bus.rotate_session_binding",
+                                  {"binding_id": binding["binding_id"],
+                                   "session_id": row.get("session_id_in")})
+            self.activity("handoff_session_rotated", self.config, _ids(row), "ok")
+
+    async def _persist_session(self, row: dict, session_out: str) -> None:
+        """§6.1 step 7: always keep the session the CLI reported."""
+        agent = row.get("to_agent")
+        if not agent:
+            return
+        binding = await self._binding_for(row)
+        if binding and row.get("session_id_in") and binding.get("session_id") == row.get("session_id_in"):
+            plan_id = binding.get("bound_plan_id")   # rebind the one we resumed, keeping its app
+            app = binding.get("app") or "cli"
+        else:
+            plan_id = row.get("plan_id")               # a fresh session belongs to this plan
+            app = "cli"
+        binding_id = await self.bus.bind_session(
+            agent_id=agent, plan_id=plan_id, session_id=session_out, app=app,
+            runtime=row.get("runtime"), cli_version_seen=row.get("cli_version"))
+        await self.bus.gw.run("handoff_bus.mark_session_resumed",
+                              {"binding_id": binding_id, "now": self.clock()})
+
+    # -- §6.1 dispatch ---------------------------------------------------------------------
+
+    async def dispatch_pending(self) -> None:
+        now = self.clock()
+        backstop = timedelta(hours=self.settings.backstop_hours)
+        rows = await self.bus.gw.run("handoff_bus.list_dispatchable", {"now": now})
+        keys_taken: set[str] = set()
+        roots: list[str] | None = None
+        for row in rows or []:
+            hid = row["handoff_id"]
+            since = row.get("pending_since") or row.get("created_at")
+            if isinstance(since, datetime) and now - since > backstop:
+                await self.bus.gw.run("handoff_bus.expire_pending",
+                                      {"handoff_id": hid, "cutoff": now - backstop,
+                                       "reason": "freshness_backstop"})
+                self.activity("handoff_needs_human", self.config,
+                              {"handoff": hid, "reason": "freshness_backstop"}, "ok")
+                continue
+            profile = await self.bus.get_profile(row.get("to_agent") or "")
+            runtime = (profile or {}).get("runtime")
+            adapter = self.adapters.get(runtime or "")
+            if profile is None or adapter is None:
+                continue
+            if roots is None:
+                roots = await self.bus.allowed_roots()
+            cwd = profile.get("cwd") or ""
+            if not is_under_root(cwd, roots) or not os.path.isdir(cwd):
+                await self._refuse(hid, "cwd_not_allowed")    # §6.5: checked again at dispatch
+                continue
+            session_id = row.get("session_id")
+            key = f"{runtime}|{session_id}" if session_id else None
+            if key and key in keys_taken:
+                continue
+            claim = await self.bus.claim(hid, runtime=runtime, session_id=session_id)
+            if claim is None:
+                continue  # lost the CAS, or the session became busy
+            if key:
+                keys_taken.add(key)
+            await self._launch(claim, row, profile, adapter)
+
+    async def _refuse(self, handoff_id: str, reason: str) -> None:
+        """PENDING -> NEEDS_HUMAN without dispatching (a cutoff in the future always applies)."""
+        await self.bus.gw.run("handoff_bus.expire_pending",
+                              {"handoff_id": handoff_id, "cutoff": self.clock() + timedelta(days=36500),
+                               "reason": reason})
+        self.activity("handoff_needs_human", self.config, {"handoff": handoff_id, "reason": reason}, "ok")
+
+    async def _launch(self, claim: Any, row: dict, profile: dict, adapter: RuntimeAdapter) -> None:
+        hid = claim.handoff_id
+        session_id = row.get("session_id")
+        notes = await self._brief_notes(hid, claim.attempt_id, resuming=bool(session_id))
+        from campy.brain.thalamus.handoff_brief import build_dispatch_brief
+        brief = await build_dispatch_brief(self.bus, hid, lease_token=claim.lease_token,
+                                           session_id=session_id, notes=notes)
+        compiled_at = self.clock()
+
+        folder = self.settings.output_dir / hid
+        folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        output_path = folder / f"attempt-{claim.attempt_no or 1}.jsonl"
+        settings = self.settings.runtimes.get(adapter.runtime) or RuntimeSettings()
+        brief_path: Path | None = None
+        if settings.prompt_via == "arg":
+            cmd = adapter.command(profile, session_id, brief)
+        else:
+            brief_path = folder / f".brief-{claim.attempt_id}.md"
+            fd = os.open(brief_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(brief)
+            cmd = adapter.command(profile, session_id, None)
+
+        version = await self._version(adapter)
+        try:
+            spawned = await self.procs.spawn(cmd, cwd=profile["cwd"], env=build_env(self.settings),
+                                             stdin_path=brief_path, output_path=output_path)
+        except OSError as exc:
+            _append_line(output_path, f"spawn failed: {exc}")
+            await self._end(claim.lease_token, {"attempt_id": claim.attempt_id}, attempt_status="failed_permanent",
+                            handoff_status="NEEDS_HUMAN",
+                            reason=f"failed_permanent: could not start {cmd[0]}: {exc.strerror or exc}",
+                            exit_class="failed_permanent")
+            return
+        finally:
+            if brief_path is not None:
+                try:
+                    brief_path.unlink()   # the CLI holds it open as stdin; the file can go
+                except OSError:
+                    pass
+
+        await self.bus.gw.run("handoff_bus.record_spawn", {
+            "lease_token": claim.lease_token, "pid": spawned.pid, "pid_started_at": spawned.started_at,
+            "pgid": spawned.pgid, "output_path": str(output_path), "cli_version": version,
+            "brief_compiled_at": compiled_at,
+        })
+        self._children[claim.attempt_id] = spawned
+        asyncio.ensure_future(self._wake_on_exit(spawned))
+        if session_id:
+            binding = await self.bus.session_binding(row.get("to_agent") or "", row.get("plan_id") or "")
+            if binding and binding.get("session_id") == session_id:
+                await self.bus.gw.run("handoff_bus.mark_session_resumed",
+                                      {"binding_id": binding["binding_id"], "now": compiled_at})
+        self.activity("handoff_dispatched", self.config, {
+            "handoff": hid, "attempt": claim.attempt_no, "agent": row.get("to_agent"),
+            "runtime": adapter.runtime, "resume": bool(session_id), "drift": claim.basis_drift,
+        }, "ok")
+
+    async def _wake_on_exit(self, spawned: Spawned) -> None:
+        try:
+            await spawned.wait()
+        finally:
+            self.wake()
+
+    async def _brief_notes(self, handoff_id: str, attempt_id: str, *, resuming: bool) -> list[str]:
+        """The dispatcher's own lines for this attempt (shown under the freshness header)."""
+        attempts = await self.bus.gw.run("handoff_bus.get_attempts_for_handoff", {"handoff_id": handoff_id})
+        earlier = [a for a in attempts or [] if a.get("attempt_id") != attempt_id]
+        if not earlier:
+            return []
+        last = earlier[-1]
+        notes = [(f"This is attempt {len(earlier) + 1}; attempt {len(earlier)} ended as "
+                  f"{last.get('attempt_status')}.")]
+        if last.get("attempt_status") == "failed_session_missing":
+            where = ("this resumes a different session" if resuming
+                     else "this is a fresh session")
+            notes.append(f"The session this agent used before ({last.get('session_id_in')}) could not be "
+                         f"resumed, so {where}: earlier turns of that session are not in it, and this "
+                         "brief is the context you have.")
+        return notes
+
+    async def _version(self, adapter: RuntimeAdapter) -> str | None:
+        if adapter.runtime not in self._versions:
+            self._versions[adapter.runtime] = await self._cli_version_fn(self.settings.path, adapter)
+        return self._versions[adapter.runtime]
+
+    # -- §4.1 rule 7: one notification per NEEDS_HUMAN entry ------------------------------------
+
+    async def notify_needs_human(self) -> int:
+        sent = 0
+        for row in await self.bus.gw.run("handoff_bus.list_needs_human_unnotified", {}) or []:
+            hid = row["handoff_id"]
+            now = self.clock()
+            await self.bus.gw.run("handoff_bus.mark_notified", {"handoff_id": hid, "now": now})
+            after = await self.bus.get_handoff(hid) or {}
+            if after.get("status") != "NEEDS_HUMAN" or not after.get("notified_at"):
+                continue  # retried or cancelled in between
+            reason = row.get("needs_human_reason") or "needs_human"
+            # Only daemon-written words: the id, the agent and the reason code.
+            await self.notifier("Campy handoff needs you",
+                                f"{hid} for {row.get('to_agent') or 'an agent'}: {reason}")
+            self.activity("handoff_needs_human", self.config, {"handoff": hid, "reason": reason}, "ok")
+            sent += 1
+        return sent
+
+
+async def _no_notify(title: str, message: str) -> None:
+    return None
+
+
+async def _cli_version(path: str, adapter: RuntimeAdapter) -> str | None:
+    binary = adapter.command({}, None, "")[0]
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            binary, "--version", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+            env={"PATH": path, "HOME": os.environ.get("HOME", "")})
+        out, _ = await asyncio.wait_for(proc.communicate(), timeout=10)
+    except (OSError, TimeoutError):
+        return None
+    return _last_line(out.decode("utf-8", errors="replace"), 80) or None
+
+
+def _append_line(path: Path, line: str) -> None:
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write(line + "\n")
+
+
+def _ids(row: dict) -> dict:
+    return {"handoff": row.get("handoff_id"), "attempt": row.get("attempt_no"),
+            "agent": row.get("to_agent"), "runtime": row.get("runtime")}
+
+
+# ---------------------------------------------------------------------------
+# §6.4: the B342 scheduled restart waits for running attempts
+# ---------------------------------------------------------------------------
+
+async def defer_while_attempts_run(
+    has_running: Callable[[], Awaitable[bool]],
+    *,
+    cap_seconds: float,
+    poll_seconds: float = 30.0,
+    sleep: Callable[[float], Awaitable[Any]] = asyncio.sleep,
+    monotonic: Callable[[], float] = time.monotonic,
+) -> dict:
+    """Wait until no attempt is running, at most `cap_seconds`. Returns what happened."""
+    start = monotonic()
+    while True:
+        try:
+            busy = await has_running()
+        except Exception:  # noqa: BLE001
+            busy = False   # a broken check must not block the restart forever
+        waited = monotonic() - start
+        if not busy:
+            return {"waited_s": round(waited, 1), "gave_up": False}
+        if waited >= cap_seconds:
+            return {"waited_s": round(waited, 1), "gave_up": True}
+        await sleep(min(poll_seconds, max(0.0, cap_seconds - waited)) or poll_seconds)
+
+
+# ---------------------------------------------------------------------------
+# `campy handoff ...` through the daemon (Phase 1 PLAN #12, Neon's note)
+# ---------------------------------------------------------------------------
+
+ADMIN_PREFIX = "handoff_admin."
+ADMIN_METHODS = ("profile_set", "list", "status", "retry", "cancel")
+
+
+async def handle_admin_call(method: str, params: dict, db: Any, *, config: dict | None = None) -> dict:
+    """The human CLI's verbs, run inside the daemon that holds the store's
+    writer lock. Socket-only: not MCP tools, not in TOOL_HANDLERS, so neither
+    tools/list nor the HTTP /mcp transport offers them to agents. The result
+    is JSON-safe (datetimes as ISO text): the socket writer has no encoder."""
+    return _json_safe(await _admin(method.removeprefix(ADMIN_PREFIX), dict(params or {}), db))
+
+
+async def _admin(verb: str, params: dict, db: Any) -> dict:
+    bus = HandoffBus(db)
+    try:
+        if verb == "profile_set":
+            profile = await bus.set_profile(
+                agent_id=params.get("agent_id") or "", runtime=params.get("runtime") or "",
+                cwd=params.get("cwd") or "", permission_mode=params.get("permission_mode"),
+                allowed_tools=list(params.get("allowed_tools") or []),
+                max_rounds=params.get("max_rounds"), max_run_minutes=params.get("max_run_minutes"),
+                default_model=params.get("default_model"))
+            return {"profile": profile}
+        if verb == "list":
+            return {"handoffs": await bus.list_handoffs(status=params.get("status"),
+                                                       limit=int(params.get("limit") or 50))}
+        if verb == "status":
+            return await bus.status(plan_id=params.get("plan_id"), handoff_id=params.get("handoff_id"))
+        if verb == "retry":
+            out = await bus.human_retry(params.get("handoff_id") or "",
+                                        reset_rounds=bool(params.get("reset_rounds")))
+            request_wake()
+            return out
+        if verb == "cancel":
+            return await bus.human_cancel(params.get("handoff_id") or "")
+    except HandoffBusError as exc:
+        return exc.to_dict()
+    return {"error": {"code": "unknown_method", "message": f"Unknown handoff admin method {verb!r}."}}
+
+
+def _json_safe(value: Any) -> Any:
+    def _default(obj: Any) -> Any:
+        return obj.isoformat() if hasattr(obj, "isoformat") else str(obj)
+    return json.loads(json.dumps(value, default=_default))

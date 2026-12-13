@@ -1485,6 +1485,9 @@ NODE_TABLES = {
         basis_captured_at      TIMESTAMP,
         created_at             TIMESTAMP,
         completed_at           TIMESTAMP,
+        pending_since          TIMESTAMP,
+        dispatch_after         TIMESTAMP,
+        notified_at            TIMESTAMP,
         source                 STRING,
         source_version         STRING,
         observed_at            TIMESTAMP,
@@ -1527,6 +1530,7 @@ NODE_TABLES = {
         completion_hash      STRING,
         started_at           TIMESTAMP,
         ended_at             TIMESTAMP,
+        process_ended_at     TIMESTAMP,
         PRIMARY KEY (attempt_id)
     """,
 
@@ -1847,9 +1851,9 @@ REL_TABLES = [
     # HANDOFF_FOR_PLAN is the spec's "PART_OF: Handoff -> Plan" under its own
     # name: PART_OF is the Concept->Concept relation that warm_frontier.py
     # and the bundle's relation lists walk, and a Handoff must not show up
-    # there. The spec's EMITTED_IN (Handoff -> sender's Session) waits for
-    # Phase 2: only the dispatcher knows that Session, and a term with no
-    # writer and no reader fails check_write_only_terms.
+    # there. EMITTED_IN (Handoff -> the sender's Session) came with Phase 2:
+    # the dispatcher writes it once a dispatched sender's session id is known,
+    # and the handoff reads give the sender's app through it.
     "CREATE REL TABLE IF NOT EXISTS HANDOFF_FOR_PLAN (FROM Handoff TO Plan)",
     "CREATE REL TABLE IF NOT EXISTS REPLIES_TO (FROM Handoff TO Handoff)",
     "CREATE REL TABLE IF NOT EXISTS HANDED_OFF_BY (FROM Handoff TO AgentProfile)",
@@ -1857,6 +1861,7 @@ REL_TABLES = [
     "CREATE REL TABLE IF NOT EXISTS ATTEMPT_OF (FROM HandoffAttempt TO Handoff)",
     "CREATE REL TABLE IF NOT EXISTS PROFILE_OF (FROM AgentProfile TO AgentWorker)",
     "CREATE REL TABLE IF NOT EXISTS BOUND_TO (FROM AgentSession TO AgentProfile)",
+    "CREATE REL TABLE IF NOT EXISTS EMITTED_IN (FROM Handoff TO Session)",
 
     # ------------------------------------------------------------------
     # B317 — projected capability-graph facts. One rel table per
