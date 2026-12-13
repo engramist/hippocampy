@@ -49,6 +49,7 @@ from campy.brain.thalamus.handoff_bus import (
     HandoffBus,
     HandoffBusError,
     is_under_root,
+    permission_mode_problem,
 )
 
 _logger = logging.getLogger(__name__)
@@ -111,6 +112,13 @@ class DispatcherConfig:
     path: str = DEFAULT_PATH
     env_passthrough: tuple[str, ...] = ()
     tail_chars: int = 2000
+    # Phase 3 (§7): one notification per approved handoff; attempt-output
+    # retention (Neon's call on Phase 2 (e)); the Stop-hook guard's variables.
+    notify_approved: bool = True
+    output_retention_days: float = 30.0              # 0 turns the sweep off
+    sweep_interval_hours: float = 6.0
+    stop_hook_guard: bool = True                     # set CAMPY_HANDOFF_* for the Claude Stop hook
+    web_port: int = 7799                             # where the Stop hook asks (the board's API)
     runtimes: dict[str, RuntimeSettings] = field(default_factory=lambda: {
         "claude": RuntimeSettings(session_missing_patterns=SESSION_MISSING_PATTERNS["claude"]),
         "codex": RuntimeSettings(session_missing_patterns=SESSION_MISSING_PATTERNS["codex"]),
@@ -134,6 +142,15 @@ class DispatcherConfig:
             out.output_dir = Path(str(section["output_dir"])).expanduser()
         if "notify" in section:
             out.notify = bool(section["notify"])
+        for key in ("notify_approved", "stop_hook_guard"):
+            if key in section:
+                setattr(out, key, bool(section[key]))
+        for key in ("output_retention_days", "sweep_interval_hours"):
+            if key in section:
+                setattr(out, key, float(section[key]))
+        web_port = ((config or {}).get("web") or {}).get("port")
+        if web_port:
+            out.web_port = int(web_port)
         if section.get("path"):
             out.path = str(section["path"])
         if section.get("env_passthrough"):
@@ -514,6 +531,7 @@ class HandoffDispatcher:
         self._wake: asyncio.Event | None = None
         self._stopping = False
         self._reconciled = False
+        self._last_sweep: datetime | None = None
 
     # -- lifecycle -----------------------------------------------------------------
 
@@ -548,12 +566,14 @@ class HandoffDispatcher:
                 _ACTIVE = None
 
     async def tick(self) -> None:
-        """One pass: watchdog, then dispatch, then notifications."""
+        """One pass: watchdog, dispatch, notifications, then (now and then) the output sweep."""
         if not self._reconciled:
             await self.reconcile()
         await self.watchdog()
         await self.dispatch_pending()
         await self.notify_needs_human()
+        await self.notify_approved()
+        await self.maybe_sweep_outputs()
 
     async def has_running_attempts(self) -> bool:
         """True while any dispatched CLI is still alive (running or finishing)."""
@@ -791,6 +811,10 @@ class HandoffDispatcher:
             adapter = self.adapters.get(runtime or "")
             if profile is None or adapter is None:
                 continue
+            problem = permission_mode_problem(profile.get("permission_mode"))
+            if problem:
+                await self._refuse(hid, problem)    # §6.5: a profile stored before the Phase 3 guard
+                continue
             if roots is None:
                 roots = await self.bus.allowed_roots()
             cwd = profile.get("cwd") or ""
@@ -840,7 +864,8 @@ class HandoffDispatcher:
 
         version = await self._version(adapter)
         try:
-            spawned = await self.procs.spawn(cmd, cwd=profile["cwd"], env=build_env(self.settings),
+            spawned = await self.procs.spawn(cmd, cwd=profile["cwd"],
+                                             env=self._attempt_env(hid, row, claim.attempt_no),
                                              stdin_path=brief_path, output_path=output_path)
         except OSError as exc:
             _append_line(output_path, f"spawn failed: {exc}")
@@ -872,6 +897,21 @@ class HandoffDispatcher:
             "handoff": hid, "attempt": claim.attempt_no, "agent": row.get("to_agent"),
             "runtime": adapter.runtime, "resume": bool(session_id), "drift": claim.basis_drift,
         }, "ok")
+
+    def _attempt_env(self, handoff_id: str, row: dict, attempt_no: int | None) -> dict[str, str]:
+        """build_env plus, for the Phase 3 Stop-hook guard, which handoff this run is for.
+
+        Only daemon-written ids (the handoff id, the human-set agent id, the
+        attempt number and the board's port). Never the lease token: it is in the
+        brief, and an environment variable is inherited by every tool the agent runs.
+        """
+        env = build_env(self.settings)
+        if self.settings.stop_hook_guard:
+            env["CAMPY_HANDOFF_ID"] = handoff_id
+            env["CAMPY_HANDOFF_AGENT"] = str(row.get("to_agent") or "")
+            env["CAMPY_HANDOFF_ATTEMPT"] = str(attempt_no or 1)
+            env["CAMPY_WEB_PORT"] = str(self.settings.web_port)
+        return env
 
     async def _wake_on_exit(self, spawned: Spawned) -> None:
         try:
@@ -919,6 +959,130 @@ class HandoffDispatcher:
             self.activity("handoff_needs_human", self.config, {"handoff": hid, "reason": reason}, "ok")
             sent += 1
         return sent
+
+
+    # -- Phase 3 (§7): one notification per approved handoff ------------------------------------
+
+    async def notify_approved(self) -> int:
+        """APPROVED outcomes. Same rules as NEEDS_HUMAN: the graph decides (a
+        `notified_at` mark claimed before sending), and the text holds only
+        daemon-written words: the id, the human-set agent id and the commit the
+        daemon resolved. Only handoffs completed within the backstop window, so
+        the first start after an upgrade does not announce old approvals."""
+        if not self.settings.notify_approved:
+            return 0
+        sent = 0
+        now = self.clock()
+        since = now - timedelta(hours=self.settings.backstop_hours)
+        rows = await self.bus.gw.run("handoff_bus.list_approved_unnotified", {"since": since}) or []
+        for row in rows:
+            hid = row["handoff_id"]
+            await self.bus.gw.run("handoff_bus.mark_approved_notified", {"handoff_id": hid, "now": now})
+            after = await self.bus.get_handoff(hid) or {}
+            if after.get("status") != "COMPLETED" or not after.get("notified_at"):
+                continue
+            commit = _short_sha(row.get("reviewed_commit"))
+            message = f"{hid} approved by {row.get('to_agent') or 'an agent'}"
+            if commit:
+                message += f" at {commit}"
+            await self.notifier("Campy handoff approved", message)
+            self.activity("handoff_approved_notified", self.config, {"handoff": hid}, "ok")
+            sent += 1
+        return sent
+
+    # -- Phase 3: attempt-output retention (Neon's call on Phase 2 (e)) ----------------------------
+
+    async def maybe_sweep_outputs(self, *, force: bool = False) -> dict | None:
+        days = self.settings.output_retention_days
+        if days <= 0:
+            return None
+        now = self.clock()
+        interval = timedelta(hours=max(self.settings.sweep_interval_hours, 0.0))
+        if not force and self._last_sweep is not None and now - self._last_sweep < interval:
+            return None
+        self._last_sweep = now
+        open_rows = await self.bus.gw.run("handoff_bus.board_handoffs",
+                                          {"since": now + timedelta(days=36500)}) or []
+        keep = {r["handoff_id"] for r in open_rows if r.get("handoff_id")}
+        result = await asyncio.to_thread(
+            sweep_attempt_outputs, self.settings.output_dir,
+            cutoff=now - timedelta(days=days), keep=keep,
+            brief_cutoff=now - timedelta(hours=1))
+        if result["files"] or result["briefs"]:
+            self.activity("handoff_outputs_swept", self.config, result, "ok")
+        return result
+
+
+def _short_sha(value: Any) -> str | None:
+    text = str(value or "").strip().lower()
+    if len(text) < 7 or any(ch not in "0123456789abcdef" for ch in text):
+        return None
+    return text[:12]
+
+
+def sweep_attempt_outputs(output_dir: Path, *, cutoff: datetime, keep: set[str],
+                          brief_cutoff: datetime | None = None) -> dict:
+    """Delete attempt output files last written before `cutoff`.
+
+    Layout (Phase 2): `<output_dir>/<handoff_id>/attempt-<n>.jsonl`, plus a
+    `.brief-<attempt>.md` that normally lives only until the CLI opens it.
+    Rules:
+    - handoffs in `keep` (PENDING, DISPATCHED or NEEDS_HUMAN) are left whole:
+      a running CLI is still writing, and a person deciding a NEEDS_HUMAN entry
+      may need the output;
+    - only regular files with those two name shapes, one level down; symlinks
+      and anything else are never followed or touched, so the sweep cannot
+      leave `output_dir`;
+    - a leftover brief (a crash between writing it and the spawn) goes after
+      `brief_cutoff` whatever the handoff's state, because it holds a lease token;
+    - a handoff folder left empty is removed.
+    Plain name checks, no regex. Returns counts for the activity log.
+    """
+    out = {"files": 0, "briefs": 0, "folders": 0, "bytes": 0}
+    root = Path(output_dir)
+    try:
+        entries = list(os.scandir(root))
+    except OSError:
+        return out
+    cut = cutoff.timestamp()
+    brief_cut = (brief_cutoff or cutoff).timestamp()
+    for entry in entries:
+        try:
+            if entry.is_symlink() or not entry.is_dir(follow_symlinks=False):
+                continue
+            files = list(os.scandir(entry.path))
+        except OSError:
+            continue
+        kept_folder = entry.name in keep
+        for f in files:
+            try:
+                if f.is_symlink() or not f.is_file(follow_symlinks=False):
+                    continue
+                st = f.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            name = f.name
+            is_brief = name.startswith(".brief-") and name.endswith(".md")
+            is_output = name.startswith("attempt-") and name.endswith(".jsonl")
+            if is_brief and st.st_mtime < brief_cut:
+                key = "briefs"
+            elif is_output and not kept_folder and st.st_mtime < cut:
+                key = "files"
+            else:
+                continue
+            try:
+                os.unlink(f.path)
+            except OSError:
+                continue
+            out[key] += 1
+            out["bytes"] += st.st_size
+        if not kept_folder:
+            try:
+                os.rmdir(entry.path)          # only succeeds when the folder is empty
+                out["folders"] += 1
+            except OSError:
+                pass
+    return out
 
 
 async def _no_notify(title: str, message: str) -> None:

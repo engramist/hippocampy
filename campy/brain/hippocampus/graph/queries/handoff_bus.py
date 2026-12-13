@@ -1170,4 +1170,97 @@ HANDOFF_BUS_QUERIES = [
             ORDER BY DESC(?created_at) ?handoff_id
         """,
     ),
+    # ------------------------------------------------------------------
+    # Phase 3: Handoff Board (web), APPROVED notification
+    # ------------------------------------------------------------------
+    NamedQuery(
+        name="handoff_bus.board_handoffs",
+        cypher="""
+        MATCH (h:Handoff)
+        WHERE h.status IN ['PENDING', 'DISPATCHED', 'NEEDS_HUMAN'] OR h.created_at >= $since
+        OPTIONAL MATCH (pl:Plan {plan_id: h.plan_id})
+        RETURN h, pl.goal AS plan_goal ORDER BY h.plan_id, h.created_at
+        """,
+        params=("since",),
+        mutating=False,
+        description=("Handoff Bus §7 Phase 3 board: every open handoff plus any created since "
+                     "`since`, all columns and the plan goal, grouped by plan, oldest first"),
+        sparql="""
+            SELECT """ + _HANDOFF_SELECT + """ ?plan_goal WHERE {
+              ?h a campy:Handoff ; campy:handoff_id ?handoff_id .
+""" + _HANDOFF_COLUMNS + """
+              OPTIONAL { ?pl a campy:Plan ; campy:plan_id ?plan_id ; campy:goal ?plan_goal }
+              FILTER((BOUND(?status) && ?status IN ("PENDING", "DISPATCHED", "NEEDS_HUMAN"))
+                     || (BOUND(?created_at) && ?created_at >= ?since))
+            }
+            ORDER BY ?plan_id ?created_at ?round_num ?handoff_id
+        """,
+    ),
+    NamedQuery(
+        name="handoff_bus.board_attempts",
+        cypher="""
+        MATCH (a:HandoffAttempt)-[:ATTEMPT_OF]->(h:Handoff)
+        WHERE h.status IN ['PENDING', 'DISPATCHED', 'NEEDS_HUMAN'] OR h.created_at >= $since
+        RETURN a ORDER BY a.handoff_id, a.attempt_no
+        """,
+        params=("since",),
+        mutating=False,
+        description=("Handoff Bus §7 Phase 3 board: the attempts of the handoffs board_handoffs "
+                     "returns (no lease tokens)"),
+        sparql="""
+            SELECT """ + _ATTEMPT_SELECT + """ WHERE {
+              ?a a campy:HandoffAttempt ; campy:attempt_id ?attempt_id ; campy:handoff_id ?handoff_id .
+""" + _ATTEMPT_COLUMNS.replace("OPTIONAL { ?a campy:handoff_id ?handoff_id }\n", "") + """
+              ?bh a campy:Handoff ; campy:handoff_id ?handoff_id .
+              OPTIONAL { ?bh campy:status ?bh_status }
+              OPTIONAL { ?bh campy:created_at ?bh_created }
+              FILTER((BOUND(?bh_status) && ?bh_status IN ("PENDING", "DISPATCHED", "NEEDS_HUMAN"))
+                     || (BOUND(?bh_created) && ?bh_created >= ?since))
+            }
+            ORDER BY ?handoff_id ?attempt_no
+        """,
+    ),
+    NamedQuery(
+        name="handoff_bus.list_approved_unnotified",
+        cypher="""
+        MATCH (h:Handoff {status: 'COMPLETED', outcome: 'approved'})
+        WHERE h.notified_at IS NULL AND h.completed_at >= $since
+        RETURN h.handoff_id AS handoff_id, h.to_agent AS to_agent,
+               h.reviewed_commit AS reviewed_commit, h.completed_at AS completed_at
+        """,
+        params=("since",),
+        mutating=False,
+        description=("Handoff Bus §7 Phase 3: approved handoffs completed since `since` that "
+                     "nobody was told about yet"),
+        sparql="""
+            SELECT ?handoff_id ?to_agent ?reviewed_commit ?plan_id ?completed_at WHERE {
+              ?h a campy:Handoff ; campy:status "COMPLETED" ; campy:outcome "approved" ;
+                 campy:handoff_id ?handoff_id ; campy:completed_at ?completed_at .
+              FILTER(?completed_at >= ?since)
+              FILTER NOT EXISTS { ?h campy:notified_at ?n }
+              OPTIONAL { ?h campy:to_agent ?to_agent }
+              OPTIONAL { ?h campy:reviewed_commit ?reviewed_commit }
+              OPTIONAL { ?h campy:plan_id ?plan_id }
+            }
+            ORDER BY ?completed_at ?handoff_id
+        """,
+    ),
+    NamedQuery(
+        name="handoff_bus.mark_approved_notified",
+        cypher="""
+        MATCH (h:Handoff {handoff_id: $handoff_id, status: 'COMPLETED', outcome: 'approved'})
+        WHERE h.notified_at IS NULL SET h.notified_at = $now
+        """,
+        params=("handoff_id", "now"),
+        mutating=True,
+        description="Handoff Bus §7 Phase 3: claim the one APPROVED notification for this handoff",
+        sparql="""
+            INSERT { ?h campy:notified_at ?now }
+            WHERE {
+              ?h a campy:Handoff ; campy:handoff_id ?handoff_id ; campy:status "COMPLETED" ;
+                 campy:outcome "approved" .
+              FILTER NOT EXISTS { ?h campy:notified_at ?n }
+            }
+        """,
+    ),
 ]
