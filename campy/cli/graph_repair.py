@@ -167,7 +167,7 @@ async def repair_outcome_polarity(db, apply: bool = False) -> list[PolarityCandi
 def repair_outcome_polarity_cmd(
     apply: bool = typer.Option(False, "--apply", help="Write changes (default: dry run)"),
     db_path: str = typer.Option(
-        "", "--db-path", help="Path to the Kuzu database file (defaults to the active Campy database)"
+        "", "--db-path", help="Path to the Oxigraph graph database directory (defaults to the active Campy database)"
     ),
 ) -> None:
     """B302: relabel or archive wrong-polarity outcome Lessons."""
@@ -269,7 +269,7 @@ async def repair_plan_valence(db, apply: bool = False) -> list[PlanValenceCandid
 def repair_plan_valence_cmd(
     apply: bool = typer.Option(False, "--apply", help="Write changes (default: dry run)"),
     db_path: str = typer.Option(
-        "", "--db-path", help="Path to the Kuzu database file (defaults to the active Campy database)"
+        "", "--db-path", help="Path to the Oxigraph graph database directory (defaults to the active Campy database)"
     ),
 ) -> None:
     """B303: repair residual wrong-polarity Plan valences (system-sourced, not
