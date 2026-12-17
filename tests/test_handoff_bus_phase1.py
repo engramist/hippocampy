@@ -515,6 +515,7 @@ def test_cli_profile_set(tmp_path, monkeypatch):
                                   "git_repo_root": str(tmp_path)})
     seed.close()
     monkeypatch.setattr("campy.paths.get_database_path", lambda: db_path)
+    monkeypatch.setattr("campy.brain_transport._candidate_sockets", lambda: [])
     runner = CliRunner()
     ok = runner.invoke(app, ["profile", "set", "agent:cord", "--runtime", "claude", "--cwd",
                              str(tmp_path), "--allowed-tools", "mcp__campy__complete_handoff, mcp__campy__handoff_status"])
