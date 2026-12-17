@@ -28,6 +28,21 @@ TOOLS: list[dict] = [
                     "description": "Optional: when the turn happened (ISO 8601), when not now -- imported or "
                                    "replayed history. Pass it here, not inside content.",
                 },
+                "source_app": {
+                    "type": "string",
+                    "description": "Optional: the app this conversation is in, as a short id "
+                                   "(claude_code, codex, claude_desktop, slack, gmail, document, ...). "
+                                   "Lets recall say where something was said. Pass it here, not inside content.",
+                },
+                "source_title": {
+                    "type": "string",
+                    "description": "Optional: the conversation's title in that app (a chat or session name, "
+                                   "a Slack channel, an email subject, a file name).",
+                },
+                "source_session_id": {
+                    "type": "string",
+                    "description": "Optional: the app's own id for this conversation, when it has one.",
+                },
             },
             "required": ["role", "content", "session_id"],
         },

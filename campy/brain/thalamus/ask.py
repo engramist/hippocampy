@@ -222,6 +222,7 @@ def _bundle_to_prompt(bundle, query: str, config: Optional[dict] = None) -> str:
     """
     from campy.brain.thalamus.memory_formatter import format_memory_with_boundary, format_section_with_boundary
     from campy.brain.hippocampus.turn_mentions import TURN_DATES_SUFFIX, turn_dates_enabled
+    from campy.brain.hippocampus.turn_origin import SOURCE_STAMP_SUFFIX, STALE_SUFFIX
 
     parts = [f"Query: {query}\n\nContext from memory:\n"]
     has_content = False
@@ -235,6 +236,13 @@ def _bundle_to_prompt(bundle, query: str, config: Optional[dict] = None) -> str:
         if turn_dates_enabled(config) and (section_type in ("conversation", "linked") or (
                 section_type == "semantic" and getattr(section, "variant", "") == "observations")):
             description += TURN_DATES_SUFFIX     # B538: one line, no other wording change
+        if section_type == "conversation":
+            # #602/#603: said only when a turn in this section carries the mark
+            items = [i for i in section.content if isinstance(i, dict)]
+            if any(i.get("origin") for i in items):
+                description += SOURCE_STAMP_SUFFIX
+            if any(i.get("stale_days") is not None for i in items):
+                description += STALE_SUFFIX
         rendered_items = []
         for item in section.content:
             if not isinstance(item, dict):

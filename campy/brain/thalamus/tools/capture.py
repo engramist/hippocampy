@@ -171,6 +171,15 @@ async def notify_turn(params: dict, db: KuzuClient, config: dict, *,
     # it is fine as ordinary tool input (see backlog/B321.md Task 5).
     external_app_id = (params.get("external_app_id") or "").strip() or None
     external_session_id = (params.get("external_session_id") or "").strip() or None
+    # #602: notify_turn's advertised names for the same B321 columns. The
+    # app (claude_code, codex, slack, gmail, ...) and the conversation id land
+    # on the Session exactly as external_app_id/external_session_id do; the
+    # conversation's title (a chat name, a channel, an email subject, a file
+    # name) goes on Session.external_title. An explicit external_* wins.
+    external_app_id = external_app_id or (str(params.get("source_app") or "")).strip()[:100] or None
+    external_session_id = (external_session_id
+                           or (str(params.get("source_session_id") or "")).strip()[:200] or None)
+    external_title = (str(params.get("source_title") or "")).strip()[:200] or None
 
     # B472 Phase 1: who said it and when it happened, as data. A caller that
     # knows them (an import, a replayed history, a multi-party chat) used to
@@ -282,7 +291,10 @@ async def notify_turn(params: dict, db: KuzuClient, config: dict, *,
     # already recorded from an earlier turn (see the NamedQuery's
     # COALESCE). Routed through GraphGateway/NamedQuery (B314), not raw
     # Cypher here, per the card.
-    if (external_app_id or external_session_id) and session_id != "unknown":
+    if external_title:
+        # stored next to the turns and shown in bundles, so scrubbed like speaker
+        external_title = (await scrub_before_ingest(external_title))[0]
+    if (external_app_id or external_session_id or external_title) and session_id != "unknown":
         try:
             gw = _gateway(db)
             await gw.run(
@@ -290,6 +302,7 @@ async def notify_turn(params: dict, db: KuzuClient, config: dict, *,
                 session_id=session_id,
                 external_app_id=external_app_id,
                 external_session_id=external_session_id,
+                external_title=external_title,
             )
         except Exception:
             _logger.exception(
@@ -328,6 +341,16 @@ async def notify_turn(params: dict, db: KuzuClient, config: dict, *,
     if speaker or occurred_at:
         await gw.run("capture.set_message_source", message_id=message_id,
                      speaker=speaker, occurred_at=occurred_at)
+
+    # #603: every user turn's shelf-life class (fast | medium | never), by rule,
+    # stored on the Message for the bundle's may-be-out-of-date mark. Never
+    # fails the capture.
+    if role == "user":
+        from campy.brain.hippocampus.turn_origin import write_volatility
+        try:
+            await write_volatility(gw, message_id, content)
+        except Exception:
+            _logger.warning("[TurnOrigin] msg=%s volatility write failed", message_id[:8], exc_info=True)
 
     # B538: with `[observations] turn_dates` on, every user turn's relative time
     # expressions are resolved by rule against its date (occurred_at, else now)

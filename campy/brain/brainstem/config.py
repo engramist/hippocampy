@@ -271,6 +271,22 @@ _DEFAULT_CONFIG = {
         "structured_format": "toon",
         "ast_compression": True,
     },
+    # #602: name the app and conversation a turn came from in its bundle stamp
+    # (default ON; env CAMPY_SOURCE_STAMP=0 turns it off). A turn whose Session
+    # has no app or title renders exactly as before, so stores written without
+    # notify_turn's source_* fields are unchanged.
+    "provenance": {
+        "source_stamp": True,
+    },
+    # #603: mark a turn "may be out of date" when what it states changes (its
+    # rule-set class, Message.volatility) and it is older than that class's
+    # shelf life, counted to the question's own date (default OFF; env
+    # CAMPY_FRESHNESS_HEDGE=1; in no profile until gated).
+    "freshness": {
+        "hedge": False,
+        "fast_days": 60,      # tools, a tech stack, a project's status
+        "medium_days": 180,   # roles, managers, plans, ongoing activities
+    },
     # B304: ask harness variant toggle. "H0" = baseline, unchanged behavior.
     "ask": {
         "harness_variant": "H0",
@@ -500,6 +516,12 @@ ENV_OVERRIDES: dict[str, tuple[str, str, object]] = {
     "CAMPY_OBSERVATION_GROUP_ANCHOR": ("observations", "group_anchor", _parse_bool),
     # B538: relative dates in user turns resolved by rule at capture and shown inline (default on).
     "CAMPY_TURN_DATES": ("observations", "turn_dates", _parse_bool),
+    # #602: the app and conversation in each turn's bundle stamp (default on).
+    "CAMPY_SOURCE_STAMP": ("provenance", "source_stamp", _parse_bool),
+    # #603: the may-be-out-of-date mark on old turns that state things that change (default off).
+    "CAMPY_FRESHNESS_HEDGE": ("freshness", "hedge", _parse_bool),
+    "CAMPY_FRESHNESS_FAST_DAYS": ("freshness", "fast_days", _parse_nonneg_int),
+    "CAMPY_FRESHNESS_MEDIUM_DAYS": ("freshness", "medium_days", _parse_nonneg_int),
     # B499: rule-based supersession of attribute Observations (default off).
     "CAMPY_OBSERVATIONS_SUPERSEDE": ("observations", "supersede", _parse_bool),
     # Entity-resolved typed capture (default off; in no profile until gated).

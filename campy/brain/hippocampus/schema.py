@@ -2094,6 +2094,16 @@ SCHEMA_MIGRATIONS: list[tuple[str, str, str]] = [
     # nullable: notify_turn without them is unchanged.
     ("Message", "speaker", "STRING"),
     ("Message", "occurred_at", "TIMESTAMP"),
+    # #602: the title of the conversation a Session is (a chat's name, a
+    # Slack channel, an email subject, a document name), next to B321's
+    # external_app_id / external_session_id. Nullable: set from notify_turn's
+    # `source_title` when the caller knows it, never overwritten.
+    ("Session", "external_title", "STRING"),
+    # #603: how fast what a user turn states goes out of date ("fast" |
+    # "medium" | "never"), by rule at capture
+    # (temporal_lobe.observations.volatility). Nullable: NULL means no rule
+    # matched, and nothing is hedged.
+    ("Message", "volatility", "STRING"),
 ]
 
 # Alias for backwards compatibility with module-level references

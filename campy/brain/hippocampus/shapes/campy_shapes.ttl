@@ -252,6 +252,11 @@ campy:MessageShape a sh:NodeShape ;
         sh:path campy:occurred_at ; sh:name "occurred_at" ;
         sh:maxCount 1 ; sh:or ( [ sh:datatype xsd:string ] [ sh:datatype xsd:dateTime ] ) ;
     ] ;
+    # #603: the turn's shelf-life class, set by rule at capture (volatility.py).
+    sh:property [
+        sh:path campy:volatility ; sh:name "volatility" ;
+        sh:maxCount 1 ; sh:in ( "fast" "medium" "never" ) ;
+    ] ;
     sh:property [ sh:path campy:SENT_IN ; sh:class campy:Session ] ;
     sh:property [ sh:path campy:FOLLOWED_BY ; sh:class campy:Message ] ;
     # B503 adds MENTIONS; the range is pinned now so the edge arrives typed.
