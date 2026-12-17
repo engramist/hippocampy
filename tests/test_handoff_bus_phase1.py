@@ -173,7 +173,7 @@ async def test_03_idempotent_complete(bus, db):
 async def test_04_fencing_superseded_token(bus):
     hid = (await bus.handoff_to(_send()))["handoff_id"]
     first = await bus.claim(hid, runtime="codex", session_id="thr-1")
-    await bus.end_attempt(first.lease_token, attempt_status="lease_lost", handoff_status="PENDING")
+    await bus.end_attempt(first.lease_token, attempt_status="killed", handoff_status="PENDING")
     second = await bus.claim(hid, runtime="codex", session_id="thr-1")
     assert second is not None and second.attempt_no == 2
     with pytest.raises(HandoffBusError) as err:
@@ -184,7 +184,7 @@ async def test_04_fencing_superseded_token(bus):
     state = await bus.status(handoff_id=hid)
     assert state["handoff"]["status"] == "DISPATCHED"
     assert state["handoff"].get("follow_up_handoff_id") is None
-    assert [a["attempt_status"] for a in state["attempts"]] == ["lease_lost", "running"]
+    assert [a["attempt_status"] for a in state["attempts"]] == ["killed", "running"]
     assert all("lease_token" not in a for a in state["attempts"])
     await bus.renew_lease(second.lease_token)  # the current token still works
 
@@ -221,7 +221,7 @@ async def test_06_dispatched_agent_must_use_complete_handoff(bus, tools):
         params=_send(to_agent="agent:cord", from_agent="agent:rev", lease_token=claim.lease_token),
         db=bus.db, config={})
     assert out["error"]["code"] == "use_complete_handoff"
-    await bus.end_attempt(claim.lease_token, attempt_status="failed", handoff_status="PENDING")
+    await bus.end_attempt(claim.lease_token, attempt_status="failed_transient", handoff_status="PENDING")
     with pytest.raises(HandoffBusError) as err:
         await bus.handoff_to(_send(lease_token=claim.lease_token))
     assert err.value.code == "stale_attempt"
@@ -272,12 +272,12 @@ async def test_09_single_flight_per_session(bus):
     h2 = (await bus.handoff_to(_send(summary="second")))["handoff_id"]
     await bus.bind_session(agent_id="agent:rev", plan_id="p1", session_id="thr-1", app="codex-desktop",
                            runtime="codex")
-    queue = await bus.gw.run("handoff_bus.list_dispatchable", {})
+    queue = await bus.gw.run("handoff_bus.list_dispatchable", {"now": bus.clock()})
     assert [r["handoff_id"] for r in queue] == [h1, h2]
     c1 = await bus.claim(h1, runtime="codex", session_id="thr-1")
     assert await bus.claim(h2, runtime="codex", session_id="thr-1") is None
     assert (await bus.get_handoff(h2))["status"] == "PENDING"
-    assert await bus.gw.run("handoff_bus.list_dispatchable", {}) == []  # its session is busy
+    assert await bus.gw.run("handoff_bus.list_dispatchable", {"now": bus.clock()}) == []  # its session is busy
     await bus.complete_handoff(_done(h1, c1.lease_token, next_agent=None, outcome="done",
                                      reviewed_commit=None))
     assert await bus.claim(h2, runtime="codex", session_id="thr-1") is not None
@@ -515,6 +515,7 @@ def test_cli_profile_set(tmp_path, monkeypatch):
                                   "git_repo_root": str(tmp_path)})
     seed.close()
     monkeypatch.setattr("campy.paths.get_database_path", lambda: db_path)
+    monkeypatch.setattr("campy.brain_transport._candidate_sockets", lambda: [])
     runner = CliRunner()
     ok = runner.invoke(app, ["profile", "set", "agent:cord", "--runtime", "claude", "--cwd",
                              str(tmp_path), "--allowed-tools", "mcp__campy__complete_handoff, mcp__campy__handoff_status"])

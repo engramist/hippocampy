@@ -300,6 +300,8 @@ EDGE_REIFICATION: dict[str, EdgeReification] = {
     "ATTEMPT_OF": "plain",
     "PROFILE_OF": "plain",
     "BOUND_TO": "plain",
+    # Handoff Bus Phase 2: Handoff -> sender's Session, written by the dispatcher.
+    "EMITTED_IN": "plain",
     "CONTAINS_LESSON": "plain",
     "CREATED_IN": "plain",
     "DATASET_BELONGS_TO_QUEST": "plain",

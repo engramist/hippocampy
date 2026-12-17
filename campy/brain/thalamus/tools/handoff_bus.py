@@ -20,6 +20,13 @@ _COMPLETE_KEYS = ("handoff_id", "lease_token", "outcome", "summary", "artifact_r
                   "reviewed_commit", "next_agent", "next_expected_action")
 
 
+def _wake_dispatcher() -> None:
+    """Phase 2: let the daemon's dispatcher pick up a new PENDING handoff (or a
+    NEEDS_HUMAN to notify) now instead of at its next 30s tick."""
+    from campy.brain.brainstem.handoff_dispatcher import request_wake
+    request_wake()
+
+
 def _bus(db, config) -> HandoffBus:
     lease = (config or {}).get("handoff_lease_seconds") if isinstance(config, dict) else None
     return HandoffBus(db, lease_seconds=int(lease)) if lease else HandoffBus(db)
@@ -38,20 +45,24 @@ async def handoff_to(params: dict, db, config: dict, principal=None) -> dict:
     """Hand work to another agent on a plan (PENDING until the dispatcher claims it)."""
     params = params or {}
     try:
-        return await _bus(db, config).handoff_to(
+        result = await _bus(db, config).handoff_to(
             {k: params[k] for k in _HANDOFF_TO_KEYS if k in params}, principal=principal)
     except HandoffBusError as exc:
         return exc.to_dict()
+    _wake_dispatcher()
+    return result
 
 
 async def complete_handoff(params: dict, db, config: dict, principal=None) -> dict:
     """Finish the handoff your lease token is for, and optionally pass the work on."""
     params = params or {}
     try:
-        return await _bus(db, config).complete_handoff(
+        result = await _bus(db, config).complete_handoff(
             {k: params[k] for k in _COMPLETE_KEYS if k in params})
     except HandoffBusError as exc:
         return exc.to_dict()
+    _wake_dispatcher()
+    return result
 
 
 async def handoff_status(params: dict, db, config: dict, principal=None) -> dict:

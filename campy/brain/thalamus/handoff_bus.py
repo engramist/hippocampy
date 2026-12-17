@@ -52,9 +52,11 @@ HUMAN_ONLY_PROFILE_FIELDS = frozenset({
     "max_rounds", "max_run_minutes", "default_model",
 })
 
-# Attempt end states a dispatcher may record (§4, §6.3).
+# Attempt end states a dispatcher may record (§3.1 HandoffAttempt.status, §6.3).
+# "completed" is written only by complete_handoff; "running" only by claim.
 ATTEMPT_END_STATES = frozenset({
-    "exited_unreported", "failed", "timed_out", "lease_lost", "cancelled",
+    "exited_unreported", "failed_transient", "failed_session_missing", "failed_permanent",
+    "killed", "superseded",
 })
 
 
@@ -564,7 +566,8 @@ class HandoffBus:
     async def end_attempt(self, lease_token: str, *, attempt_status: str, handoff_status: str,
                           needs_human_reason: str | None = None, response_summary: str | None = None,
                           exit_code: int | None = None, exit_class: str | None = None,
-                          session_id_out: str | None = None) -> dict:
+                          session_id_out: str | None = None,
+                          dispatch_after: datetime | None = None) -> dict:
         """End a running attempt without a completion (§4.1 rule 4, §6.3).
 
         An unreported exit records `outcome = "unreported"` and must go to
@@ -584,6 +587,7 @@ class HandoffBus:
             outcome="unreported" if unreported else None,
             response_summary=response_summary, completion_source="dispatcher" if unreported else None,
             exit_code=exit_code, exit_class=exit_class, session_id_out=session_id_out,
+            dispatch_after=dispatch_after if handoff_status == "PENDING" else None,
             now=self.clock(),
         )
         attempt = await self._attempt_by_token(lease_token)
@@ -731,15 +735,40 @@ class HandoffBus:
         raise HandoffBusError("missing_field", "Pass plan_id or handoff_id.")
 
     async def human_retry(self, handoff_id: str, *, reset_rounds: bool = False) -> dict:
-        """§4/§4.2 human exit from NEEDS_HUMAN (the CLI verb is Phase 2)."""
+        """§4/§4.2 human exit from NEEDS_HUMAN (`campy handoff retry`).
+
+        Restarts the backstop clock (`pending_since`), so a handoff a person
+        sends back is not expired again at once by the 24h rule (§8.4).
+        """
         handoff = await self.get_handoff(handoff_id)
         if handoff is None:
             raise HandoffBusError("handoff_not_found", f"No handoff {handoff_id!r}.")
+        if handoff.get("status") != "NEEDS_HUMAN":
+            raise HandoffBusError(
+                "not_needs_human",
+                f"Only a NEEDS_HUMAN handoff can be retried; this one is {handoff.get('status')}.",
+                handoff_id=handoff_id, status=handoff.get("status"))
+        now = self.clock()
         if reset_rounds and handoff.get("plan_id"):
-            await self._run("handoff_bus.reset_plan_rounds", plan_id=handoff["plan_id"], now=self.clock())
-        await self._run("handoff_bus.human_retry", handoff_id=handoff_id)
-        return {"handoff_id": handoff_id, "status": (await self.get_handoff(handoff_id) or {}).get("status")}
+            await self._run("handoff_bus.reset_plan_rounds", plan_id=handoff["plan_id"], now=now)
+        await self._run("handoff_bus.human_retry", handoff_id=handoff_id, now=now)
+        return {"handoff_id": handoff_id, "status": (await self.get_handoff(handoff_id) or {}).get("status"),
+                "rounds_reset": bool(reset_rounds)}
 
     async def human_cancel(self, handoff_id: str) -> dict:
+        """§4: a person cancels a PENDING or NEEDS_HUMAN handoff (`campy handoff cancel`)."""
+        handoff = await self.get_handoff(handoff_id)
+        if handoff is None:
+            raise HandoffBusError("handoff_not_found", f"No handoff {handoff_id!r}.")
+        if handoff.get("status") not in ("PENDING", "NEEDS_HUMAN"):
+            raise HandoffBusError(
+                "not_cancellable",
+                f"Only PENDING or NEEDS_HUMAN handoffs can be cancelled; this one is "
+                f"{handoff.get('status')}.", handoff_id=handoff_id, status=handoff.get("status"))
         await self._run("handoff_bus.human_cancel", handoff_id=handoff_id, now=self.clock())
         return {"handoff_id": handoff_id, "status": (await self.get_handoff(handoff_id) or {}).get("status")}
+
+    async def list_handoffs(self, *, status: str | None = None, limit: int = 50) -> list[dict]:
+        """`campy handoff list`: newest first, optionally one status."""
+        rows = await self._run("handoff_bus.list_handoffs", status_filter=status or None)
+        return [_as_dict(r) for r in rows or []][: max(1, int(limit))]

@@ -82,6 +82,14 @@ _HANDOFF_COLUMNS = """
               OPTIONAL { ?h campy:evidence_ref ?evidence_ref }
               OPTIONAL { ?h campy:authority ?authority }
               OPTIONAL { ?h campy:content_hash ?content_hash }
+              OPTIONAL { ?h campy:pending_since ?pending_since }
+              OPTIONAL { ?h campy:dispatch_after ?dispatch_after }
+              OPTIONAL { ?h campy:notified_at ?notified_at }
+              OPTIONAL {
+                SELECT ?h (SAMPLE(?es_app) AS ?sender_app) WHERE {
+                  ?h campy:EMITTED_IN ?es . ?es campy:external_app_id ?es_app .
+                } GROUP BY ?h
+              }
 """
 
 _HANDOFF_SELECT = (
@@ -91,7 +99,9 @@ _HANDOFF_SELECT = (
     "?verdict_basis_current ?completion_source ?follow_up_handoff_id ?payload_hash "
     "?origin_kind ?identity_verified ?basis_plan_hash ?basis_branch ?basis_commit "
     "?basis_captured_at ?created_at ?completed_at ?source ?source_version ?observed_at "
-    "?evidence_ref ?authority ?content_hash ?from_role"
+    "?evidence_ref ?authority ?content_hash ?from_role "
+    # Phase 2: backstop clock, transient back-off, notification mark, sender app (EMITTED_IN)
+    "?pending_since ?dispatch_after ?notified_at ?sender_app"
 )
 
 _ATTEMPT_COLUMNS = """
@@ -118,6 +128,7 @@ _ATTEMPT_COLUMNS = """
               OPTIONAL { ?a campy:pgid ?pgid }
               OPTIONAL { ?a campy:output_path ?output_path }
               OPTIONAL { ?a campy:brief_compiled_at ?brief_compiled_at }
+              OPTIONAL { ?a campy:process_ended_at ?process_ended_at }
 """
 
 _ATTEMPT_SELECT = (
@@ -125,7 +136,7 @@ _ATTEMPT_SELECT = (
     "?session_id_out ?cli_version ?heartbeat_at ?lease_expires_at ?exit_code ?exit_class "
     "?basis_drift ?basis_head_seen ?context_age_s ?completion_hash ?started_at ?ended_at "
     # Written by the Phase 2 dispatcher; read here so handoff_status shows them.
-    "?pid ?pid_started_at ?pgid ?output_path ?brief_compiled_at"
+    "?pid ?pid_started_at ?pgid ?output_path ?brief_compiled_at ?process_ended_at"
 )
 
 _PROFILE_COLUMNS = """
@@ -425,7 +436,7 @@ HANDOFF_BUS_QUERIES = [
                  campy:origin_kind ?origin_kind ; campy:identity_verified ?identity_verified ;
                  campy:basis_plan_hash ?basis_plan_hash ; campy:basis_branch ?basis_branch ;
                  campy:basis_commit ?basis_commit ; campy:basis_captured_at ?basis_captured_at ;
-                 campy:created_at ?now ; campy:observed_at ?now ;
+                 campy:created_at ?now ; campy:pending_since ?now ; campy:observed_at ?now ;
                  campy:source ?source ; campy:source_version ?source_version ;
                  campy:evidence_ref ?evidence_ref ; campy:authority "earned" ;
                  campy:HANDOFF_FOR_PLAN ?pl ; campy:HANDED_OFF_BY ?fp ;
@@ -525,30 +536,43 @@ HANDOFF_BUS_QUERIES = [
         cypher="""
         MATCH (h:Handoff {status: 'PENDING'}) RETURN h.handoff_id AS handoff_id ORDER BY h.created_at
         """,
-        params=(),
+        params=("now",),
         mutating=False,
         description=("Handoff Bus §6.1: PENDING handoffs whose target session has no running "
-                     "attempt, oldest first"),
+                     "attempt and no live process, past any back-off, oldest first"),
         sparql="""
-            SELECT DISTINCT ?handoff_id ?to_agent ?plan_id ?runtime ?session_id ?created_at WHERE {
+            SELECT DISTINCT ?handoff_id ?to_agent ?plan_id ?runtime ?session_id ?binding_id
+                   ?created_at ?pending_since WHERE {
               ?h a campy:Handoff ; campy:status "PENDING" ; campy:handoff_id ?handoff_id ;
                  campy:to_agent ?to_agent ; campy:created_at ?created_at .
               OPTIONAL { ?h campy:plan_id ?plan_id }
+              OPTIONAL { ?h campy:pending_since ?pending_since }
+              OPTIONAL { ?h campy:dispatch_after ?dispatch_after }
+              FILTER(!BOUND(?dispatch_after) || ?dispatch_after <= ?now)
               OPTIONAL { ?prof a campy:AgentProfile ; campy:agent_id ?to_agent ; campy:runtime ?runtime }
               OPTIONAL {
                 ?pb a campy:AgentSession ; campy:agent_id ?to_agent ; campy:status "active" ;
-                    campy:plan_id ?plan_id ; campy:session_id ?plan_session_id .
+                    campy:plan_id ?plan_id ; campy:session_id ?plan_session_id ;
+                    campy:binding_id ?plan_binding_id .
               }
               OPTIONAL {
                 ?db a campy:AgentSession ; campy:agent_id ?to_agent ; campy:status "active" ;
-                    campy:session_id ?default_session_id .
+                    campy:session_id ?default_session_id ; campy:binding_id ?default_binding_id .
                 FILTER NOT EXISTS { ?db campy:plan_id ?any_plan }
               }
               BIND(COALESCE(?plan_session_id, ?default_session_id) AS ?session_id)
+              BIND(IF(BOUND(?plan_session_id), ?plan_binding_id, ?default_binding_id) AS ?binding_id)
               BIND(IF(BOUND(?session_id), CONCAT(STR(?runtime), "|", STR(?session_id)), ?nothing)
                    AS ?session_key)
               FILTER(!BOUND(?session_key) || NOT EXISTS {
                 ?busy a campy:HandoffAttempt ; campy:status "running" ; campy:session_key ?session_key .
+              })
+              # Phase 2: a session stays busy while its process lives, even after
+              # complete_handoff marked the attempt completed (the agent may still be
+              # writing its last turn into that session).
+              FILTER(!BOUND(?session_key) || NOT EXISTS {
+                ?live a campy:HandoffAttempt ; campy:session_key ?session_key ; campy:pid ?live_pid .
+                FILTER NOT EXISTS { ?live campy:process_ended_at ?live_ended }
               })
             }
             ORDER BY ?created_at ?handoff_id
@@ -612,6 +636,10 @@ HANDOFF_BUS_QUERIES = [
               ?h a campy:Handoff ; campy:handoff_id ?handoff_id ; campy:status "PENDING" .
               FILTER NOT EXISTS {
                 ?busy a campy:HandoffAttempt ; campy:status "running" ; campy:session_key ?session_key .
+              }
+              FILTER NOT EXISTS {
+                ?alive a campy:HandoffAttempt ; campy:session_key ?session_key ; campy:pid ?alive_pid .
+                FILTER NOT EXISTS { ?alive campy:process_ended_at ?alive_ended }
               }
               FILTER NOT EXISTS {
                 ?live a campy:HandoffAttempt ; campy:status "running" ; campy:handoff_id ?handoff_id .
@@ -713,14 +741,15 @@ HANDOFF_BUS_QUERIES = [
         """,
         params=("lease_token", "attempt_status", "handoff_status", "needs_human_reason",
                 "outcome", "response_summary", "completion_source", "exit_code", "exit_class",
-                "session_id_out", "now"),
+                "session_id_out", "dispatch_after", "now"),
         mutating=True,
         description=("Handoff Bus §4/§6.3: end a running attempt (current token only) and move "
-                     "its handoff to PENDING or NEEDS_HUMAN"),
+                     "its handoff to PENDING (optionally not before dispatch_after) or NEEDS_HUMAN"),
         sparql="""
             DELETE {
               ?a campy:status "running" .
-              ?h campy:status "DISPATCHED" ; campy:needs_human_reason ?old_reason .
+              ?h campy:status "DISPATCHED" ; campy:needs_human_reason ?old_reason ;
+                 campy:dispatch_after ?old_after .
             }
             INSERT {
               ?a campy:status ?attempt_status ; campy:ended_at ?now ;
@@ -728,13 +757,14 @@ HANDOFF_BUS_QUERIES = [
                  campy:session_id_out ?session_id_out .
               ?h campy:status ?handoff_status ; campy:needs_human_reason ?needs_human_reason ;
                  campy:outcome ?outcome ; campy:response_summary ?response_summary ;
-                 campy:completion_source ?completion_source .
+                 campy:completion_source ?completion_source ; campy:dispatch_after ?dispatch_after .
             }
             WHERE {
               ?a a campy:HandoffAttempt ; campy:lease_token ?lease_token ; campy:status "running" ;
                  campy:ATTEMPT_OF ?h .
               ?h campy:status "DISPATCHED" .
               OPTIONAL { ?h campy:needs_human_reason ?old_reason }
+              OPTIONAL { ?h campy:dispatch_after ?old_after }
             }
         """,
     ),
@@ -781,7 +811,7 @@ HANDOFF_BUS_QUERIES = [
                  campy:origin_kind "dispatched_attempt" ; campy:identity_verified true ;
                  campy:basis_plan_hash ?f_basis_plan_hash ; campy:basis_branch ?f_basis_branch ;
                  campy:basis_commit ?f_basis_commit ; campy:basis_captured_at ?now ;
-                 campy:created_at ?now ; campy:observed_at ?now ;
+                 campy:created_at ?now ; campy:pending_since ?now ; campy:observed_at ?now ;
                  campy:source ?f_source ; campy:source_version ?f_source_version ;
                  campy:evidence_ref ?f_evidence_ref ; campy:authority "earned" ;
                  campy:REPLIES_TO ?h ; campy:HANDOFF_FOR_PLAN ?plan_node ;
@@ -812,17 +842,26 @@ HANDOFF_BUS_QUERIES = [
         name="handoff_bus.human_retry",
         cypher="""
         MATCH (h:Handoff {handoff_id: $handoff_id, status: 'NEEDS_HUMAN'})
-        SET h.status = 'PENDING', h.needs_human_reason = NULL
+        SET h.status = 'PENDING', h.needs_human_reason = NULL, h.pending_since = $now,
+            h.notified_at = NULL, h.dispatch_after = NULL
         """,
-        params=("handoff_id",),
+        params=("handoff_id", "now"),
         mutating=True,
-        description="Handoff Bus §4: a human sends a NEEDS_HUMAN handoff back to PENDING",
+        description=("Handoff Bus §4: a human sends a NEEDS_HUMAN handoff back to PENDING "
+                     "(restarts the 24h backstop clock and the notification mark)"),
         sparql="""
-            DELETE { ?h campy:status "NEEDS_HUMAN" ; campy:needs_human_reason ?old_reason }
-            INSERT { ?h campy:status "PENDING" }
+            DELETE {
+              ?h campy:status "NEEDS_HUMAN" ; campy:needs_human_reason ?old_reason ;
+                 campy:pending_since ?old_since ; campy:notified_at ?old_notified ;
+                 campy:dispatch_after ?old_after .
+            }
+            INSERT { ?h campy:status "PENDING" ; campy:pending_since ?now }
             WHERE {
               ?h a campy:Handoff ; campy:handoff_id ?handoff_id ; campy:status "NEEDS_HUMAN" .
               OPTIONAL { ?h campy:needs_human_reason ?old_reason }
+              OPTIONAL { ?h campy:pending_since ?old_since }
+              OPTIONAL { ?h campy:notified_at ?old_notified }
+              OPTIONAL { ?h campy:dispatch_after ?old_after }
             }
         """,
     ),
@@ -859,6 +898,276 @@ HANDOFF_BUS_QUERIES = [
               ?p a campy:Plan ; campy:plan_id ?plan_id .
               OPTIONAL { ?p campy:handoff_rounds_reset_at ?old_reset }
             }
+        """,
+    ),
+
+    # ------------------------------------------------------------------
+    # Phase 2: the dispatcher's own reads and writes (§6)
+    # ------------------------------------------------------------------
+    NamedQuery(
+        name="handoff_bus.record_spawn",
+        cypher="""
+        MATCH (a:HandoffAttempt {lease_token: $lease_token, status: 'running'})
+        SET a.pid = $pid, a.pid_started_at = $pid_started_at, a.pgid = $pgid,
+            a.output_path = $output_path, a.cli_version = $cli_version,
+            a.brief_compiled_at = $brief_compiled_at
+        """,
+        params=("lease_token", "pid", "pid_started_at", "pgid", "output_path", "cli_version",
+                "brief_compiled_at"),
+        mutating=True,
+        description="Handoff Bus §6.1 step 6: record the spawned process on its running attempt",
+        sparql="""
+            INSERT {
+              ?att campy:pid ?pid ; campy:pid_started_at ?pid_started_at ; campy:pgid ?pgid ;
+                 campy:output_path ?output_path ; campy:cli_version ?cli_version ;
+                 campy:brief_compiled_at ?brief_compiled_at .
+            }
+            WHERE {
+              ?att a campy:HandoffAttempt ; campy:lease_token ?lease_token ; campy:status "running" .
+              # ?att, not ?a: B427's checker reads "?a campy:x" as an rdf:type triple.
+              FILTER NOT EXISTS { ?att campy:pid ?old_pid }
+            }
+        """,
+    ),
+    NamedQuery(
+        name="handoff_bus.list_live_processes",
+        cypher="""
+        MATCH (a:HandoffAttempt)-[:ATTEMPT_OF]->(h:Handoff)
+        WHERE a.pid IS NOT NULL AND a.process_ended_at IS NULL
+        RETURN a, h.to_agent AS to_agent, h.plan_id AS plan_id
+        """,
+        params=(),
+        mutating=False,
+        description=("Handoff Bus §6.2/§6.4: attempts whose process the dispatcher has not seen "
+                     "end (running, or completed while the CLI is still finishing). Internal to "
+                     "the daemon: returns the lease token, which no MCP tool ever does"),
+        sparql="""
+            SELECT """ + _ATTEMPT_SELECT + """ ?lease_token ?to_agent ?plan_id ?handoff_status
+                   ?max_run_minutes WHERE {
+              ?a a campy:HandoffAttempt ; campy:attempt_id ?attempt_id ; campy:pid ?pid ;
+                 campy:lease_token ?lease_token .
+              FILTER NOT EXISTS { ?a campy:process_ended_at ?ended }
+""" + _ATTEMPT_COLUMNS.replace("OPTIONAL { ?a campy:pid ?pid }\n", "") + """
+              OPTIONAL {
+                ?a campy:ATTEMPT_OF ?h .
+                OPTIONAL { ?h campy:status ?handoff_status }
+                OPTIONAL { ?h campy:to_agent ?to_agent }
+                OPTIONAL { ?h campy:plan_id ?plan_id }
+                OPTIONAL {
+                  ?h campy:HANDED_OFF_TO ?tp . ?tp campy:max_run_minutes ?max_run_minutes .
+                }
+              }
+            }
+            ORDER BY ?started_at
+        """,
+    ),
+    NamedQuery(
+        name="handoff_bus.list_unspawned_attempts",
+        cypher="""
+        MATCH (a:HandoffAttempt {status: 'running'}) WHERE a.pid IS NULL RETURN a.lease_token
+        """,
+        params=(),
+        mutating=False,
+        description=("Handoff Bus §6.4: running attempts with no recorded process (the daemon "
+                     "stopped between claim and spawn). Internal to the daemon: returns the "
+                     "lease token"),
+        sparql="""
+            SELECT ?attempt_id ?handoff_id ?attempt_no ?lease_token ?runtime WHERE {
+              ?a a campy:HandoffAttempt ; campy:status "running" ; campy:attempt_id ?attempt_id ;
+                 campy:lease_token ?lease_token .
+              FILTER NOT EXISTS { ?a campy:pid ?pid }
+              OPTIONAL { ?a campy:handoff_id ?handoff_id }
+              OPTIONAL { ?a campy:attempt_no ?attempt_no }
+              OPTIONAL { ?a campy:runtime ?runtime }
+            }
+        """,
+    ),
+    NamedQuery(
+        name="handoff_bus.record_session_out",
+        cypher="""
+        MATCH (a:HandoffAttempt {attempt_id: $attempt_id}) SET a.session_id_out = $session_id_out
+        """,
+        params=("attempt_id", "session_id_out"),
+        mutating=True,
+        description=("Handoff Bus §6.1 step 7: the session id the CLI reported, kept on the "
+                     "attempt whatever the attempt's outcome"),
+        sparql="""
+            DELETE { ?a campy:session_id_out ?old }
+            INSERT { ?a campy:session_id_out ?session_id_out }
+            WHERE {
+              ?a a campy:HandoffAttempt ; campy:attempt_id ?attempt_id .
+              OPTIONAL { ?a campy:session_id_out ?old }
+            }
+        """,
+    ),
+    NamedQuery(
+        name="handoff_bus.mark_process_ended",
+        cypher="""
+        MATCH (a:HandoffAttempt {attempt_id: $attempt_id}) WHERE a.process_ended_at IS NULL
+        SET a.process_ended_at = $now
+        """,
+        params=("attempt_id", "now"),
+        mutating=True,
+        description="Handoff Bus §6.2: the attempt's process is gone (frees its session for the next claim)",
+        sparql="""
+            INSERT { ?a campy:process_ended_at ?now }
+            WHERE {
+              ?a a campy:HandoffAttempt ; campy:attempt_id ?attempt_id .
+              FILTER NOT EXISTS { ?a campy:process_ended_at ?ended }
+            }
+        """,
+    ),
+    NamedQuery(
+        name="handoff_bus.expire_pending",
+        cypher="""
+        MATCH (h:Handoff {handoff_id: $handoff_id, status: 'PENDING'})
+        WHERE coalesce(h.pending_since, h.created_at) < $cutoff
+        SET h.status = 'NEEDS_HUMAN', h.needs_human_reason = $reason
+        """,
+        params=("handoff_id", "cutoff", "reason"),
+        mutating=True,
+        description=("Handoff Bus §8.4/§6.5: a PENDING handoff goes to NEEDS_HUMAN instead of "
+                     "being dispatched (backstop: PENDING since before the cutoff; a refused "
+                     "dispatch passes a cutoff in the future)"),
+        sparql="""
+            DELETE { ?h campy:status "PENDING" ; campy:needs_human_reason ?old_reason }
+            INSERT { ?h campy:status "NEEDS_HUMAN" ; campy:needs_human_reason ?reason }
+            WHERE {
+              ?h a campy:Handoff ; campy:handoff_id ?handoff_id ; campy:status "PENDING" .
+              OPTIONAL { ?h campy:pending_since ?since }
+              OPTIONAL { ?h campy:created_at ?created }
+              OPTIONAL { ?h campy:needs_human_reason ?old_reason }
+              FILTER(COALESCE(?since, ?created) < ?cutoff)
+            }
+        """,
+    ),
+    NamedQuery(
+        name="handoff_bus.list_needs_human_unnotified",
+        cypher="""
+        MATCH (h:Handoff {status: 'NEEDS_HUMAN'}) WHERE h.notified_at IS NULL
+        RETURN h.handoff_id AS handoff_id, h.needs_human_reason AS needs_human_reason
+        """,
+        params=(),
+        mutating=False,
+        description=("Handoff Bus §4.1 rule 7: NEEDS_HUMAN handoffs nobody was told about yet, "
+                     "whichever path put them there"),
+        sparql="""
+            SELECT ?handoff_id ?needs_human_reason ?plan_id ?to_agent ?outcome WHERE {
+              ?h a campy:Handoff ; campy:status "NEEDS_HUMAN" ; campy:handoff_id ?handoff_id .
+              FILTER NOT EXISTS { ?h campy:notified_at ?n }
+              OPTIONAL { ?h campy:needs_human_reason ?needs_human_reason }
+              OPTIONAL { ?h campy:plan_id ?plan_id }
+              OPTIONAL { ?h campy:to_agent ?to_agent }
+              OPTIONAL { ?h campy:outcome ?outcome }
+            }
+            ORDER BY ?handoff_id
+        """,
+    ),
+    NamedQuery(
+        name="handoff_bus.mark_notified",
+        cypher="""
+        MATCH (h:Handoff {handoff_id: $handoff_id, status: 'NEEDS_HUMAN'})
+        WHERE h.notified_at IS NULL SET h.notified_at = $now
+        """,
+        params=("handoff_id", "now"),
+        mutating=True,
+        description="Handoff Bus §4.1 rule 7: claim the one notification for this NEEDS_HUMAN entry",
+        sparql="""
+            INSERT { ?h campy:notified_at ?now }
+            WHERE {
+              ?h a campy:Handoff ; campy:handoff_id ?handoff_id ; campy:status "NEEDS_HUMAN" .
+              FILTER NOT EXISTS { ?h campy:notified_at ?n }
+            }
+        """,
+    ),
+    NamedQuery(
+        name="handoff_bus.rotate_session_binding",
+        cypher="""
+        MATCH (b:AgentSession {binding_id: $binding_id, session_id: $session_id, status: 'active'})
+        SET b.status = 'rotated'
+        """,
+        params=("binding_id", "session_id"),
+        mutating=True,
+        description=("Handoff Bus §6.3: the bound session is gone; mark the binding rotated "
+                     "(only if it still names that session)"),
+        sparql="""
+            DELETE { ?b campy:status "active" }
+            INSERT { ?b campy:status "rotated" }
+            WHERE {
+              ?b a campy:AgentSession ; campy:binding_id ?binding_id ;
+                 campy:session_id ?session_id ; campy:status "active" .
+            }
+        """,
+    ),
+    NamedQuery(
+        name="handoff_bus.mark_session_resumed",
+        cypher="""
+        MATCH (b:AgentSession {binding_id: $binding_id}) SET b.last_resumed_at = $now
+        """,
+        params=("binding_id", "now"),
+        mutating=True,
+        description="Handoff Bus §6.1 step 7: when the dispatcher last ran this session",
+        sparql="""
+            DELETE { ?b campy:last_resumed_at ?old }
+            INSERT { ?b campy:last_resumed_at ?now }
+            WHERE {
+              ?b a campy:AgentSession ; campy:binding_id ?binding_id .
+              OPTIONAL { ?b campy:last_resumed_at ?old }
+            }
+        """,
+    ),
+    NamedQuery(
+        name="handoff_bus.link_emitted_in",
+        cypher="""
+        MATCH (h:Handoff {handoff_id: $handoff_id}), (s:Session)
+        WHERE s.external_session_id = $session_id OR s.session_id = $session_id
+        MERGE (h)-[:EMITTED_IN]->(s)
+        """,
+        params=("handoff_id", "session_id"),
+        mutating=True,
+        description=("Handoff Bus §3.2: link a handoff to the Session it was sent from, when "
+                     "memory knows that session (B321 external_session_id, else Campy's own id)"),
+        sparql="""
+            INSERT { ?h campy:EMITTED_IN ?s }
+            WHERE {
+              ?h a campy:Handoff ; campy:handoff_id ?handoff_id .
+              FILTER NOT EXISTS { ?h campy:EMITTED_IN ?any }
+              # One Session per id, joined back on ?session_id (a subquery cannot
+              # see the injected VALUES, so it is grouped by the key instead).
+              {
+                SELECT ?session_id (SAMPLE(?s0) AS ?s) WHERE {
+                  ?s0 a campy:Session .
+                  { ?s0 campy:external_session_id ?session_id } UNION { ?s0 campy:session_id ?session_id }
+                } GROUP BY ?session_id
+              }
+            }
+        """,
+    ),
+    NamedQuery(
+        name="handoff_bus.list_handoffs",
+        cypher="""
+        MATCH (h:Handoff) WHERE $status_filter IS NULL OR h.status = $status_filter
+        RETURN h ORDER BY h.created_at DESC
+        """,
+        params=("status_filter",),
+        mutating=False,
+        description="Handoff Bus: `campy handoff list` (newest first, optional status filter)",
+        sparql="""
+            SELECT ?handoff_id ?plan_id ?from_agent ?to_agent ?status ?needs_human_reason
+                   ?round_num ?round_limit ?outcome ?created_at ?completed_at WHERE {
+              ?h a campy:Handoff ; campy:handoff_id ?handoff_id ; campy:status ?status .
+              FILTER(!BOUND(?status_filter) || ?status = ?status_filter)
+              OPTIONAL { ?h campy:plan_id ?plan_id }
+              OPTIONAL { ?h campy:from_agent ?from_agent }
+              OPTIONAL { ?h campy:to_agent ?to_agent }
+              OPTIONAL { ?h campy:needs_human_reason ?needs_human_reason }
+              OPTIONAL { ?h campy:round_num ?round_num }
+              OPTIONAL { ?h campy:round_limit ?round_limit }
+              OPTIONAL { ?h campy:outcome ?outcome }
+              OPTIONAL { ?h campy:created_at ?created_at }
+              OPTIONAL { ?h campy:completed_at ?completed_at }
+            }
+            ORDER BY DESC(?created_at) ?handoff_id
         """,
     ),
 ]

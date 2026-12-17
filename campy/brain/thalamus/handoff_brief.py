@@ -66,11 +66,15 @@ async def build_dispatch_brief(
     *,
     lease_token: str,
     session_id: str | None = None,
+    notes: list[str] | None = None,
 ) -> str:
     """Markdown brief for one attempt of `handoff_id`.
 
     `session_id` is the receiving session (B383 would track LOADED nodes for
     it; with dedup off it is used only to find the quest when the plan has none).
+    `notes` are the dispatcher's own lines for this attempt (Phase 2: a rotated
+    session, a retry after a transient failure), shown right after the
+    freshness header. They are the daemon's words, never another agent's.
     """
     handoff = await bus.get_handoff(handoff_id)
     if handoff is None:
@@ -79,7 +83,10 @@ async def build_dispatch_brief(
     plan = await bus.get_plan(plan_id) or {}
     now = bus.clock()
 
-    lines: list[str] = ["# Handoff brief", ""]
+    # §6.3: the first line names the work, so a fresh session started for a
+    # handoff reads as "[Handoff #<id>] <plan goal>" in the runtime's history.
+    goal = (plan.get("goal") or "").strip().splitlines()
+    lines: list[str] = [f"# [Handoff #{handoff_id}] {goal[0] if goal else 'Handoff brief'}", ""]
 
     # -- §8.2 freshness header: first lines of every brief ------------------------
     drift, head = await bus.basis_drift(handoff)
@@ -103,8 +110,11 @@ async def build_dispatch_brief(
             "`reviewed_commit` in your verdict."
         )
     sender = handoff.get("from_agent") or "unknown sender"
+    # The sender's app: its Session through EMITTED_IN (Phase 2) when memory
+    # knows that session, else its AgentSession binding, else "cli" for the CLI.
     binding = await bus.session_binding(sender, plan_id) if handoff.get("from_agent") else None
-    app = (binding or {}).get("app") or ("cli" if handoff.get("origin_kind") == "cli" else None)
+    app = (handoff.get("sender_app") or (binding or {}).get("app")
+           or ("cli" if handoff.get("origin_kind") == "cli" else None))
     app_text = f" in {app}" if app else ""
     if handoff.get("from_role"):
         # The sender's role, from its profile (HANDED_OFF_BY), so the receiver
@@ -113,9 +123,12 @@ async def build_dispatch_brief(
     if handoff.get("identity_verified"):
         lines.append(f"- Sent by {sender}{app_text}, verified (it held a running attempt's lease).")
     else:
-        lines.append(f"- Sent by {sender}{app_text}, not verified (no lease token: a person or a CLI "
-                     "called handoff_to).")
+        # Phase 1 PLAN #5, agreed with Neon: only a person or the CLI calls
+        # handoff_to (a dispatched agent must use complete_handoff), so say so.
+        lines.append(f"- Sent by {sender}{app_text}, from a person (not verified).")
     lines.append(f"- Round {handoff.get('round_num')} of {handoff.get('round_limit')} on this plan.")
+    for note in notes or []:
+        lines.append(f"- {note}")
     lines.append("")
 
     # -- the request, quoted --------------------------------------------------------
