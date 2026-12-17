@@ -97,6 +97,7 @@ READ_ONLY_METHODS: frozenset[str] = frozenset({
     "get_rules_for_action",
     "get_task_graph",
     "get_transferred_rules",
+    "handoff_status",
     "memory_decision",
     "recall_mechanic_priors",
     "recall_plans",
