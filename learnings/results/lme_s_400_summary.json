@@ -1,0 +1,229 @@
+{
+  "preregistration_id": "2026-12-11-lme-s-400-four-arm",
+  "frozen_campy_commit": "d914544f",
+  "ids_sha256": "39d30b37c6e8a05a00525ee40260ecdff6d48eac938792059a6c13484202dc95",
+  "n": 400,
+  "judge": "claude-sonnet (effort=low)",
+  "scores": {
+    "arm_a_msg_flat": {
+      "correct": 258,
+      "total": 400,
+      "pct": 64.5,
+      "empty_answers": 1
+    },
+    "arm_b_eq_flat": {
+      "correct": 291,
+      "total": 400,
+      "pct": 72.75,
+      "empty_answers": 4
+    },
+    "arm_c_eq_advice": {
+      "correct": 297,
+      "total": 400,
+      "pct": 74.25,
+      "empty_answers": 4
+    },
+    "arm_d_campy_main": {
+      "correct": 302,
+      "total": 400,
+      "pct": 75.5,
+      "empty_answers": 2
+    }
+  },
+  "hypotheses": {
+    "H1_pure_graph_D_vs_C": {
+      "gained": 12,
+      "lost": 7,
+      "net": 5,
+      "delta_pts": 1.25,
+      "p": 0.359283
+    },
+    "H2_full_vs_eq_flat_D_vs_B": {
+      "gained": 18,
+      "lost": 7,
+      "net": 11,
+      "delta_pts": 2.75,
+      "p": 0.043285
+    },
+    "H3_full_vs_msg_flat_D_vs_A": {
+      "gained": 57,
+      "lost": 13,
+      "net": 44,
+      "delta_pts": 11.0,
+      "p": 0.0
+    },
+    "H4a_capture_only_B_vs_A": {
+      "gained": 48,
+      "lost": 15,
+      "net": 33,
+      "delta_pts": 8.25,
+      "p": 3.8e-05
+    },
+    "H4b_advice_only_C_vs_B": {
+      "gained": 7,
+      "lost": 1,
+      "net": 6,
+      "delta_pts": 1.5,
+      "p": 0.070312
+    }
+  },
+  "by_category": {
+    "knowledge-update": {
+      "n": 62,
+      "arm_a_msg_flat": {
+        "correct": 51,
+        "pct": 82.26
+      },
+      "arm_b_eq_flat": {
+        "correct": 54,
+        "pct": 87.1
+      },
+      "arm_c_eq_advice": {
+        "correct": 54,
+        "pct": 87.1
+      },
+      "arm_d_campy_main": {
+        "correct": 56,
+        "pct": 90.32
+      }
+    },
+    "multi-session": {
+      "n": 113,
+      "arm_a_msg_flat": {
+        "correct": 46,
+        "pct": 40.71
+      },
+      "arm_b_eq_flat": {
+        "correct": 67,
+        "pct": 59.29
+      },
+      "arm_c_eq_advice": {
+        "correct": 67,
+        "pct": 59.29
+      },
+      "arm_d_campy_main": {
+        "correct": 67,
+        "pct": 59.29
+      }
+    },
+    "single-session-assistant": {
+      "n": 42,
+      "arm_a_msg_flat": {
+        "correct": 42,
+        "pct": 100.0
+      },
+      "arm_b_eq_flat": {
+        "correct": 42,
+        "pct": 100.0
+      },
+      "arm_c_eq_advice": {
+        "correct": 42,
+        "pct": 100.0
+      },
+      "arm_d_campy_main": {
+        "correct": 42,
+        "pct": 100.0
+      }
+    },
+    "single-session-preference": {
+      "n": 16,
+      "arm_a_msg_flat": {
+        "correct": 4,
+        "pct": 25.0
+      },
+      "arm_b_eq_flat": {
+        "correct": 2,
+        "pct": 12.5
+      },
+      "arm_c_eq_advice": {
+        "correct": 8,
+        "pct": 50.0
+      },
+      "arm_d_campy_main": {
+        "correct": 10,
+        "pct": 62.5
+      }
+    },
+    "single-session-user": {
+      "n": 54,
+      "arm_a_msg_flat": {
+        "correct": 46,
+        "pct": 85.19
+      },
+      "arm_b_eq_flat": {
+        "correct": 49,
+        "pct": 90.74
+      },
+      "arm_c_eq_advice": {
+        "correct": 49,
+        "pct": 90.74
+      },
+      "arm_d_campy_main": {
+        "correct": 50,
+        "pct": 92.59
+      }
+    },
+    "temporal-reasoning": {
+      "n": 113,
+      "arm_a_msg_flat": {
+        "correct": 69,
+        "pct": 61.06
+      },
+      "arm_b_eq_flat": {
+        "correct": 77,
+        "pct": 68.14
+      },
+      "arm_c_eq_advice": {
+        "correct": 77,
+        "pct": 68.14
+      },
+      "arm_d_campy_main": {
+        "correct": 77,
+        "pct": 68.14
+      }
+    }
+  },
+  "abstention_split": {
+    "abstention": {
+      "n": 28,
+      "arm_a_msg_flat": {
+        "correct": 24,
+        "pct": 85.71
+      },
+      "arm_b_eq_flat": {
+        "correct": 22,
+        "pct": 78.57
+      },
+      "arm_c_eq_advice": {
+        "correct": 22,
+        "pct": 78.57
+      },
+      "arm_d_campy_main": {
+        "correct": 24,
+        "pct": 85.71
+      }
+    },
+    "non_abstention": {
+      "n": 372,
+      "arm_a_msg_flat": {
+        "correct": 234,
+        "pct": 62.9
+      },
+      "arm_b_eq_flat": {
+        "correct": 269,
+        "pct": 72.31
+      },
+      "arm_c_eq_advice": {
+        "correct": 275,
+        "pct": 73.92
+      },
+      "arm_d_campy_main": {
+        "correct": 278,
+        "pct": 74.73
+      }
+    }
+  },
+  "capture_model": "gemma4:e4b",
+  "reader_model": "gemma4:26b",
+  "completed_at": "2026-12-17"
+}

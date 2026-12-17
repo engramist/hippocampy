@@ -1,8 +1,8 @@
 # Benchmark North Star — The 4 Goals
 
-*Last updated: 2026-12-11 (`main` @ `6e83ccb9`, including PRs #576–#597 + LongMemEval-M `n=12`)*  
-*Full technical report (Round 2 Claude Opus Review: **ACCEPT** for arXiv / practitioner whitepaper):* [papers/paper3-campy-memory-benchmark-report.md](papers/paper3-campy-memory-benchmark-report.md)  
-*Auditable JSON artifact (schema v2.0):* [results/paper3_benchmark_summary.json](results/paper3_benchmark_summary.json)
+*Last updated: 2026-12-17 (`main` @ `d914544f` frozen Step 4 `n=400` + Stage 0 `n=12` raw ~950k Opus)*  
+*Full technical report (Living Technical Report v2.2):* [papers/paper3-campy-memory-benchmark-report.md](papers/paper3-campy-memory-benchmark-report.md)  
+*Auditable JSON artifacts:* [results/lme_s_400_summary.json](results/lme_s_400_summary.json) (Step 4 `n=400`), [results/lme_m_12_stage0_raw_opus_summary.json](results/lme_m_12_stage0_raw_opus_summary.json) (Stage 0 `n=12`), [results/paper3_benchmark_summary.json](results/paper3_benchmark_summary.json) (legacy `n=30`/`n=70`/Oracle)
 
 This 1-page document defines **what we are trying to prove** with HippoCampy's benchmarks so we never get lost in incremental tweaks.
 
@@ -31,8 +31,19 @@ We lead with the **strictly held-out `n=70`** (`0` overlap with tuning) alongsid
 
 *\*Row 1 operational finding: sending raw 108k-token full histories (~1.1M input tokens) exhausted the Claude CLI 5-hour session quota after **10 questions attempted** (`6` `temporal-reasoning` + `4` `multi-session`), of which raw Opus answered **`7/10` (`70.0%`)** correctly (`4/6` temporal, `3/4` multi-session). On those exact 10 questions, **Campy + Local 26B scored `8/10` (\$0)** vs. Flat-RAG + Opus `5/10`. On the same 5-hour quota tier, Campy + Opus answered **85 questions** in Window 1 (`30` LME-S + `55` Oracle) and completed the remaining `45` Oracle questions in Window 2 (`100/100 = 83/100`).*
 
-### Key Peer-Review Controls & Supporting Benchmarks (2026-12-09)
-- **Equal-Compute Flat-RAG Ablation (Strictly Held-Out `n=70`, Local `26B`):**
+### Primary Pre-Registered Result — Step 4 LongMemEval-S (`n = 400`, Frozen `d914544f`, `e4b` Capture, `26b` Reader, Orthogonal `claude-sonnet` Judge, 2026-12-17)
+- **Arm A (Message-Only Flat-RAG):** `258/400 (64.50%)`
+- **Arm B (Equal-Compute Flat — `e4b` Obs, graph OFF, advice OFF):** `291/400 (72.75%)` — **`+8.25 pts`** (`+48/-15`, **`p = 3.8×10⁻⁵`**, H4a confirmed: 75% of total lift comes from structured `e4b` capture)
+- **Arm C (Equal-Compute Flat + `advice_routing` ON, graph OFF):** `297/400 (74.25%)` — **`+1.50 pts`** (`+7/-1`, `p = 0.0703`, H4b directional)
+- **Arm D (Full HippoCampy `main`):** **`302/400 (75.50%)`**
+  - **H3 (D vs A):** **`+11.00 pts`** (`+57/-13`, **`p < 10⁻⁶`**) — **Confirmed**
+  - **H2 (D vs B):** **`+2.75 pts`** (`+18/-7`, **`p = 0.0433`**) — **Confirmed (`p < 0.05`)**
+  - **H1 (Pure Graph D vs C):** **`+1.25 pts`** (`+12/-7`, **`p = 0.3593`**) — **Not significant at ~108k tokens** (graph helped `knowledge-update 87.1%→90.3%`, `preference 50.0%→62.5%`, abstention `78.6%→85.7%`, while tying `multi-session 59.3%` and `temporal 68.1%`).
+
+### Key Controls & Supporting Benchmarks
+- **LongMemEval-M Stage 0 Raw 1M-Context Frontier Baseline (`n=12`, ~1.34M tokens, orthogonal `claude-sonnet` judge, 2026-12-16):**
+  - **Raw ~950k `claude-opus-4-8`** (Claude Code CLI, most recent ~946k input tokens, 2 questions per 5h window): **`2/12 (16.7%)`** (`1/6` when all gold evidence fit in window, `1/6` when truncated) vs. **Campy `main` `9/12 (75.0%, +7/-0, p = 0.0156)`** — triggering §4a (`|net| = 7 ≥ 4`) to lock the upcoming pre-registered main LongMemEval-M run at **`n = 60`**.
+- **Earlier Held-Out `n=70` Equal-Compute Ablation (`bbcf01e0`, `26B` capture & reader):**
   - Message-Only Flat-RAG `51/70 (72.9%)` → Equal-Compute Flat-RAG (`26B` Obs, no graph/SPARQL/routing) `53/70 (75.7%, +2.9 pts, p=0.6875)` → **Campy `main` `59/70 (84.3%, +8.6 pts vs Eq-Flat, +7/-1, p=0.0703)`** — **75%** of the total `+11.4 pt` held-out lift comes from the graph/SPARQL/routing layer, not offline `26B` capture compute alone.
 - **Orthogonal Non-Gemma Judge (`claude-sonnet`, effort=low, all `140` held-out `n=70` `26B` answers):**
   - Message-Only Flat-RAG `49/70 (70.0%)` → **Campy `main` `55/70 (78.6%, +8.6 pts, +10/-4, p=0.1796)`**; inter-judge agreement vs. `gemma4:26b`: **`95.7%` raw agreement, `Cohen's κ = 0.881`** (disclosing `~2.8 pt` Gemma self-family leniency while confirming ranking and direction).
@@ -58,6 +69,6 @@ We lead with the **strictly held-out `n=70`** (`0` overlap with tuning) alongsid
 
 ## Next Runs to Complete the Story
 
-1. **Venue-Grade Held-Out Power (`n=70 → n=200`, Goal 1):** Expand strictly unseen LongMemEval-S by `+130` new conversations (`0` overlap) so the held-out graph lift clears `p < 0.005` under both Gemma and orthogonal Claude judges.
-2. **External Framework Baselines & Row 1 Completion:** Run ≥1 external memory system (Mem0/Zep/MemOS) under the exact same judge, and complete Row 1's remaining 20 raw-108k Opus questions across future quota windows.
-3. **Completed Milestones:** Pure On-Device Mobile Capture (`gemma4:e4b` solo Oracle `n=100` = **`72.0%`**, `p=0.000534`, `κ=0.926`, PR #595) and **LongMemEval-M `~1.21M` tokens (`n=12`)** (**`75.0%`** on both `26B` and `Opus` vs `41.7%`/`50.0%` Flat-RAG, `+4/-0` & `+3/-0`) are now **DONE**.
+1. **Completed Milestones:** Step 4 Pre-Registered **`n=400` 4-arm LongMemEval-S** (`64.5% → 75.5%`, `p < 10⁻⁶` vs Flat, `p = 0.043` vs Eq-Flat, H1 pure graph `+1.25 pts`, `p = 0.359`), Oracle Raw-Opus `n=100` (`91.0%` vs `83.0%`), Pure On-Device `e4b` Oracle (`72.0%`, `p=0.000534`), and LongMemEval-M Stage 0 (`2/12` raw ~950k Opus vs `9/12` Campy, `p=0.0156`) are now **DONE**.
+2. **Pre-Registered LongMemEval-M (`n = 60`, `~1.34M` tokens):** Locked in `learnings/preregistrations/PREREG-lme-m-120.md` (reduced to `n=60` by Stage 0 §4a) to test whether graph traversal lift widens at 10× scale.
+3. **Post-Freeze Engineering & External Baselines:** Land `#602/#603` + `campy-benchmarks` PR #48, Handoff Bus Phases 1–3, `#609/#610` (`check_answerable` + certified-node conflict flagging), `#611` (deterministic Pass-2 bridge-entity SPARQL expansion to break the `59.3%` `multi-session` tie), and ≥1 external memory framework baseline (Mem0/Zep/MemOS).

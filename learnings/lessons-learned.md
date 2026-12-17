@@ -1525,6 +1525,25 @@ Replays on kept stores (DMR 50, LoCoMo-10 conv-26 60), 26B judge with 3 votes.
   1. **Graph advantage widens dramatically with history scale:** As distractor sessions scale 10× (`~47 → ~475` sessions), Flat-RAG collapses to `41.7%` (`26B`) / `50.0%` (`Opus`) and scores `0/6` on hard multi-hop/temporal/preference queries, while Campy holds at `75.0%` with zero regressions (`+4/-0` & `+3/-0`), letting a \$0 local `26B` model beat Frontier `Opus` + Flat-RAG by `+25.0 pts` and tie `Opus` + Campy 12-for-12.
   2. **Process hygiene on Oxigraph RocksDB locks:** When a single Python script captures multiple Oxigraph stores and immediately re-opens them `read_only=True` in the same process, lingering Python references can trigger `OSError: lock hold by current process` (`b46e15ed`). Explicitly `del db; gc.collect()` or run answering in a separate process after bulk capture.
 
+### 2026-12-16 LongMemEval-M Stage 0 Raw 1M-Context Frontier Baseline (`n=12`, ~946k tokens/q — `16.7%` vs Campy `75.0%`, `p = 0.0156`)
+- **Why:** Establish whether a 1M-context frontier model (`claude-opus-4-8`) reading raw ~950k-token LongMemEval-M histories directly beats Campy's `~4k`-token graph bundle, and trigger the pre-registered §4a sample-size decision rule (`n=60` vs `n=120`) in `PREREG-lme-m-120.md`.
+- **What ran:** All 12 existing LongMemEval-M pilot questions fed directly to `claude-opus-4-8` via Claude Code CLI (`--setting-sources ""`, `--strict-mcp-config`, `cwd="/tmp"`, most recent ~946k real input tokens/q), graded by orthogonal `claude-sonnet` (`--effort low`).
+- **Result:** **Raw ~950k Opus = `2/12 (16.7%)`** (`1/6` when `ev_in_win=all`, `1/6` when truncated; ~$9.46/q API equiv., 2 questions per 5h subscription window) vs. **Campy `main` = `9/12 (75.0%)`** (`+7/-0`, exact two-sided McNemar **`p = 0.0156`**).
+- **Decision:** §4a triggered (`|net| = 7 ≥ 4`) — locks the pre-registered main LongMemEval-M run at **`n = 60`**.
+
+### 2026-12-17 Pre-Registered Step 4 LongMemEval-S 4-Arm Evaluation (`n=400`, Frozen `d914544f`, Orthogonal `claude-sonnet` Judge)
+- **Why:** Resolve the statistical power, `advice_routing`, and empty-answer caveats from the legacy `n=70` run on **400 never-touched LongMemEval-S conversations** (`0` overlap with `n=30` or `n=70`, pre-registered in `learnings/preregistrations/2026-12-11-lme-s-400-four-arm.md`).
+- **What ran (`d914544f`, `0` bytes `campy/` diff):** On-device `gemma4:e4b` capture on all 400 stores (`0` taxonomy errors), local `gemma4:26b` reader with identical PR #591 retry across all 4 arms (A Message-Only Flat, B Equal-Compute Flat, C Equal-Compute + `advice_routing`, D Full Campy `main`), all 1,600 answers judged by orthogonal `claude-sonnet` (`--effort low`).
+- **Result (`learnings/results/lme_s_400_summary.json`):**
+  - Arm A (Msg-Only Flat): `258/400 (64.50%)`, empty=1
+  - Arm B (Eq-Compute Flat, `e4b` Obs): `291/400 (72.75%)`, empty=4 → **H4a `+8.25 pts` (`+48/-15`, `p = 3.8×10⁻⁵`)**
+  - Arm C (Eq-Flat + `advice_routing`): `297/400 (74.25%)`, empty=4 → **H4b `+1.50 pts` (`+7/-1`, `p = 0.0703`)**
+  - Arm D (Full Campy `main`): **`302/400 (75.50%)`**, empty=2 → **H3 vs A `+11.00 pts` (`+57/-13`, `p < 10⁻⁶`)**, **H2 vs B `+2.75 pts` (`+18/-7`, `p = 0.0433`)**, **H1 pure graph vs C `+1.25 pts` (`+12/-7`, `p = 0.3593`, NOT significant)**.
+  - Category highlights (A → B → C → D): `knowledge-update` `82.3% → 87.1% → 87.1% → 90.3%`, `multi-session` `40.7% → 59.3% → 59.3% → 59.3%`, `temporal-reasoning` `61.1% → 68.1% → 68.1% → 68.1%`, `preference` `25.0% → 12.5% → 50.0% → 62.5%`, abstention `85.7% → 78.6% → 78.6% → 85.7%`.
+- **Decision:** Publish honestly in Paper 3 `v2.2` and lift the `campy/` freeze.
+- **Lesson:** At ~108k tokens, **75% of Campy's `+11.0 pt` win over Flat-RAG comes from `e4b` entity-resolved structured capture (`+8.25 pts`)**, while pure 1-hop graph traversal over already-extracted observations adds only `+1.25 pts` (`p = 0.359`) and ties on `multi-session` (`59.3%`). That directly motivates `#611` (deterministic Pass-2 bridge-entity SPARQL expansion) and testing 10× scale in LongMemEval-M `n=60`.
+
+
 
 
 
