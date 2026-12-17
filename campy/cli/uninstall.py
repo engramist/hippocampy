@@ -8,7 +8,7 @@ Removes:
   - OpenClaw extension config patches
 
 Optionally (with user confirmation):
-  - Kuzu database at ~/.campy/brain.db or legacy ~/.sidequests/brain.db
+  - Oxigraph graph database at ~/.campy/brain.db or legacy ~/.sidequests/brain.db
   - Entire active Campy runtime directory
   - Ollama model (qwen2.5:3b or configured model)
 """
@@ -615,7 +615,7 @@ def _deregister_openclaw() -> _R:
 # ---------------------------------------------------------------------------
 
 def _remove_database(keep_data: bool) -> _R:
-    """Remove the Kuzu database (or skip if user wants to keep it)."""
+    """Remove the Oxigraph graph database (or skip if user wants to keep it)."""
     if keep_data:
         return _R("Brain database", True, f"kept at {DB_PATH} (user requested)")
 

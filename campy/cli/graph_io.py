@@ -27,7 +27,7 @@ def export_graph_cmd(
     db_path: str = typer.Option(
         "",
         "--db-path",
-        help="Path to the Kuzu database file (defaults to the active Campy database)",
+        help="Path to the Oxigraph graph database directory (defaults to the active Campy database)",
     ),
 ) -> None:
     """Export the full graph to engine-neutral JSONL."""
@@ -47,7 +47,7 @@ def export_graph_cmd(
 
 def import_graph_cmd(
     dump_dir: str = typer.Option(..., "--in", help="Directory containing manifest.json and JSONL files"),
-    db_path: str = typer.Option(..., "--db", help="Path to the new empty Kuzu database file"),
+    db_path: str = typer.Option(..., "--db", help="Path to the new empty Oxigraph graph database directory"),
 ) -> None:
     """Restore a graph dump into an empty database."""
     resolved_dump_dir = Path(dump_dir).expanduser()

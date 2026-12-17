@@ -2,7 +2,7 @@
 sidequests/cli/install.py — Legacy installer shim for HippoCampy.
 
 Handles: LLM provider selection, venv creation, dependency installation,
-spaCy model download, embedding model pre-warm, Kuzu schema init,
+spaCy model download, embedding model pre-warm, Oxigraph graph schema init,
 MCP adapter registration, launchd daemon setup, and smoke test.
 
 Idempotent: safe to re-run. Skips completed steps.
@@ -661,14 +661,14 @@ def resolve_seed_examples_path() -> str:
     )
 
 class SchemaInitializer:
-    """Initialize the Kuzu database schema."""
+    """Initialize the Oxigraph graph database schema."""
 
     def __init__(self, venv: VenvManager):
         self.venv = venv
 
     def init(self) -> bool:
-        """Initialize Kuzu schema."""
-        click.echo("  Initializing Kuzu schema...")
+        """Initialize Oxigraph graph schema."""
+        click.echo("  Initializing Oxigraph graph schema...")
 
         try:
             seed_path = resolve_seed_examples_path()
@@ -1338,7 +1338,7 @@ def run_install() -> None:
     if venv_ok:
         schema_init = SchemaInitializer(venv)
         if schema_init.init():
-            results.append(InstallStepResult("Database Schema", True, "Kuzu schema initialized"))
+            results.append(InstallStepResult("Database Schema", True, "Oxigraph graph schema initialized"))
         else:
             results.append(InstallStepResult("Database Schema", False, "Schema init failed", "Check the Campy daemon log"))
     else:
