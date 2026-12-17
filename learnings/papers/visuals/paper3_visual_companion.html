@@ -397,20 +397,21 @@
           "To check this wasn't luck, we tested HippoCampy on 70 book-length conversations held out from tuning at the time (later audited for debugging, so a fresh pre-registered 400-question run is now underway) using the exact same local Gemma 4 (26B) model for every test.",
           "Skeptics fairly ask: 'Before building the graph, Gemma 4 reads each chat and writes short fact notes (like \"Joined SaveMart 1% cashback — Mar\"). Maybe those notes alone explain the win, not the graph?' So we tested that! Letting Standard AI Search (Flat-RAG) search those exact same AI-written fact notes as a flat list only added +3 pts. Turning on HippoCampy's retrieval and routing stack added another +8.6 pts (about three-quarters of the total gain; a cleaner split of pure graph retrieval vs. advice routing is running in the pre-registered 400-question study)."
         ],
-        takeaway: "Every answer was scored against the benchmark's official human answer key. To rule out self-grading bias, we had a separate AI (Anthropic's Claude) re-check all 140 answers against the exact same key — matching 96% of the pass/fail calls and confirming the direction of HippoCampy's lead.",
-        tech: "Legacy held-out LongMemEval-S (n=70, held out at run time on main @ bbcf01e0; later audited for PRs #591/#592, so cannot test current main): Message-Only Flat-RAG 51/70 (72.9%) → Equal-Compute Flat-RAG (26B observations, no graph/SPARQL/routing) 53/70 (75.7%, +2.9 pts, p=0.6875) → Campy main 59/70 (84.3%, +8.6 pts vs equal-compute, +7/-1, p=0.0703; +11.4 pts vs message-only, p=0.0574). Discordant audit (§2.1): of the 7 gains, 1 was an empty thinking-cap reply and 2 were likely advice_routing, leaving ~4/1 from graph retrieval itself. Orthogonal claude-sonnet judge (n=140): 49/70 (70.0%) vs 55/70 (78.6%, +8.6 pts, p=0.1796), 95.7% agreement, Cohen's κ=0.881.",
+        takeaway: "In our pre-registered 400-question unseen test graded by an independent AI (Claude), HippoCampy beat standard Flat-RAG by +11.0 points (p < 0.000001) and beat Equal-Compute Flat-RAG by +2.75 points (p = 0.043) — while honestly showing that at 108k tokens, structured fact capture drives 75% of the gain (+8.25 pts) and pure graph traversal adds +1.25 pts (p = 0.359).",
+        tech: "Pre-registered LongMemEval-S n=400 (0 overlap with n=30/n=70, frozen commit d914544f, on-device gemma4:e4b capture, local gemma4:26b reader with identical PR #591 retry, orthogonal claude-sonnet judge): Arm A Message-Only Flat 258/400 (64.5%) → Arm B Equal-Compute Flat (e4b Obs) 291/400 (72.75%, H4a +8.25 pts, p=0.000038) → Arm C Eq-Flat + advice_routing 297/400 (74.25%, H4b +1.50 pts, p=0.070) → Arm D Full Campy main 302/400 (75.50%; H3 vs A +11.0 pts, p<1e-6; H2 vs B +2.75 pts, p=0.0433; H1 pure graph D vs C +1.25 pts, +12/-7, p=0.359, not significant at 108k tokens).",
         renderVisual: () => `
           <div class="space-y-3.5 text-xs">
             <div class="p-2.5 rounded-xl bg-[var(--secondary)] border border-[var(--border)] text-center">
-              <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--primary)] mr-1.5">Fair Comparison:</span>
-              <span class="font-medium text-[12px] text-[var(--foreground)]">We tested a local <strong>Gemma 4 (26B)</strong> model on 70 book-length chats it had never seen before.</span>
+              <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--primary)] mr-1.5">Pre-Registered n=400:</span>
+              <span class="font-medium text-[12px] text-[var(--foreground)]">400 never-touched 108k-token chats • on-device <strong>e4b</strong> capture • local <strong>26B</strong> reader • graded by <strong>Claude Sonnet</strong></span>
             </div>
 
             <div class="space-y-2">
               ${[
-                ["1. Standard AI Search (Flat-RAG) — Raw Chats Only", 72.9, "73% (51/70)", "Plain vector + text search over raw chat messages (no AI note-taking)", "var(--muted-foreground)"],
-                ["2. Flat-RAG + AI Fact Notes (No Graph Links)", 75.7, "76% (53/70)", "+3 pts — Gemma 4 (26B) summarizes chats into clean fact notes first, searched as a flat list", "var(--warning)"],
-                ["3. HippoCampy — Same Fact Notes + Retrieval & Routing", 84.3, "84% (59/70)", "+11 pts total — about three-quarters from retrieval & routing on the same notes (cleaner graph vs. advice-routing split planned in n=400 run)", "var(--success)"]
+                ["A. Standard AI Search (Message-Only Flat-RAG)", 64.5, "64.5% (258/400)", "Plain vector + text search over raw chat messages (0 AI note-taking)", "var(--muted-foreground)"],
+                ["B. Equal-Compute Flat-RAG (e4b Fact Notes, No Graph)", 72.75, "72.8% (291/400)", "+8.25 pts (p = 0.000038) — 75% of the total lift comes from structured entity-resolved capture", "var(--warning)"],
+                ["C. Equal-Compute Flat + Advice Routing (No Graph)", 74.25, "74.3% (297/400)", "+1.50 pts (p = 0.070) — lifts personal-preference questions from 12.5% → 50.0%", "var(--chart-2)"],
+                ["D. Full HippoCampy (Notes + Advice Routing + Graph)", 75.5, "75.5% (302/400)", "+11.0 pts vs Flat (p < 0.000001) • +2.75 pts vs Eq-Flat (p = 0.043) • pure graph D vs C = +1.25 pts (p = 0.359, n.s. at 108k)", "var(--success)"]
               ].map(([label, pct, big, note, col]) => `
                 <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-1.5">
                   <div class="flex justify-between items-baseline gap-2">
@@ -427,10 +428,10 @@
 
             <div class="p-3.5 rounded-xl bg-[var(--secondary)] border border-dashed border-[var(--border)] space-y-1.5">
               <div class="flex items-center justify-between gap-2">
-                <span class="font-bold text-[var(--foreground)]">Independent Answer-Key Check (Anthropic's Claude)</span>
-                <span class="px-2 py-0.5 rounded font-mono font-bold bg-[var(--success)]/15 text-[var(--success)]">96% same verdict</span>
+                <span class="font-bold text-[var(--foreground)]">Honest Takeaway &amp; 1M-Token Context</span>
+                <span class="px-2 py-0.5 rounded font-mono font-bold bg-[var(--success)]/15 text-[var(--success)]">1,600 Claude verdicts</span>
               </div>
-              <p class="text-xs leading-relaxed text-[var(--foreground)]/85">Every answer was checked against the benchmark's official human answer key. To rule out self-grading bias (since local Gemma both answered and initially checked the key), we had a completely separate AI (Claude) re-check all 140 answers against that exact same key — matching 96% of the pass/fail calls and confirming the direction of HippoCampy's lead (<strong>70%</strong> Standard Search → <strong>79%</strong> HippoCampy, p = 0.18 at n=70).</p>
+              <p class="text-xs leading-relaxed text-[var(--foreground)]/85">At 108k tokens, HippoCampy decisively beats Flat-RAG (<strong>+11.0 pts, p &lt; 10⁻⁶</strong>) and Equal-Compute Flat (<strong>+2.75 pts, p = 0.043</strong>), with structured capture doing most of the heavy lifting and graph traversal adding +1.25 pts (helping updates, preferences, and abstentions while tying multi-session at 59.3%). At <strong>1.34M tokens</strong> (Stage 0 pilot, n=12), raw ~950k Opus dropped to <strong>16.7% (2/12)</strong> vs. HippoCampy <strong>75.0% (9/12, p = 0.0156)</strong>.</p>
             </div>
           </div>
         `

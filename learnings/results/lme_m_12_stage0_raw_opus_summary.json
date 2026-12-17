@@ -1,0 +1,167 @@
+{
+  "suite": "longmemeval_m_stratified_12_stage0_raw_opus",
+  "attempted": 12,
+  "judged": 12,
+  "correct": 2,
+  "stopped_reason": null,
+  "verdicts": {
+    "ce6d2d27": {
+      "judge": true,
+      "ev_in_win": "partial"
+    },
+    "45dc21b6": {
+      "judge": false,
+      "ev_in_win": "partial"
+    },
+    "2b8f3739": {
+      "judge": false,
+      "ev_in_win": "partial"
+    },
+    "gpt4_a56e767c": {
+      "judge": false,
+      "ev_in_win": "all"
+    },
+    "8aef76bc": {
+      "judge": false,
+      "ev_in_win": "all"
+    },
+    "778164c6": {
+      "judge": false,
+      "ev_in_win": "none"
+    },
+    "6b7dfb22": {
+      "judge": false,
+      "ev_in_win": "all"
+    },
+    "1da05512": {
+      "judge": false,
+      "ev_in_win": "all"
+    },
+    "c8c3f81d": {
+      "judge": false,
+      "ev_in_win": "all"
+    },
+    "faba32e5": {
+      "judge": true,
+      "ev_in_win": "all"
+    },
+    "b46e15ed": {
+      "judge": false,
+      "ev_in_win": "partial"
+    },
+    "gpt4_a1b77f9c": {
+      "judge": false,
+      "ev_in_win": "partial"
+    }
+  },
+  "windows": {
+    "ce6d2d27": {
+      "total_sessions": 483,
+      "kept_sessions": 269,
+      "total_est_tokens": 1374939,
+      "kept_est_tokens": 747501,
+      "answer_sessions_total": 2,
+      "answer_sessions_in_window": 1,
+      "evidence_in_window": "partial"
+    },
+    "45dc21b6": {
+      "total_sessions": 480,
+      "kept_sessions": 259,
+      "total_est_tokens": 1366697,
+      "kept_est_tokens": 748555,
+      "answer_sessions_total": 2,
+      "answer_sessions_in_window": 1,
+      "evidence_in_window": "partial"
+    },
+    "2b8f3739": {
+      "total_sessions": 476,
+      "kept_sessions": 274,
+      "total_est_tokens": 1333929,
+      "kept_est_tokens": 747600,
+      "answer_sessions_total": 3,
+      "answer_sessions_in_window": 1,
+      "evidence_in_window": "partial"
+    },
+    "gpt4_a56e767c": {
+      "total_sessions": 474,
+      "kept_sessions": 255,
+      "total_est_tokens": 1338079,
+      "kept_est_tokens": 749577,
+      "answer_sessions_total": 3,
+      "answer_sessions_in_window": 3,
+      "evidence_in_window": "all"
+    },
+    "8aef76bc": {
+      "total_sessions": 472,
+      "kept_sessions": 274,
+      "total_est_tokens": 1276963,
+      "kept_est_tokens": 747120,
+      "answer_sessions_total": 1,
+      "answer_sessions_in_window": 1,
+      "evidence_in_window": "all"
+    },
+    "778164c6": {
+      "total_sessions": 479,
+      "kept_sessions": 269,
+      "total_est_tokens": 1333362,
+      "kept_est_tokens": 745602,
+      "answer_sessions_total": 1,
+      "answer_sessions_in_window": 0,
+      "evidence_in_window": "none"
+    },
+    "6b7dfb22": {
+      "total_sessions": 472,
+      "kept_sessions": 266,
+      "total_est_tokens": 1320781,
+      "kept_est_tokens": 748909,
+      "answer_sessions_total": 1,
+      "answer_sessions_in_window": 1,
+      "evidence_in_window": "all"
+    },
+    "1da05512": {
+      "total_sessions": 465,
+      "kept_sessions": 268,
+      "total_est_tokens": 1327747,
+      "kept_est_tokens": 748989,
+      "answer_sessions_total": 1,
+      "answer_sessions_in_window": 1,
+      "evidence_in_window": "all"
+    },
+    "c8c3f81d": {
+      "total_sessions": 481,
+      "kept_sessions": 257,
+      "total_est_tokens": 1388589,
+      "kept_est_tokens": 745484,
+      "answer_sessions_total": 1,
+      "answer_sessions_in_window": 1,
+      "evidence_in_window": "all"
+    },
+    "faba32e5": {
+      "total_sessions": 473,
+      "kept_sessions": 256,
+      "total_est_tokens": 1390708,
+      "kept_est_tokens": 749785,
+      "answer_sessions_total": 1,
+      "answer_sessions_in_window": 1,
+      "evidence_in_window": "all"
+    },
+    "b46e15ed": {
+      "total_sessions": 468,
+      "kept_sessions": 260,
+      "total_est_tokens": 1333536,
+      "kept_est_tokens": 748882,
+      "answer_sessions_total": 4,
+      "answer_sessions_in_window": 3,
+      "evidence_in_window": "partial"
+    },
+    "gpt4_a1b77f9c": {
+      "total_sessions": 477,
+      "kept_sessions": 270,
+      "total_est_tokens": 1349100,
+      "kept_est_tokens": 748940,
+      "answer_sessions_total": 6,
+      "answer_sessions_in_window": 3,
+      "evidence_in_window": "partial"
+    }
+  }
+}
