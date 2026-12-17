@@ -21,6 +21,10 @@ Endpoints:
   GET  /api/export/constraint-ledger    → Markdown export
   GET  /api/export/constraint-ledger.json → JSON export
   GET  /api/quests                      → MainQuest + SideQuest hierarchy
+  GET  /handoffs                        → Live Handoff Board (Handoff Bus Phase 3, loopback only)
+  GET  /api/handoffs/board              → plans, handoff chains, attempts, freshness, provenance
+  GET  /api/handoffs/active?agent=      → an agent's PENDING / DISPATCHED handoffs (Stop-hook guard)
+  POST /api/handoffs/{id}/retry|cancel  → as `campy handoff retry|cancel` (X-Campy-Board header)
 """
 
 from __future__ import annotations
@@ -49,6 +53,7 @@ from campy.brain.auth import (
 )
 from campy.brain.hippocampus.graph.gateway import get_gateway
 from campy.brain.hippocampus.graph.router import LOCAL_WORKSPACE_ID
+from web.routes.handoff_board import register_handoff_board_routes
 from web.routes.kg_workbench import register_kg_workbench_routes
 from web.routes.metrics import register_token_metrics_routes
 
@@ -352,6 +357,10 @@ def create_app(db, config: dict | None = None, *, principal_resolver=None, route
 
     register_token_metrics_routes(app, db)
     register_kg_workbench_routes(app, db)
+    # Handoff Bus Phase 3 (§7): the Live Handoff Board, loopback binds only.
+    if _dashboard_enabled:
+        register_handoff_board_routes(app, db, _config,
+                                      bind_host=str(_server_cfg.get("bind_host", "127.0.0.1")))
 
     # ------------------------------------------------------------------
     # Graph visualization

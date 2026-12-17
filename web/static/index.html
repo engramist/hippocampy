@@ -153,6 +153,7 @@
   <button onclick="showTab('merges')">Merge Events</button>
   <button onclick="showTab('ledger')">Constraint Ledger</button>
   <button onclick="showTab('quests')">Quests</button>
+  <button onclick="showTab('handoffs')">Handoffs</button>
 </nav>
 
 <!-- Graph Panel -->
@@ -254,6 +255,12 @@
   <div id="quests-list"><div class="empty">Loading…</div></div>
 </div>
 
+<!-- Handoffs Panel (Handoff Bus Phase 3). The board is its own page under a
+     strict CSP (/handoffs); agent-written text never reaches this page's DOM. -->
+<div id="handoffs-panel" class="panel">
+  <iframe id="handoffs-frame" title="Handoff Board" style="width:100%;height:80vh;border:0"></iframe>
+</div>
+
 <div id="toast"></div>
 
 <script>
@@ -300,7 +307,7 @@ async function loadStats() {
 // ---------------------------------------------------------------------------
 // Tab navigation
 // ---------------------------------------------------------------------------
-const TABS = ['graph', 'open-loops', 'merges', 'ledger', 'quests'];
+const TABS = ['graph', 'open-loops', 'merges', 'ledger', 'quests', 'handoffs'];
 function showTab(name) {
   TABS.forEach(t => {
     document.getElementById(t + '-panel').classList.remove('active');
@@ -313,6 +320,10 @@ function showTab(name) {
   if (name === 'merges') loadMergeEvents();
   if (name === 'ledger') loadLedger();
   if (name === 'quests') loadQuests();
+  if (name === 'handoffs') {
+    const frame = document.getElementById('handoffs-frame');
+    if (!frame.getAttribute('src')) frame.setAttribute('src', '/handoffs');
+  }
 }
 
 // ---------------------------------------------------------------------------

@@ -52,6 +52,33 @@ HUMAN_ONLY_PROFILE_FIELDS = frozenset({
     "max_rounds", "max_run_minutes", "default_model",
 })
 
+# §6.5 "No profile ships with permission prompts disabled globally". These two
+# values turn every prompt off (Claude's --permission-mode, Codex's --sandbox),
+# so `campy handoff profile set` refuses them, and the dispatcher refuses to run
+# a stored profile that still holds one (Phase 3, Neon's call on Phase 2 (c)).
+# Compared case-insensitively; plain set membership, no pattern matching.
+REFUSED_PERMISSION_MODES = frozenset({"bypasspermissions", "danger-full-access"})
+
+
+def permission_mode_problem(value: str | None) -> str | None:
+    """Why a profile's permission_mode can't be used, or None when it can.
+
+    The value is passed to the CLI as one argument after `--permission-mode`
+    (Claude) or `--sandbox` (Codex), so it must be the bare mode: a leading
+    dash or a space means a whole flag was pasted in (Phase 2 PLAN (c)).
+    """
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    if text.lower() in REFUSED_PERMISSION_MODES:
+        return "permission_mode_refused"
+    if text.startswith("-") or any(ch.isspace() for ch in text):
+        return "invalid_permission_mode"
+    return None
+
+
 # Attempt end states a dispatcher may record (§3.1 HandoffAttempt.status, §6.3).
 # "completed" is written only by complete_handoff; "running" only by claim.
 ATTEMPT_END_STATES = frozenset({
@@ -276,6 +303,21 @@ class HandoffBus:
                 "cwd must sit under a registered repository root (MainQuest.git_repo_root).",
                 cwd=real_cwd, allowed_roots=sorted(roots),
             )
+        problem = permission_mode_problem(permission_mode)
+        if problem == "permission_mode_refused":
+            raise HandoffBusError(
+                problem,
+                f"permission_mode {str(permission_mode).strip()!r} turns off every permission prompt; "
+                "the Handoff Bus does not run agents that way (spec §6.5). Use the narrowest mode "
+                "Gate 0 recorded, e.g. `workspace-write` for Codex or `acceptEdits` for Claude.",
+                permission_mode=str(permission_mode).strip())
+        if problem == "invalid_permission_mode":
+            raise HandoffBusError(
+                problem,
+                "permission_mode is the bare mode (e.g. `workspace-write`), not a flag: it is "
+                "passed after --permission-mode (Claude) or --sandbox (Codex).",
+                permission_mode=str(permission_mode))
+        permission_mode = (str(permission_mode).strip() or None) if permission_mode is not None else None
         rounds = DEFAULT_MAX_ROUNDS if max_rounds is None else int(max_rounds)
         minutes = DEFAULT_MAX_RUN_MINUTES if max_run_minutes is None else int(max_run_minutes)
         if rounds < 1 or minutes < 1:

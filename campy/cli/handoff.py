@@ -104,7 +104,8 @@ def profile_set(
     runtime: str = typer.Option(..., "--runtime", help="claude or codex"),
     cwd: str = typer.Option(..., "--cwd", help="Working directory; must sit under a quest's repo root"),
     permission_mode: str | None = typer.Option(None, "--permission-mode",
-                                                  help="Headless permission flag (from Gate 0)"),
+                                                  help=("Bare headless mode from Gate 0: Claude --permission-mode or Codex --sandbox value "
+                                                        "(bypassPermissions and danger-full-access are refused)")),
     allowed_tools: str | None = typer.Option(None, "--allowed-tools",
                                              help="Comma-separated allowed tools (from Gate 0)"),
     max_rounds: int = typer.Option(3, "--max-rounds", help="Round budget this agent allows per plan"),

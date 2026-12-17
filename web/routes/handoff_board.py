@@ -1,0 +1,167 @@
+"""
+web/routes/handoff_board.py -- Handoff Bus Phase 3: the Live Handoff Board.
+
+§7 Phase 3 of docs/superpowers/specs/2026-12-09-deterministic-agent-handoff-
+design.md: a read-only view of plans, handoff chains, attempts, freshness and
+provenance, plus Retry / Cancel, on the Memory Control Panel at
+http://127.0.0.1:7799/handoffs (and as a tab of the panel's page).
+
+Local only, by construction:
+- the routes are mounted only when the daemon binds the web server to
+  loopback (`[server].bind_host`); a daemon bound elsewhere (with auth) has no
+  board at all;
+- every request must come from a loopback peer and name a loopback Host
+  (DNS-rebinding guard);
+- Retry / Cancel also need the `X-Campy-Board: 1` header, which a page on
+  another origin cannot send without a CORS preflight the server never
+  grants, and a same-origin Origin / Sec-Fetch-Site when the browser sends them.
+
+Retry and Cancel go through the same daemon entry point as the socket's
+`handoff_admin.retry|cancel` (the web server runs inside the daemon, beside the
+socket), so they keep every Phase 2 rule (retry only from NEEDS_HUMAN, restart
+the backstop clock, wake the dispatcher; cancel only from PENDING /
+NEEDS_HUMAN). The page itself is static HTML + JS under a strict CSP and
+renders agent-written text with textContent only.
+"""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
+
+from campy.brain.brainstem.handoff_board import (
+    DEFAULT_WINDOW_HOURS,
+    active_for_agent,
+    board_snapshot,
+)
+from campy.brain.brainstem.handoff_dispatcher import (
+    ADMIN_PREFIX,
+    DispatcherConfig,
+    _json_safe,
+    handle_admin_call,
+)
+from campy.brain.thalamus.handoff_bus import HandoffBus
+
+_logger = logging.getLogger(__name__)
+
+STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+BOARD_PAGE = STATIC_DIR / "handoff-board.html"
+
+LOOPBACK_BIND_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
+LOOPBACK_PEERS = frozenset({"127.0.0.1", "::1", "::ffff:127.0.0.1"})
+LOOPBACK_HOST_NAMES = frozenset({"127.0.0.1", "localhost", "[::1]"})
+BOARD_HEADER = "x-campy-board"
+
+# Strict: no inline script or style, no third-party origin, not frameable by
+# other sites. Agent text can't become markup or script on this page.
+PAGE_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+        "img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cache-Control": "no-store",
+}
+API_HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+
+
+def _host_name(host_header: str) -> str:
+    """The name part of a Host header (`127.0.0.1:7799` -> `127.0.0.1`, `[::1]:7799` -> `[::1]`)."""
+    value = (host_header or "").strip().lower()
+    if value.startswith("["):
+        end = value.find("]")
+        return value[: end + 1] if end != -1 else value
+    return value.split(":", 1)[0]
+
+
+def _check_request(request: Request, *, write: bool) -> None:
+    peer = request.client.host if request.client else ""
+    if peer not in LOOPBACK_PEERS:
+        raise HTTPException(status_code=403, detail="The Handoff Board answers loopback callers only.")
+    host = request.headers.get("host", "")
+    if _host_name(host) not in LOOPBACK_HOST_NAMES:
+        raise HTTPException(status_code=403, detail="The Handoff Board answers 127.0.0.1 or localhost only.")
+    if not write:
+        return
+    if request.headers.get(BOARD_HEADER) != "1":
+        raise HTTPException(status_code=403, detail="Board actions need the X-Campy-Board header.")
+    origin = request.headers.get("origin")
+    if origin is not None and origin.rstrip("/").lower() not in (f"http://{host.lower()}",):
+        raise HTTPException(status_code=403, detail="Board actions are same-origin only.")
+    site = request.headers.get("sec-fetch-site")
+    if site is not None and site not in ("same-origin", "none"):
+        raise HTTPException(status_code=403, detail="Board actions are same-origin only.")
+
+
+def register_handoff_board_routes(app: FastAPI, db: Any, config: dict | None = None, *,
+                                  bind_host: str = "127.0.0.1") -> bool:
+    """Mount the board. Returns False (and mounts nothing) unless bound to loopback."""
+    if bind_host not in LOOPBACK_BIND_HOSTS:
+        _logger.info("Handoff Board not mounted: [server].bind_host=%r is not loopback", bind_host)
+        return False
+    cfg = config or {}
+    settings = DispatcherConfig.from_config(cfg)
+
+    def _bus() -> HandoffBus:
+        return HandoffBus(db)
+
+    @app.get("/handoffs", include_in_schema=False)
+    async def handoff_board_page(request: Request):
+        _check_request(request, write=False)
+        if not BOARD_PAGE.exists():
+            raise HTTPException(status_code=404, detail="handoff-board.html missing")
+        return FileResponse(BOARD_PAGE, media_type="text/html", headers=PAGE_HEADERS)
+
+    @app.get("/api/handoffs/board")
+    async def handoff_board_data(request: Request, window_hours: float = DEFAULT_WINDOW_HOURS):
+        _check_request(request, write=False)
+        window = min(max(float(window_hours), 1.0), 24.0 * 30)
+        snapshot = await board_snapshot(_bus(), window_hours=window,
+                                        backstop_hours=settings.backstop_hours)
+        snapshot["dispatcher_enabled"] = settings.enabled
+        return JSONResponse(_json_safe(snapshot), headers=API_HEADERS)
+
+    @app.get("/api/handoffs/active")
+    async def handoff_board_active(request: Request, agent: str):
+        """The Stop-hook guard's question: what is still open for this agent?"""
+        _check_request(request, write=False)
+        rows = await active_for_agent(_bus(), agent)
+        return JSONResponse(_json_safe({"agent": agent, "handoffs": rows}), headers=API_HEADERS)
+
+    async def _action(request: Request, verb: str, handoff_id: str) -> JSONResponse:
+        _check_request(request, write=True)
+        params: dict[str, Any] = {"handoff_id": handoff_id}
+        if verb == "retry":
+            try:
+                body = await request.json()
+            except Exception:  # noqa: BLE001 - an empty or non-JSON body means no options
+                body = {}
+            params["reset_rounds"] = bool((body or {}).get("reset_rounds")) if isinstance(body, dict) else False
+        result = await handle_admin_call(ADMIN_PREFIX + verb, params, db, config=cfg)
+        try:
+            from campy.brain.brainstem.activity_log import emit_activity
+            emit_activity("tool", config=cfg, method=ADMIN_PREFIX + verb,
+                          status="error" if "error" in result else "ok",
+                          details={"handoff_admin": verb, "via": "handoff_board", "handoff": handoff_id})
+        except Exception:  # observability only
+            _logger.debug("handoff board activity emit failed", exc_info=True)
+        if "error" in result:
+            code = (result.get("error") or {}).get("code")
+            status = 404 if code == "handoff_not_found" else 409
+            return JSONResponse(result, status_code=status, headers=API_HEADERS)
+        return JSONResponse(result, headers=API_HEADERS)
+
+    @app.post("/api/handoffs/{handoff_id}/retry")
+    async def handoff_board_retry(handoff_id: str, request: Request):
+        return await _action(request, "retry", handoff_id)
+
+    @app.post("/api/handoffs/{handoff_id}/cancel")
+    async def handoff_board_cancel(handoff_id: str, request: Request):
+        return await _action(request, "cancel", handoff_id)
+
+    return True

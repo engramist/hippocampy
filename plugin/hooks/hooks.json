@@ -47,6 +47,18 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ${PLUGIN_ROOT}/hooks/stop_wrapper.py",
+            "timeout": 5
+          }
+        ]
+      }
     ]
   }
 }
