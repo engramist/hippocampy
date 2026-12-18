@@ -1102,4 +1102,42 @@ OBSERVATION_QUERIES: tuple[NamedQuery, ...] = (
             }
             """,
     ),
+    NamedQuery(
+        name="observations.mark_superseded_force",
+        cypher="MATCH (n:Observation {observation_id: $oid}) SET n.superseded_by = $by, n.superseded_at = $at, n.supersession_reason = $reason",
+        params=("oid", "by", "at", "reason"),
+        mutating=True,
+        description="#610 (B582): mark an Observation superseded even if certified (used only when [observations] certified_lock = false)",
+        sparql="""
+            DELETE {
+                ?n campy:superseded_by ?o1 . ?n campy:superseded_at ?o2 .
+                ?n campy:supersession_reason ?o3 . ?n prov:invalidatedAtTime ?o4 .
+            }
+            INSERT {
+                ?n campy:superseded_by ?by . ?n campy:superseded_at ?at .
+                ?n campy:supersession_reason ?reason . ?n prov:invalidatedAtTime ?at .
+            }
+            WHERE {
+                ?n a campy:Observation ; campy:observation_id ?oid .
+                OPTIONAL { ?n campy:superseded_by ?o1 }
+                OPTIONAL { ?n campy:superseded_at ?o2 }
+                OPTIONAL { ?n campy:supersession_reason ?o3 }
+                OPTIONAL { ?n prov:invalidatedAtTime ?o4 }
+            }
+            """,
+    ),
+    NamedQuery(
+        name="observations.link_deprecated_by_force",
+        cypher="MATCH (a:Observation {observation_id: $oid}), (b:Observation {observation_id: $by}) MERGE (a)-[:DEPRECATED_BY]->(b)",
+        params=("oid", "by"),
+        mutating=True,
+        description="#610 (B582): link (older)-[:DEPRECATED_BY]->(newer) even if certified (used only when [observations] certified_lock = false)",
+        sparql="""
+            INSERT { ?old campy:DEPRECATED_BY ?new . ?new prov:wasRevisionOf ?old . }
+            WHERE {
+                ?old a campy:Observation ; campy:observation_id ?oid .
+                ?new a campy:Observation ; campy:observation_id ?by .
+            }
+            """,
+    ),
 )

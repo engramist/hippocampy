@@ -92,6 +92,7 @@ def test_every_documented_override_applies():
         "CAMPY_GRAPH_VOTE": "1",
         "CAMPY_PASS2_BRIDGE_EXPANSION": "1",
         "CAMPY_TIER1_PROVISIONAL": "1",
+        "CAMPY_CERTIFIED_LOCK": "0",
         "CAMPY_TURN_RERANK": "1",
         "CAMPY_TURN_RERANK_PATH": " /models/reranker ",
         "CAMPY_TURN_RERANK_MODE": " Add ",
@@ -126,6 +127,7 @@ def test_every_documented_override_applies():
     assert cfg["retrieval"]["graph_vote"] is True
     assert cfg["retrieval"]["pass2_bridge_expansion"] is True
     assert cfg["retrieval"]["tier1_provisional"] is True
+    assert cfg["observations"]["certified_lock"] is False
     assert cfg["retrieval"]["turn_rerank"] is True
     assert cfg["retrieval"]["turn_rerank_path"] == "/models/reranker"
     assert cfg["retrieval"]["turn_rerank_mode"] == "add"

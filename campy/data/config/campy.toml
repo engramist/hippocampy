@@ -110,6 +110,10 @@ entities = true
 # evergreen_taxonomy = false  # in no profile
 # B499: newer attribute value supersedes older by string rule. Off; owl_properties replaces it.
 supersede = false
+# #610 (B582): keep explicitly human-certified facts authoritative and flag contradicting newer
+# captures for review (normal uncertified facts still auto-update). Set false or CAMPY_CERTIFIED_LOCK=0
+# to let newer captures auto-overwrite certified nodes too.
+certified_lock = true
 # Entity-resolved typed capture (3-turn coreference, closed entities, P8 person-anchored subjects).
 # Off until gated; CAMPY_ENTITY_RESOLVED_CAPTURE=1 turns it on.
 # entity_resolved_capture = false  # in no profile
