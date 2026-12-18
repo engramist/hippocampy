@@ -49,6 +49,8 @@
           <span class="muted">Quick fill:</span>
           <button id="preset-claude" class="btn-chip" type="button">Claude (cord)</button>
           <button id="preset-codex" class="btn-chip" type="button">Codex (codex-review)</button>
+          <button id="preset-antigravity" class="btn-chip" type="button">Antigravity (neon)</button>
+          <button id="preset-copilot" class="btn-chip" type="button">Copilot (copilot)</button>
         </div>
       </div>
 
@@ -58,15 +60,29 @@
           <label class="radio-card" for="rt-claude">
             <input type="radio" id="rt-claude" name="runtime" value="claude" checked>
             <span class="radio-body">
-              <strong>Claude Code</strong>
-              <span class="hint">Local Claude CLI agent</span>
+              <span class="radio-title"><strong>Claude Code</strong> <span class="mode-pill push">Auto-wake</span></span>
+              <span class="hint">Resumes your local Claude CLI session</span>
             </span>
           </label>
           <label class="radio-card" for="rt-codex">
             <input type="radio" id="rt-codex" name="runtime" value="codex">
             <span class="radio-body">
-              <strong>Codex CLI</strong>
-              <span class="hint">Local OpenAI Codex agent</span>
+              <span class="radio-title"><strong>Codex CLI</strong> <span class="mode-pill push">Auto-wake</span></span>
+              <span class="hint">Resumes your local OpenAI Codex session</span>
+            </span>
+          </label>
+          <label class="radio-card" for="rt-antigravity">
+            <input type="radio" id="rt-antigravity" name="runtime" value="antigravity">
+            <span class="radio-body">
+              <span class="radio-title"><strong>Antigravity</strong> <span class="mode-pill pull">Desktop / MCP</span></span>
+              <span class="hint">Queues on the board &amp; picks up via Campy MCP</span>
+            </span>
+          </label>
+          <label class="radio-card" for="rt-copilot">
+            <input type="radio" id="rt-copilot" name="runtime" value="copilot_desktop">
+            <span class="radio-body">
+              <span class="radio-title"><strong>Microsoft Copilot (Desktop)</strong> <span class="mode-pill pull">Desktop / MCP</span></span>
+              <span class="hint">Queues on the board &amp; picks up via Campy MCP</span>
             </span>
           </label>
         </div>

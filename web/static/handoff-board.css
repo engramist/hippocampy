@@ -269,8 +269,27 @@ input:user-invalid { border-color: var(--bad); }
   background: rgba(88, 166, 255, 0.1);
 }
 .radio-card input { margin-top: 3px; }
-.radio-body { display: flex; flex-direction: column; gap: 2px; }
+.radio-body { display: flex; flex-direction: column; gap: 3px; flex: 1; }
 .radio-body strong { font-size: .9rem; }
+.radio-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mode-pill {
+  font-size: .7rem;
+  font-weight: 500;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.mode-pill.push { color: var(--ok); border-color: rgba(63, 185, 80, 0.45); }
+.mode-pill.pull { color: var(--info); border-color: rgba(88, 166, 255, 0.45); }
 
 details.advanced {
   background: var(--bg);

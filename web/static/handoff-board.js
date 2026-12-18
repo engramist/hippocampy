@@ -227,6 +227,16 @@ document.getElementById('window').addEventListener('change', load);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !paused) load(); });
 
 // --- Agent Profiles panel ---
+const RUNTIME_META = {
+  claude: { label: 'Claude Code', mode: 'Auto-wake', modeCls: 'push' },
+  codex: { label: 'Codex CLI', mode: 'Auto-wake', modeCls: 'push' },
+  antigravity: { label: 'Antigravity', mode: 'Desktop / MCP', modeCls: 'pull' },
+  copilot_desktop: { label: 'Microsoft Copilot (Desktop)', mode: 'Desktop / MCP', modeCls: 'pull' },
+};
+function runtimeLabel(rt) {
+  return (RUNTIME_META[rt] && RUNTIME_META[rt].label) || rt || '?';
+}
+
 const PERM_OPTIONS = {
   claude: [
     ['acceptEdits', 'Can edit files (recommended)', 'Runs tools & edits files in the chosen repo'],
@@ -235,6 +245,14 @@ const PERM_OPTIONS = {
   codex: [
     ['workspace-write', 'Workspace write (recommended)', 'Edits files inside the chosen repo sandbox'],
     ['read-only', 'Read-only', 'Inspects code & reviews without modifying files'],
+  ],
+  antigravity: [
+    ['workspace-write', 'Can edit files (recommended)', 'Works in the chosen repo when picking up handoffs'],
+    ['read-only', 'Read-only / Review', 'Reviews & advises without modifying files'],
+  ],
+  copilot_desktop: [
+    ['workspace-write', 'Can edit files (recommended)', 'Works in the chosen repo when picking up handoffs'],
+    ['read-only', 'Read-only / Review', 'Reviews & advises without modifying files'],
   ],
 };
 const DEFAULT_CLAUDE_TOOLS =
@@ -332,17 +350,19 @@ function renderProfiles(data) {
   cachedRoots = (data && data.allowed_roots) || [];
   document.getElementById('profiles-count').textContent = profiles.length
     ? `${profiles.length} agent${profiles.length === 1 ? '' : 's'} ready for handoffs`
-    : 'Register your Claude Code and Codex agents here to enable automated handoffs.';
+    : 'Register your Claude Code, Codex, Antigravity, or Microsoft Copilot agents here to enable handoffs.';
   const box = document.getElementById('profiles-list');
   box.replaceChildren();
   for (const p of profiles) {
+    const meta = RUNTIME_META[p.runtime] || { label: p.runtime || '?', mode: '', modeCls: '' };
     const editBtn = el('button', { type: 'button', text: 'Edit' });
     editBtn.addEventListener('click', () => openProfileForm(p));
     box.append(el('div', { class: 'profile-card' },
       el('div', { class: 'profile-card-head' },
         el('div', { class: 'row' },
           el('span', { class: 'profile-name', text: p.agent_id }),
-          el('span', { class: 'badge', text: p.runtime === 'claude' ? 'Claude Code' : (p.runtime === 'codex' ? 'Codex CLI' : (p.runtime || '?')) })),
+          el('span', { class: 'badge', text: meta.label }),
+          meta.mode ? el('span', { class: `mode-pill ${meta.modeCls}`, text: meta.mode }) : null),
         editBtn),
       el('div', { class: 'profile-meta', text: p.cwd || '—' }),
       el('div', { class: 'row' },
@@ -387,6 +407,26 @@ document.getElementById('preset-codex').addEventListener('click', () => {
     max_run_minutes: 60,
   });
 });
+document.getElementById('preset-antigravity').addEventListener('click', () => {
+  openProfileForm({
+    agent_id: 'agent:neon',
+    runtime: 'antigravity',
+    permission_mode: 'workspace-write',
+    allowed_tools_json: '[]',
+    max_rounds: 3,
+    max_run_minutes: 60,
+  });
+});
+document.getElementById('preset-copilot').addEventListener('click', () => {
+  openProfileForm({
+    agent_id: 'agent:copilot',
+    runtime: 'copilot_desktop',
+    permission_mode: 'workspace-write',
+    allowed_tools_json: '[]',
+    max_rounds: 3,
+    max_run_minutes: 60,
+  });
+});
 
 for (const radio of document.querySelectorAll('input[name="runtime"]')) {
   radio.addEventListener('change', (e) => {
@@ -394,7 +434,7 @@ for (const radio of document.querySelectorAll('input[name="runtime"]')) {
     renderPermRadios(rt, null);
     const toolsInput = document.getElementById('pf-tools');
     if (rt === 'claude' && !toolsInput.value.trim()) toolsInput.value = DEFAULT_CLAUDE_TOOLS;
-    if (rt === 'codex' && toolsInput.value.trim() === DEFAULT_CLAUDE_TOOLS) toolsInput.value = '';
+    if (rt !== 'claude' && toolsInput.value.trim() === DEFAULT_CLAUDE_TOOLS) toolsInput.value = '';
   });
 }
 
@@ -453,7 +493,7 @@ document.getElementById('profile-form').addEventListener('submit', async (e) => 
       setMessage(`Could not save profile: ${err.message || body.detail || r.status}`, true);
       return;
     }
-    setMessage(`Saved ${payload.agent_id} (${payload.runtime === 'claude' ? 'Claude Code' : 'Codex CLI'}).`);
+    setMessage(`Saved ${payload.agent_id} (${runtimeLabel(payload.runtime)}).`);
     setFormVisible(false);
     loadProfiles();
   } catch (err) {

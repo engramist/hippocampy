@@ -101,7 +101,7 @@ def _raise_on_error(result: Any) -> None:
 @profile_app.command("set")
 def profile_set(
     agent_id: str = typer.Argument(..., help="Agent id, `agent:<name>`"),
-    runtime: str = typer.Option(..., "--runtime", help="claude or codex"),
+    runtime: str = typer.Option(..., "--runtime", help="claude, codex, antigravity, or copilot_desktop"),
     cwd: str = typer.Option(..., "--cwd", help="Working directory; must sit under a quest's repo root"),
     permission_mode: str | None = typer.Option(None, "--permission-mode",
                                                   help=("Bare headless mode from Gate 0: Claude --permission-mode or Codex --sandbox value "
