@@ -25,6 +25,50 @@
   </div>
 </header>
 <div id="message" role="status"></div>
+<section id="profiles-panel" class="panel">
+  <div class="row panel-head">
+    <h2>Agent Profiles</h2>
+    <span id="profiles-count" class="muted"></span>
+    <button id="toggle-profile-form" class="primary" type="button">+ Add / Edit Agent</button>
+  </div>
+  <div id="profiles-list"></div>
+  <form id="profile-form" class="profile-form hidden" autocomplete="off">
+    <div class="form-grid">
+      <label>Agent ID
+        <input id="pf-agent-id" type="text" placeholder="agent:cord" required>
+      </label>
+      <label>Runtime
+        <select id="pf-runtime">
+          <option value="claude">claude (Claude Code)</option>
+          <option value="codex">codex (Codex CLI)</option>
+        </select>
+      </label>
+      <label>Permission Mode
+        <select id="pf-perm"></select>
+      </label>
+      <label class="wide">Working Directory (repo root)
+        <input id="pf-cwd" type="text" list="pf-roots" placeholder="/path/to/repo" required>
+        <datalist id="pf-roots"></datalist>
+      </label>
+      <label class="wide">Allowed Tools (comma-separated, optional)
+        <input id="pf-tools" type="text" placeholder="Read,Edit,Write,Bash,mcp__campy__handoff_to,mcp__campy__complete_handoff,mcp__campy__handoff_status">
+      </label>
+      <label>Max Rounds
+        <input id="pf-rounds" type="number" min="1" max="20" value="3">
+      </label>
+      <label>Max Run (min)
+        <input id="pf-minutes" type="number" min="1" max="240" value="60">
+      </label>
+      <label>Model (optional)
+        <input id="pf-model" type="text" placeholder="default">
+      </label>
+    </div>
+    <div class="row form-actions">
+      <button id="pf-save" class="primary" type="submit">Save Profile</button>
+      <button id="pf-cancel" type="button">Cancel</button>
+    </div>
+  </form>
+</section>
 <main id="plans"></main>
 <script src="/static/handoff-board.js"></script>
 </body>

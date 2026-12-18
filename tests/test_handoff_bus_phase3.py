@@ -593,3 +593,49 @@ async def test_sweep_zero_days_turns_it_off(bus, harness, cli_dir, clock, tmp_pa
     assert await disp.maybe_sweep_outputs(force=True) is None
     await disp.tick()
     assert stale.exists()
+
+
+async def test_board_profiles_get_and_post_with_guardrails(db, tmp_path):
+    app = FastAPI()
+    assert register_handoff_board_routes(app, db, config={}) is True
+    db.write_node("MainQuest", {"quest_id": "q_ui", "name": "demo", "status": "active",
+                                "git_repo_root": str(tmp_path)})
+    async with _client(app) as client:
+        # GET lists allowed_roots and empty profiles
+        r0 = await client.get("/api/handoffs/profiles")
+        assert r0.status_code == 200
+        d0 = r0.json()
+        assert str(tmp_path) in d0["allowed_roots"]
+
+        # POST without X-Campy-Board header is refused (CSRF guard)
+        r_nohdr = await client.post("/api/handoffs/profiles", json={
+            "agent_id": "agent:cord", "runtime": "claude", "cwd": str(tmp_path),
+        })
+        assert r_nohdr.status_code == 403
+
+        # POST with disallowed cwd (/etc) is refused by server-side guardrail
+        r_badcwd = await client.post("/api/handoffs/profiles", headers={"X-Campy-Board": "1"}, json={
+            "agent_id": "agent:cord", "runtime": "claude", "cwd": "/etc",
+        })
+        assert r_badcwd.status_code == 400
+
+        # POST with unsafe bypassPermissions is refused
+        r_unsafe = await client.post("/api/handoffs/profiles", headers={"X-Campy-Board": "1"}, json={
+            "agent_id": "agent:cord", "runtime": "claude", "cwd": str(tmp_path),
+            "permission_mode": "bypassPermissions",
+        })
+        assert r_unsafe.status_code == 400
+
+        # Valid POST creates profile and shows up on GET
+        r_ok = await client.post("/api/handoffs/profiles", headers={"X-Campy-Board": "1"}, json={
+            "agent_id": "agent:cord",
+            "runtime": "claude",
+            "cwd": str(tmp_path),
+            "permission_mode": "acceptEdits",
+            "allowed_tools": "Read, Edit, mcp__campy__complete_handoff",
+            "max_rounds": 4,
+        })
+        assert r_ok.status_code == 200
+        r1 = await client.get("/api/handoffs/profiles")
+        ids = [p["agent_id"] for p in r1.json()["profiles"]]
+        assert "agent:cord" in ids

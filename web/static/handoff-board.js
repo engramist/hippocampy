@@ -204,8 +204,137 @@ document.getElementById('pause').addEventListener('click', (e) => {
   e.target.textContent = paused ? 'Resume' : 'Pause';
   tickUpdated();
 });
-document.getElementById('refresh').addEventListener('click', load);
+document.getElementById('refresh').addEventListener('click', () => { load(); loadProfiles(); });
 document.getElementById('window').addEventListener('change', load);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !paused) load(); });
+
+// --- Agent Profiles panel (same guardrails as `campy handoff profile set`) ---
+const PERM_OPTIONS = {
+  claude: [
+    ['acceptEdits', 'acceptEdits (recommended)'],
+    ['default', 'default'],
+    ['plan', 'plan (read-only)'],
+  ],
+  codex: [
+    ['workspace-write', 'workspace-write (recommended)'],
+    ['read-only', 'read-only'],
+  ],
+};
+const DEFAULT_CLAUDE_TOOLS =
+  'Read,Edit,Write,Bash,mcp__campy__handoff_to,mcp__campy__complete_handoff,mcp__campy__handoff_status';
+
+function syncPermOptions(runtime, selected) {
+  const sel = document.getElementById('pf-perm');
+  sel.replaceChildren();
+  const opts = PERM_OPTIONS[runtime] || PERM_OPTIONS.claude;
+  for (const [val, label] of opts) {
+    const o = el('option', { value: val, text: label });
+    if (selected && val === selected) o.selected = true;
+    sel.append(o);
+  }
+}
+
+function openProfileForm(prefill) {
+  const form = document.getElementById('profile-form');
+  form.classList.remove('hidden');
+  const rt = (prefill && prefill.runtime) || 'claude';
+  document.getElementById('pf-agent-id').value = (prefill && prefill.agent_id) || '';
+  document.getElementById('pf-runtime').value = rt;
+  syncPermOptions(rt, prefill && prefill.permission_mode);
+  const rootsList = document.getElementById('pf-roots');
+  const firstRoot = rootsList.firstChild ? rootsList.firstChild.value : '';
+  document.getElementById('pf-cwd').value = (prefill && prefill.cwd) || firstRoot || '';
+  let toolsText = '';
+  if (prefill && prefill.allowed_tools_json) {
+    try { toolsText = JSON.parse(prefill.allowed_tools_json).join(', '); } catch (_) { toolsText = ''; }
+  } else if (!prefill && rt === 'claude') {
+    toolsText = DEFAULT_CLAUDE_TOOLS;
+  }
+  document.getElementById('pf-tools').value = toolsText;
+  document.getElementById('pf-rounds').value = (prefill && prefill.max_rounds) || 3;
+  document.getElementById('pf-minutes').value = (prefill && prefill.max_run_minutes) || 60;
+  document.getElementById('pf-model').value = (prefill && prefill.default_model) || '';
+  document.getElementById('pf-agent-id').focus();
+}
+
+function renderProfiles(data) {
+  const profiles = (data && data.profiles) || [];
+  const roots = (data && data.allowed_roots) || [];
+  const dl = document.getElementById('pf-roots');
+  dl.replaceChildren(...roots.map(r => el('option', { value: r })));
+  document.getElementById('profiles-count').textContent =
+    profiles.length ? `${profiles.length} registered` : 'None registered yet — click "+ Add / Edit Agent" to set up Claude & Codex';
+  const box = document.getElementById('profiles-list');
+  box.replaceChildren();
+  for (const p of profiles) {
+    const editBtn = el('button', { type: 'button', text: 'Edit' });
+    editBtn.addEventListener('click', () => openProfileForm(p));
+    box.append(el('div', { class: 'profile-row' },
+      el('b', { text: p.agent_id }),
+      el('span', { class: 'badge', text: p.runtime || '?' }),
+      kv('mode', p.permission_mode),
+      kv('cwd', p.cwd),
+      kv('rounds', p.max_rounds),
+      kv('model', p.default_model),
+      editBtn));
+  }
+}
+
+async function loadProfiles() {
+  try {
+    const r = await fetch('/api/handoffs/profiles', { cache: 'no-store' });
+    if (!r.ok) return;
+    renderProfiles(await r.json());
+  } catch (_) {}
+}
+
+document.getElementById('toggle-profile-form').addEventListener('click', () => {
+  const form = document.getElementById('profile-form');
+  if (form.classList.contains('hidden')) openProfileForm(null);
+  else form.classList.add('hidden');
+});
+document.getElementById('pf-cancel').addEventListener('click', () => {
+  document.getElementById('profile-form').classList.add('hidden');
+});
+document.getElementById('pf-runtime').addEventListener('change', (e) => {
+  syncPermOptions(e.target.value, null);
+  const toolsInput = document.getElementById('pf-tools');
+  if (e.target.value === 'claude' && !toolsInput.value.trim()) toolsInput.value = DEFAULT_CLAUDE_TOOLS;
+  if (e.target.value === 'codex' && toolsInput.value.trim() === DEFAULT_CLAUDE_TOOLS) toolsInput.value = '';
+});
+document.getElementById('profile-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const payload = {
+    agent_id: document.getElementById('pf-agent-id').value.trim(),
+    runtime: document.getElementById('pf-runtime').value,
+    permission_mode: document.getElementById('pf-perm').value,
+    cwd: document.getElementById('pf-cwd').value.trim(),
+    allowed_tools: document.getElementById('pf-tools').value.trim(),
+    max_rounds: document.getElementById('pf-rounds').value,
+    max_run_minutes: document.getElementById('pf-minutes').value,
+    default_model: document.getElementById('pf-model').value.trim(),
+  };
+  try {
+    const r = await fetch('/api/handoffs/profiles', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Campy-Board': '1' },
+      body: JSON.stringify(payload),
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const err = (body && body.error) || {};
+      setMessage(`Could not save profile: ${err.message || body.detail || r.status}`, true);
+      return;
+    }
+    setMessage(`Saved profile ${payload.agent_id} (${payload.runtime}).`);
+    document.getElementById('profile-form').classList.add('hidden');
+    loadProfiles();
+  } catch (err) {
+    setMessage(`Could not save profile: ${err}`, true);
+  }
+});
+
+syncPermOptions('claude', null);
+loadProfiles();
 load();
 schedule();
