@@ -72,6 +72,9 @@ _DEFAULT_CONFIG = {
         # retrieved turns (default OFF until gated on held-out LongMemEval-S; env
         # CAMPY_PASS2_BRIDGE_EXPANSION=1).
         "pass2_bridge_expansion": False,
+        # #612 (B584): isolated Tier-1 zero-LLM provisional named graph on ingest
+        # (default OFF until gated; env CAMPY_TIER1_PROVISIONAL=1).
+        "tier1_provisional": False,
         # Vector -> RDF Concept resolution (default ON; env CAMPY_VECTOR_CONCEPT_RESOLUTION=0 turns it off):
         # when exact question_analysis finds no strong topic Concept, resolve top semantically similar Concepts
         # from the graph's Concept lexicon (advisory, read-only) so SPARQL can walk their edges.
@@ -477,6 +480,7 @@ ENV_OVERRIDES: dict[str, tuple[str, str, object]] = {
     # Subject-anchored `prefers` Observation vote on recommendation/suggestion queries.
     "CAMPY_PREFERENCE_GRAPH_VOTE": ("retrieval", "preference_graph_vote", _parse_bool),
     "CAMPY_PASS2_BRIDGE_EXPANSION": ("retrieval", "pass2_bridge_expansion", _parse_bool),
+    "CAMPY_TIER1_PROVISIONAL": ("retrieval", "tier1_provisional", _parse_bool),
     # Read-only Vector -> RDF Concept resolution in question_analysis (advisory, never mutates graph).
     "CAMPY_VECTOR_CONCEPT_RESOLUTION": ("retrieval", "vector_concept_resolution", _parse_bool),
     # B578: the turn reranker (off by default) and the local folder its model is read from.
