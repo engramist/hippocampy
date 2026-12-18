@@ -639,3 +639,27 @@ async def test_board_profiles_get_and_post_with_guardrails(db, tmp_path):
         r1 = await client.get("/api/handoffs/profiles")
         ids = [p["agent_id"] for p in r1.json()["profiles"]]
         assert "agent:cord" in ids
+
+        # Desktop / MCP runtimes (Antigravity & Microsoft Copilot Desktop) are accepted
+        for agent_id, runtime in (
+            ("agent:neon", "antigravity"),
+            ("agent:copilot", "copilot_desktop"),
+        ):
+            r_desk = await client.post("/api/handoffs/profiles", headers={"X-Campy-Board": "1"}, json={
+                "agent_id": agent_id,
+                "runtime": runtime,
+                "cwd": str(tmp_path),
+                "permission_mode": "workspace-write",
+            })
+            assert r_desk.status_code == 200, r_desk.text
+
+        # Unknown runtime is still rejected
+        r_badrt = await client.post("/api/handoffs/profiles", headers={"X-Campy-Board": "1"}, json={
+            "agent_id": "agent:unknown", "runtime": "not_a_runtime", "cwd": str(tmp_path),
+        })
+        assert r_badrt.status_code == 400
+
+        r2 = await client.get("/api/handoffs/profiles")
+        by_id = {p["agent_id"]: p["runtime"] for p in r2.json()["profiles"]}
+        assert by_id["agent:neon"] == "antigravity"
+        assert by_id["agent:copilot"] == "copilot_desktop"
