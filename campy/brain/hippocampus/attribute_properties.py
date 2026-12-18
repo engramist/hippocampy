@@ -465,12 +465,13 @@ async def apply(gw: Any, oid: str, draft: Any, msg: dict, now: datetime, *, clos
         else:
             prop.advised_many += 1
     if draft.polarity == "asserted":
-        await supersede_by_property(gw, oid, prop, draft, mine, msg, now, stats=stats)
+        await supersede_by_property(gw, oid, prop, draft, mine, msg, now, stats=stats, certified_lock=certified_lock)
     return prop.property_id
 
 
 async def supersede_by_property(gw: Any, oid: str, prop: Prop, draft: Any, mine: dict, msg: dict,
-                                now: datetime, *, stats: dict | None = None) -> None:
+                                now: datetime, *, stats: dict | None = None,
+                                certified_lock: bool = True) -> None:
     """For a functional property, mark the older of each (this, other live value of the same
     subject) pair superseded. A non-functional property does nothing."""
     from campy.brain.hippocampus import observations as obs
