@@ -2554,5 +2554,46 @@ GRAPH_VOTE_QUERIES: list[NamedQuery] = [
             LIMIT 60
             """,
     ),
+    NamedQuery(
+        name="thalamus.pass2_bridge_turns",
+        cypher=(
+            "MATCH (s:Concept {concept_id: $sid})<-[:HAS_SUBJECT]-(o1:Observation)-[:EVIDENCED_BY]->(m1:Message), "
+            "(o1)-[:HAS_OBJECT|OBSERVATION_ABOUT]->(bridge:Concept)<-[:HAS_OBJECT|OBSERVATION_ABOUT]-(o2:Observation)-[:EVIDENCED_BY]->(m2:Message) "
+            "WHERE m2 <> m1 RETURN m2.message_id AS m2, count(DISTINCT bridge) AS bridge_hits ORDER BY bridge_hits DESC LIMIT 8"
+        ),
+        params=("sids", "m1s"),
+        mutating=False,
+        description=(
+            "#611 (B583): deterministic Pass-2 SPARQL bridge-entity expansion from Pass-1 "
+            "seed turns to other live observations of the same subject sharing a discovered entity Concept."
+        ),
+        sparql="""
+            SELECT ?m2 (COUNT(DISTINCT ?bridge) AS ?bridge_hits)
+                   (COUNT(DISTINCT ?o2) AS ?support) (MAX(?when) AS ?latest) WHERE {
+              VALUES ?sid { }
+              VALUES ?m1 { }
+              ?s a campy:Concept ; campy:concept_id ?sid .
+              ?o1 a campy:Observation ; campy:HAS_SUBJECT ?s ; campy:EVIDENCED_BY ?m1 .
+              FILTER NOT EXISTS { ?o1 campy:archived true }
+              FILTER NOT EXISTS { ?o1 campy:DEPRECATED_BY ?_dep1 }
+              { ?o1 campy:HAS_OBJECT ?bridge } UNION { ?o1 campy:OBSERVATION_ABOUT ?bridge }
+              ?bridge a campy:Concept ; campy:concept_id ?bid .
+              FILTER(?bridge != ?s)
+              FILTER NOT EXISTS { ?bridge campy:kind_scheme "kind" }
+              FILTER NOT EXISTS { ?bridge campy:kind_scheme "action" }
+              FILTER NOT EXISTS { ?bridge campy:kind_scheme "relation" }
+              FILTER NOT EXISTS { ?bridge a campy:ObjectPhrase }
+              ?o2 a campy:Observation ; campy:HAS_SUBJECT ?s ; campy:EVIDENCED_BY ?m2 .
+              { ?o2 campy:HAS_OBJECT ?bridge } UNION { ?o2 campy:OBSERVATION_ABOUT ?bridge }
+              FILTER(?m2 != ?m1)
+              FILTER NOT EXISTS { ?o2 campy:archived true }
+              FILTER NOT EXISTS { ?o2 campy:DEPRECATED_BY ?_dep2 }
+              OPTIONAL { ?m2 campy:occurred_at ?when }
+            }
+            GROUP BY ?m2
+            ORDER BY DESC(?bridge_hits) DESC(?support) DESC(?latest) ?m2
+            LIMIT 8
+            """,
+    ),
 ]
 THALAMUS_QUERIES = list(THALAMUS_QUERIES) + GRAPH_VOTE_QUERIES

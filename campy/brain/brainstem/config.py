@@ -68,6 +68,10 @@ _DEFAULT_CONFIG = {
         # for recommendation/suggestion queries with a resolved subject, also vote evidence turns of live
         # `prefers` Observations via `thalamus.subject_preference_turns`.
         "preference_graph_vote": True,
+        # #611 (B583): deterministic Pass-2 SPARQL bridge-entity expansion from Pass-1
+        # retrieved turns (default OFF until gated on held-out LongMemEval-S; env
+        # CAMPY_PASS2_BRIDGE_EXPANSION=1).
+        "pass2_bridge_expansion": False,
         # Vector -> RDF Concept resolution (default ON; env CAMPY_VECTOR_CONCEPT_RESOLUTION=0 turns it off):
         # when exact question_analysis finds no strong topic Concept, resolve top semantically similar Concepts
         # from the graph's Concept lexicon (advisory, read-only) so SPARQL can walk their edges.
@@ -472,6 +476,7 @@ ENV_OVERRIDES: dict[str, tuple[str, str, object]] = {
     "CAMPY_GRAPH_VOTE": ("retrieval", "graph_vote", _parse_bool),
     # Subject-anchored `prefers` Observation vote on recommendation/suggestion queries.
     "CAMPY_PREFERENCE_GRAPH_VOTE": ("retrieval", "preference_graph_vote", _parse_bool),
+    "CAMPY_PASS2_BRIDGE_EXPANSION": ("retrieval", "pass2_bridge_expansion", _parse_bool),
     # Read-only Vector -> RDF Concept resolution in question_analysis (advisory, never mutates graph).
     "CAMPY_VECTOR_CONCEPT_RESOLUTION": ("retrieval", "vector_concept_resolution", _parse_bool),
     # B578: the turn reranker (off by default) and the local folder its model is read from.

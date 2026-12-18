@@ -1063,9 +1063,12 @@ async def _stage_conversation(db, query: str, config: dict, analysis=None) -> Op
         # B501: passed only when on, so the default call is unchanged
         extra = {"embedded_statements": True} if _conversation_embedded_statements(config) else {}
         # B548: the graph's vote (flag; needs the B547 analysis), passed only when it has turns
-        from campy.brain.thalamus.graph_vote import graph_vote_turns
+        from campy.brain.thalamus.graph_vote import graph_vote_turns, pass2_bridge_turns
         graph_turns = await graph_vote_turns(db, config, analysis)
         if graph_turns:
+            bridge_turns = await pass2_bridge_turns(db, config, analysis, graph_turns)
+            if bridge_turns:
+                graph_turns = list(graph_turns) + bridge_turns
             extra["graph_turns"] = graph_turns
         if neighbours > 0:
             # B487: neighbour expansion (new query; the others are untouched)
