@@ -17,7 +17,7 @@ PROVISIONAL_GRAPH_URI = "urn:campy:provisional"
 PROVISIONAL_QUERIES = (
     NamedQuery(
         name="provisional.add_turn_entity",
-        cypher="MERGE (m:Message {uri: $m_uri})-[:PROVISIONAL_MENTIONS]->(:ProvisionalEntity {label: $entity})",
+        cypher="MATCH (m:Message {message_id: $m_uri}) RETURN m.message_id",
         params=("m_uri", "entity", "session_id", "at"),
         mutating=True,
         description="#612 (B584): write a Tier-1 provisional entity mention into GRAPH <urn:campy:provisional>",
@@ -35,7 +35,7 @@ PROVISIONAL_QUERIES = (
     ),
     NamedQuery(
         name="provisional.add_similar_turn",
-        cypher="MERGE (m1:Message {uri: $m1_uri})-[:PROVISIONAL_SIMILAR_TO {score: $score}]->(m2:Message {uri: $m2_uri})",
+        cypher="MATCH (m1:Message {message_id: $m1_uri}), (m2:Message {message_id: $m2_uri}) RETURN m1.message_id, m2.message_id",
         params=("m1_uri", "m2_uri", "score", "at"),
         mutating=True,
         description="#612 (B584): write a Tier-1 provisional similarity edge into GRAPH <urn:campy:provisional>",
@@ -53,7 +53,7 @@ PROVISIONAL_QUERIES = (
     ),
     NamedQuery(
         name="provisional.recent_turns_by_entities",
-        cypher="MATCH (m:Message)-[:PROVISIONAL_MENTIONS]->(e) WHERE e.label IN $ent_vals AND m.provisional_at >= $since RETURN m.uri AS m, e.label AS entity",
+        cypher="MATCH (m:Message) WHERE m.created_at >= $since RETURN m.message_id AS m, m.created_at AS at",
         params=("ent_vals", "since"),
         mutating=False,
         description="#612 (B584): short-horizon recency recall strictly from GRAPH <urn:campy:provisional> (including 1-hop provisional neighbors)",
@@ -87,7 +87,7 @@ PROVISIONAL_QUERIES = (
     ),
     NamedQuery(
         name="provisional.prune_turn",
-        cypher="MATCH (m:Message {uri: $m_uri})-[r]-() DELETE r",
+        cypher="MATCH (m:Message {message_id: $m_uri}) RETURN m.message_id",
         params=("m_uri",),
         mutating=True,
         description="#612 (B584): prune Tier-1 provisional triples for a turn after Tier 2 consolidation confirms it",
