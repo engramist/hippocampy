@@ -220,7 +220,7 @@ async def memory_decision(params: dict, db: KuzuClient, config: dict) -> dict:
     return recommendation
 
 
-async def check_answerable_tool(params: dict, db: KuzuClient, config: dict) -> dict:
+async def check_answerable_tool(params: dict, db: KuzuClient, config: dict, principal=None) -> dict:
     """
     #609 (B581): Deterministic 3-state answerability check over Oxigraph without calling an LLM.
 
