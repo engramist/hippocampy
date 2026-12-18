@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Campy · Handoff Board</title>
-<link rel="stylesheet" href="/static/handoff-board.css?v=20261218b">
+<link rel="stylesheet" href="/static/handoff-board.css?v=20261218c">
 </head>
 <body>
 <header class="topbar">
@@ -135,15 +135,15 @@
             <input id="pf-tools" name="allowed_tools" type="text"
                    autocorrect="off" autocapitalize="none" spellcheck="false"
                    aria-describedby="pf-tools-help">
-            <span id="pf-tools-help" class="hint">Pre-filled with safe defaults for Claude Code; leave blank for Codex.</span>
+            <span id="pf-tools-help" class="hint">Defaults to full tool allowlist (all standard tools + all Campy MCP tools) for Claude Code; leave blank for full workspace access on Codex / Desktop.</span>
           </div>
           <div class="field">
             <label for="pf-rounds">Max handoff rounds</label>
-            <input id="pf-rounds" name="max_rounds" type="number" min="1" max="20" value="3">
+            <input id="pf-rounds" name="max_rounds" type="number" min="1" max="50" value="10">
           </div>
           <div class="field">
             <label for="pf-minutes">Max run time (minutes)</label>
-            <input id="pf-minutes" name="max_run_minutes" type="number" min="1" max="240" value="60">
+            <input id="pf-minutes" name="max_run_minutes" type="number" min="1" max="480" value="120">
           </div>
           <div class="field">
             <label for="pf-model">Model override (optional)</label>
@@ -163,6 +163,6 @@
   <main id="plans" class="plans-stack"></main>
 </div>
 
-<script src="/static/handoff-board.js?v=20261218b"></script>
+<script src="/static/handoff-board.js?v=20261218c"></script>
 </body>
 </html>
