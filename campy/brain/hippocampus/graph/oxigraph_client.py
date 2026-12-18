@@ -318,6 +318,7 @@ EDGE_REIFICATION: dict[str, EdgeReification] = {
     # TODAY is not a guess, it is the definitionally safe answer (there is
     # no property to lose either way). Flagged for the spec's next revision.
     "DEPRECATED_BY": "plain",
+    "CONFLICTS_WITH": "plain",
     "DERIVED_FROM": "plain",
     "DISAPPEARED": "plain",
     "DOCUMENTS": "plain",

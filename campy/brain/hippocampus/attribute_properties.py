@@ -502,6 +502,16 @@ async def supersede_by_property(gw: Any, oid: str, prop: Prop, draft: Any, mine:
         old, new = (row, mine) if obs._when(row) <= obs._when(mine) else (mine, row)
         if old is mine and mine.get("superseded_by"):
             continue
+        # #610 (B582): keep human-certified Observations live and flag the newer candidate.
+        if old.get("certified_at"):
+            await gw.run(
+                "observations.flag_certified_conflict",
+                candidate_oid=new["observation_id"],
+                certified_oid=old["observation_id"],
+            )
+            if stats is not None:
+                stats["certified_conflicts"] = stats.get("certified_conflicts", 0) + 1
+            continue
         at = obs._as_datetime(new.get("observed_at")) or now
         await gw.run("observations.mark_superseded", oid=old["observation_id"], by=new["observation_id"],
                      at=at, reason="replaced")

@@ -644,12 +644,65 @@ async def _supersede_attributes(gw: Any, oid: str, draft: ObservationDraft, msg:
         old, new = (row, mine) if _when(row) <= _when(mine) else (mine, row)
         if old is mine and mine.get("superseded_by"):
             continue              # already superseded by a newer live row
+        # #610 (B582): never silently deprecate a human-certified Observation; keep it
+        # authoritative and flag the newer contradicting candidate for human review.
+        if old.get("certified_at"):
+            await gw.run(
+                "observations.flag_certified_conflict",
+                candidate_oid=new["observation_id"],
+                certified_oid=old["observation_id"],
+            )
+            continue
         at = _as_datetime(new.get("observed_at")) or now
         await gw.run("observations.mark_superseded", oid=old["observation_id"],
                      by=new["observation_id"], at=at, reason="replaced")
         await gw.run("observations.link_deprecated_by", oid=old["observation_id"], by=new["observation_id"])
         if old is mine:
             mine["superseded_by"] = new["observation_id"]
+
+
+async def certify_node(
+    gw: Any,
+    node_type: str,
+    node_id: str,
+    certified_by: str,
+    certified_at: datetime | None = None,
+) -> dict[str, Any]:
+    """#610 (B582): mark an Observation, Decision, or Constraint as human-certified."""
+    at = certified_at or datetime.now(timezone.utc)
+    key = (node_type or "").strip().lower()
+    if key == "observation":
+        await gw.run("observations.certify_observation", oid=node_id, by=certified_by, at=at)
+    elif key == "decision":
+        await gw.run("observations.certify_decision", did=node_id, by=certified_by, at=at)
+    elif key == "constraint":
+        await gw.run("observations.certify_constraint", cid=node_id, by=certified_by, at=at)
+    else:
+        raise ValueError(f"Unsupported certifiable node_type: {node_type!r}")
+    return {
+        "node_type": node_type,
+        "node_id": node_id,
+        "certified_by": certified_by,
+        "certified_at": at.isoformat(),
+    }
+
+
+async def list_certified_conflicts(gw: Any, status: str = "pending_review") -> list[dict[str, Any]]:
+    """#610 (B582): list automated candidates flagged as conflicting with certified Observations."""
+    rows = await gw.run("observations.list_certified_conflicts", status=status)
+    return [dict(r) for r in (rows or [])]
+
+
+async def resolve_certified_conflict(
+    gw: Any,
+    candidate_oid: str,
+    resolution: str = "resolved_keep_certified",
+) -> dict[str, Any]:
+    """#610 (B582): record human resolution of a certified-node conflict."""
+    if resolution not in ("resolved_keep_certified", "resolved_accept_candidate"):
+        raise ValueError(f"Invalid conflict resolution: {resolution!r}")
+    await gw.run("observations.resolve_certified_conflict", candidate_oid=candidate_oid, status=resolution)
+    return {"candidate_oid": candidate_oid, "conflict_status": resolution}
 
 
 async def _link_concepts(gw: Any, oid: str, draft: ObservationDraft, *, roles: bool = False) -> None:
