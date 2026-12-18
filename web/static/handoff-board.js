@@ -257,7 +257,9 @@ const PERM_OPTIONS = {
   ],
 };
 const DEFAULT_CLAUDE_TOOLS =
-  'Read,Edit,Write,Bash,mcp__campy__handoff_to,mcp__campy__complete_handoff,mcp__campy__handoff_status';
+  'Bash,Read,Edit,Write,MultiEdit,Glob,Grep,WebFetch,WebSearch,NotebookEdit,Agent,TodoWrite,mcp__campy';
+const DEFAULT_TURBO_ROUNDS = 10;
+const DEFAULT_TURBO_MINUTES = 120;
 
 function selectedRuntime() {
   const checked = document.querySelector('input[name="runtime"]:checked');
@@ -420,8 +422,8 @@ function openProfileForm(prefill) {
     toolsText = DEFAULT_CLAUDE_TOOLS;
   }
   document.getElementById('pf-tools').value = toolsText;
-  document.getElementById('pf-rounds').value = (prefill && prefill.max_rounds) || 3;
-  document.getElementById('pf-minutes').value = (prefill && prefill.max_run_minutes) || 60;
+  document.getElementById('pf-rounds').value = (prefill && prefill.max_rounds) || DEFAULT_TURBO_ROUNDS;
+  document.getElementById('pf-minutes').value = (prefill && prefill.max_run_minutes) || DEFAULT_TURBO_MINUTES;
   document.getElementById('pf-model').value = (prefill && prefill.default_model) || '';
   document.getElementById('pf-name').focus();
 }
@@ -505,8 +507,8 @@ document.getElementById('preset-claude').addEventListener('click', () => {
     runtime: 'claude',
     permission_mode: 'acceptEdits',
     allowed_tools_json: JSON.stringify(DEFAULT_CLAUDE_TOOLS.split(',')),
-    max_rounds: 3,
-    max_run_minutes: 60,
+    max_rounds: DEFAULT_TURBO_ROUNDS,
+    max_run_minutes: DEFAULT_TURBO_MINUTES,
   });
 });
 document.getElementById('preset-codex').addEventListener('click', () => {
@@ -515,8 +517,8 @@ document.getElementById('preset-codex').addEventListener('click', () => {
     runtime: 'codex',
     permission_mode: 'workspace-write',
     allowed_tools_json: '[]',
-    max_rounds: 3,
-    max_run_minutes: 60,
+    max_rounds: DEFAULT_TURBO_ROUNDS,
+    max_run_minutes: DEFAULT_TURBO_MINUTES,
   });
 });
 document.getElementById('preset-antigravity').addEventListener('click', () => {
@@ -525,8 +527,8 @@ document.getElementById('preset-antigravity').addEventListener('click', () => {
     runtime: 'antigravity',
     permission_mode: 'workspace-write',
     allowed_tools_json: '[]',
-    max_rounds: 3,
-    max_run_minutes: 60,
+    max_rounds: DEFAULT_TURBO_ROUNDS,
+    max_run_minutes: DEFAULT_TURBO_MINUTES,
   });
 });
 document.getElementById('preset-copilot').addEventListener('click', () => {
@@ -535,8 +537,8 @@ document.getElementById('preset-copilot').addEventListener('click', () => {
     runtime: 'copilot_desktop',
     permission_mode: 'workspace-write',
     allowed_tools_json: '[]',
-    max_rounds: 3,
-    max_run_minutes: 60,
+    max_rounds: DEFAULT_TURBO_ROUNDS,
+    max_run_minutes: DEFAULT_TURBO_MINUTES,
   });
 });
 
