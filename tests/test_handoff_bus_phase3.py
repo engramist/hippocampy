@@ -663,3 +663,83 @@ async def test_board_profiles_get_and_post_with_guardrails(db, tmp_path):
         by_id = {p["agent_id"]: p["runtime"] for p in r2.json()["profiles"]}
         assert by_id["agent:neon"] == "antigravity"
         assert by_id["agent:copilot"] == "copilot_desktop"
+
+        # Binding a session_id via POST shows up as active_session on GET, and empty string unlinks it
+        r_bind = await client.post("/api/handoffs/profiles", headers={"X-Campy-Board": "1"}, json={
+            "agent_id": "agent:cord",
+            "runtime": "claude",
+            "cwd": str(tmp_path),
+            "permission_mode": "acceptEdits",
+            "session_id": "sess-cord-12345678",
+        })
+        assert r_bind.status_code == 200
+        r3 = await client.get("/api/handoffs/profiles")
+        cord = next(p for p in r3.json()["profiles"] if p["agent_id"] == "agent:cord")
+        assert cord["active_session"] is not None
+        assert cord["active_session"]["session_id"] == "sess-cord-12345678"
+
+        r_unbind = await client.post("/api/handoffs/profiles", headers={"X-Campy-Board": "1"}, json={
+            "agent_id": "agent:cord",
+            "runtime": "claude",
+            "cwd": str(tmp_path),
+            "permission_mode": "acceptEdits",
+            "session_id": "",
+        })
+        assert r_unbind.status_code == 200
+        r4 = await client.get("/api/handoffs/profiles")
+        cord_after = next(p for p in r4.json()["profiles"] if p["agent_id"] == "agent:cord")
+        assert cord_after["active_session"] is None
+
+        # GET /api/handoffs/sessions returns 200 on loopback
+        r_sess = await client.get("/api/handoffs/sessions", params={"runtime": "claude", "cwd": str(tmp_path)})
+        assert r_sess.status_code == 200
+        assert isinstance(r_sess.json()["sessions"], list)
+
+
+def test_discover_local_sessions_claude_and_codex(tmp_path):
+    """discover_local_sessions reads Claude project JSONLs and Codex session_index.jsonl safely."""
+    import json as _json
+    from campy.brain.brainstem.handoff_board import (
+        _encode_claude_project_dir,
+        attach_session_bindings,
+        discover_local_sessions,
+    )
+
+    repo = tmp_path / "my-repo"
+    repo.mkdir()
+    encoded = _encode_claude_project_dir(str(repo))
+    cdir = tmp_path / ".claude" / "projects" / encoded
+    cdir.mkdir(parents=True)
+    (cdir / "uuid-1111.jsonl").write_text(
+        _json.dumps({"type": "user", "cwd": str(repo), "message": {"content": "Help me review PR 629"}}) + "\n"
+        + _json.dumps({"type": "custom-title", "customTitle": "CORD — Chief of Staff"}) + "\n",
+        encoding="utf-8",
+    )
+
+    codex_dir = tmp_path / ".codex"
+    codex_dir.mkdir(parents=True)
+    (codex_dir / "session_index.jsonl").write_text(
+        _json.dumps({"id": "codex-aaa", "thread_name": "Code Reviewer", "updated_at": "2026-12-18T10:00:00Z"}) + "\n",
+        encoding="utf-8",
+    )
+
+    claude_sessions = discover_local_sessions("claude", str(repo), home=tmp_path)
+    assert len(claude_sessions) == 1
+    assert claude_sessions[0]["session_id"] == "uuid-1111"
+    assert claude_sessions[0]["title"] == "CORD — Chief of Staff"
+
+    codex_sessions = discover_local_sessions("codex", home=tmp_path)
+    assert len(codex_sessions) == 1
+    assert codex_sessions[0]["session_id"] == "codex-aaa"
+    assert codex_sessions[0]["title"] == "Code Reviewer"
+
+    assert discover_local_sessions("antigravity", home=tmp_path) == []
+    assert discover_local_sessions("copilot_desktop", home=tmp_path) == []
+
+    # attach_session_bindings resolves the human-readable title for bound sessions
+    enriched = attach_session_bindings(
+        [{"agent_id": "agent:cord", "runtime": "claude", "cwd": str(repo)}],
+        [{"agent_id": "agent:cord", "session_id": "uuid-1111", "runtime": "claude", "app": "claude-desktop"}],
+        home=tmp_path,
+    )
+    assert enriched[0]["active_session"]["title"] == "CORD — Chief of Staff"

@@ -110,8 +110,20 @@
         <span id="pf-cwd-help" class="hint">Must be inside a git repository tracked by Campy.</span>
       </div>
 
+      <div class="field">
+        <label for="pf-session-select">4. Link to an existing chat (optional)</label>
+        <select id="pf-session-select" name="session_select" aria-describedby="pf-session-help">
+          <option value="">Auto-link when agent connects (or start fresh)</option>
+        </select>
+        <input id="pf-session-custom" name="session_custom" class="hidden" type="text"
+               placeholder="Paste session ID (e.g. 28609824-d981-...)"
+               autocorrect="off" autocapitalize="none" spellcheck="false"
+               aria-label="Manual session ID">
+        <span id="pf-session-help" class="hint">Pick an existing Claude Code or Codex chat so you know exactly which thread this profile talks to.</span>
+      </div>
+
       <fieldset class="choice-group">
-        <legend>4. Access level</legend>
+        <legend>5. Access level</legend>
         <div id="pf-perm-radios" class="radio-cards"></div>
       </fieldset>
 

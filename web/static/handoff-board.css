@@ -179,6 +179,28 @@ input:user-invalid { border-color: var(--bad); }
   color: var(--muted);
   word-break: break-all;
 }
+.card-actions { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+.binding-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: .82rem;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+.binding-row.linked { border-color: rgba(63, 185, 80, 0.35); color: var(--text); }
+.binding-row.unlinked { color: var(--muted); }
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.dot.linked { background: var(--ok); }
+.dot.unlinked { background: var(--line-strong); }
+.binding-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Form */
 .profile-form {

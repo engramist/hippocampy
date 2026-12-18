@@ -36,7 +36,9 @@ from fastapi.responses import FileResponse, JSONResponse
 from campy.brain.brainstem.handoff_board import (
     DEFAULT_WINDOW_HOURS,
     active_for_agent,
+    attach_session_bindings,
     board_snapshot,
+    discover_local_sessions,
 )
 from campy.brain.brainstem.handoff_dispatcher import (
     ADMIN_PREFIX,
@@ -164,12 +166,29 @@ def register_handoff_board_routes(app: FastAPI, db: Any, config: dict | None = N
     async def handoff_board_cancel(handoff_id: str, request: Request):
         return await _action(request, "cancel", handoff_id)
 
+    _DEFAULT_APP_FOR_RUNTIME = {
+        "claude": "claude-desktop",
+        "codex": "codex-desktop",
+        "antigravity": "antigravity",
+        "copilot_desktop": "copilot-desktop",
+    }
+
+    @app.get("/api/handoffs/sessions")
+    async def handoff_board_sessions(request: Request, runtime: str = "claude", cwd: str | None = None):
+        """Discover recent local Claude Code / Codex sessions for the board's session picker."""
+        _check_request(request, write=False)
+        sessions = discover_local_sessions(runtime, cwd or None)
+        return JSONResponse(_json_safe({"runtime": runtime, "cwd": cwd, "sessions": sessions}),
+                            headers=API_HEADERS)
+
     @app.get("/api/handoffs/profiles")
     async def handoff_board_profiles(request: Request):
-        """List registered AgentProfiles and allowed quest repo roots for the board UI."""
+        """List registered AgentProfiles, their active session bindings, and allowed repo roots."""
         _check_request(request, write=False)
         gw = _bus().gw
         profiles = [dict(r) for r in (await gw.run("handoff_bus.list_agent_profiles") or [])]
+        bindings = [dict(r) for r in (await gw.run("handoff_bus.list_active_session_bindings") or [])]
+        profiles = attach_session_bindings(profiles, bindings)
         roots = sorted({
             str(r.get("root")).strip()
             for r in (await gw.run("handoff_bus.list_allowed_roots") or [])
@@ -215,6 +234,19 @@ def register_handoff_board_routes(app: FastAPI, db: Any, config: dict | None = N
             _logger.debug("handoff board profile_set activity emit failed", exc_info=True)
         if "error" in result:
             return JSONResponse(result, status_code=400, headers=API_HEADERS)
+        if "session_id" in body:
+            sid = str(body.get("session_id") or "").strip()
+            bus = _bus()
+            if sid:
+                await bus.bind_session(
+                    agent_id=params["agent_id"],
+                    plan_id=None,
+                    session_id=sid,
+                    app=_DEFAULT_APP_FOR_RUNTIME.get(params["runtime"], "cli"),
+                    runtime=params["runtime"],
+                )
+            else:
+                await bus.unbind_default_session(agent_id=params["agent_id"])
         return JSONResponse(_json_safe(result), headers=API_HEADERS)
 
     return True

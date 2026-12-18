@@ -357,6 +357,50 @@ HANDOFF_BUS_QUERIES = [
             ORDER BY ?is_default
         """,
     ),
+    NamedQuery(
+        name="handoff_bus.list_active_session_bindings",
+        cypher="""
+        MATCH (b:AgentSession {status: 'active'})-[:BOUND_TO]->(p:AgentProfile)
+        RETURN b.binding_id AS binding_id, p.agent_id AS agent_id, b.plan_id AS bound_plan_id,
+               b.runtime AS runtime, b.session_id AS session_id, b.app AS app,
+               b.bound_at AS bound_at, b.last_resumed_at AS last_resumed_at
+        ORDER BY b.bound_at DESC
+        """,
+        params=(),
+        mutating=False,
+        description="Handoff Bus: list all active AgentSession bindings for the Live Handoff Board",
+        sparql="""
+            SELECT ?binding_id ?agent_id ?bound_plan_id ?runtime ?session_id ?app
+                   ?bound_at ?last_resumed_at WHERE {
+              ?prof a campy:AgentProfile ; campy:agent_id ?agent_id .
+              ?b a campy:AgentSession ; campy:BOUND_TO ?prof ; campy:status "active" ;
+                 campy:binding_id ?binding_id ; campy:session_id ?session_id .
+              OPTIONAL { ?b campy:plan_id ?bound_plan_id }
+              OPTIONAL { ?b campy:runtime ?runtime }
+              OPTIONAL { ?b campy:app ?app }
+              OPTIONAL { ?b campy:bound_at ?bound_at }
+              OPTIONAL { ?b campy:last_resumed_at ?last_resumed_at }
+            }
+            ORDER BY DESC(?bound_at)
+        """,
+    ),
+    NamedQuery(
+        name="handoff_bus.clear_default_session_binding",
+        cypher="""
+        MATCH (b:AgentSession {binding_id: $binding_id, status: 'active'})
+        SET b.status = 'inactive'
+        """,
+        params=("binding_id",),
+        mutating=True,
+        description="Handoff Bus: unlink an agent's default AgentSession binding from the board",
+        sparql="""
+            DELETE { ?b campy:status "active" }
+            INSERT { ?b campy:status "inactive" }
+            WHERE {
+              ?b a campy:AgentSession ; campy:binding_id ?binding_id ; campy:status "active" .
+            }
+        """,
+    ),
     # ------------------------------------------------------------------
     # The plan a handoff works on (basis: §3.3, §8.1)
     # ------------------------------------------------------------------
