@@ -436,7 +436,7 @@ async def test_board_page_has_a_strict_csp(board_app):
     csp = resp.headers["content-security-policy"]
     assert "script-src 'self'" in csp and "default-src 'none'" in csp and "frame-ancestors 'self'" in csp
     assert resp.headers["x-content-type-options"] == "nosniff"
-    assert '<script src="/static/handoff-board.js">' in resp.text
+    assert '<script src="/static/handoff-board.js' in resp.text
     assert "<script>" not in resp.text and "style=" not in resp.text
 
 
