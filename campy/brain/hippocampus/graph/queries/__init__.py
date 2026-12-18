@@ -54,6 +54,7 @@ from campy.brain.hippocampus.graph.queries.question_analysis import QUESTION_ANA
 from campy.brain.hippocampus.graph.queries.query_hits import QUERY_HIT_QUERIES
 from campy.brain.hippocampus.graph.queries.subjects import SUBJECT_QUERIES
 from campy.brain.hippocampus.graph.queries.entity_hygiene import ENTITY_HYGIENE_QUERIES
+from campy.brain.hippocampus.graph.queries.provisional import PROVISIONAL_QUERIES
 
 REGISTRY = QueryRegistry()
 REGISTRY.register_all(LESSONS_QUERIES)
@@ -96,6 +97,7 @@ REGISTRY.register_all(QUESTION_ANALYSIS_QUERIES)
 REGISTRY.register_all(QUERY_HIT_QUERIES)
 REGISTRY.register_all(SUBJECT_QUERIES)
 REGISTRY.register_all(ENTITY_HYGIENE_QUERIES)
+REGISTRY.register_all(PROVISIONAL_QUERIES)
 
 # B454: re-attach sqlite-vec/FTS indexing for sparql= node-creates (they bypass
 # OxigraphClient.write_node(), the only place that indexes).

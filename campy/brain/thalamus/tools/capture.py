@@ -352,6 +352,21 @@ async def notify_turn(params: dict, db: KuzuClient, config: dict, *,
         except Exception:
             _logger.warning("[TurnOrigin] msg=%s volatility write failed", message_id[:8], exc_info=True)
 
+    # #612 (B584): opt-in Tier-1 zero-LLM provisional named-graph links for sub-second
+    # recency recall strictly isolated in GRAPH <urn:campy:provisional>.
+    if role == "user":
+        from campy.brain.hippocampus.provisional_graph import (
+            index_turn_provisional,
+            tier1_provisional_enabled,
+        )
+        if tier1_provisional_enabled(config):
+            try:
+                await index_turn_provisional(
+                    db, message_id, content, session_id=session_id, created_at=occurred_at or now, config=config
+                )
+            except Exception:
+                _logger.warning("[Tier1Provisional] msg=%s write failed", message_id[:8], exc_info=True)
+
     # B538: with `[observations] turn_dates` on, every user turn's relative time
     # expressions are resolved by rule against its date (occurred_at, else now)
     # and stored as TimeMentions. Never fails the capture.
