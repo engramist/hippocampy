@@ -58,6 +58,9 @@ _READ_COLUMNS: tuple[tuple[str, bool], ...] = (
     ("observed_at", False),
     ("superseded_by", False),
     ("superseded_at", False),
+    ("certified_by", False),
+    ("certified_at", False),
+    ("conflict_status", False),
     ("authority", False),
     ("content_hash", False),
     ("created_at", True),
@@ -903,6 +906,7 @@ OBSERVATION_QUERIES: tuple[NamedQuery, ...] = (
             }
             WHERE {
                 ?n a campy:Observation ; campy:observation_id ?oid .
+                FILTER NOT EXISTS { ?n campy:certified_at ?_cert }
                 OPTIONAL { ?n campy:superseded_by ?o1 }
                 OPTIONAL { ?n campy:superseded_at ?o2 }
                 OPTIONAL { ?n campy:supersession_reason ?o3 }
@@ -923,6 +927,7 @@ OBSERVATION_QUERIES: tuple[NamedQuery, ...] = (
             INSERT { ?old campy:DEPRECATED_BY ?new . ?new prov:wasRevisionOf ?old . }
             WHERE {
                 ?old a campy:Observation ; campy:observation_id ?oid .
+                FILTER NOT EXISTS { ?old campy:certified_at ?_cert }
                 ?new a campy:Observation ; campy:observation_id ?by .
             }
             """,
@@ -986,6 +991,115 @@ OBSERVATION_QUERIES: tuple[NamedQuery, ...] = (
             GROUP BY ?concept_id ?text_raw ?last_accessed_at ?created_at
             ORDER BY DESC(?deg) DESC(?last_accessed_at) DESC(?created_at) ?text_raw
             LIMIT 150
+            """,
+    ),
+    # #610 (B582): human-in-the-loop certification & certified-conflict tracking.
+    NamedQuery(
+        name="observations.certify_observation",
+        cypher="MATCH (n:Observation {observation_id: $oid}) SET n.certified_by = $by, n.certified_at = $at",
+        params=("oid", "by", "at"),
+        mutating=True,
+        description="#610 (B582): mark an Observation as human-certified",
+        sparql="""
+            DELETE { ?n campy:certified_by ?o1 . ?n campy:certified_at ?o2 . }
+            INSERT { ?n campy:certified_by ?by . ?n campy:certified_at ?at . }
+            WHERE {
+                ?n a campy:Observation ; campy:observation_id ?oid .
+                OPTIONAL { ?n campy:certified_by ?o1 }
+                OPTIONAL { ?n campy:certified_at ?o2 }
+            }
+            """,
+    ),
+    NamedQuery(
+        name="observations.certify_decision",
+        cypher="MATCH (n:Decision {decision_id: $did}) SET n.certified_by = $by, n.certified_at = $at",
+        params=("did", "by", "at"),
+        mutating=True,
+        description="#610 (B582): mark a Decision as human-certified",
+        sparql="""
+            DELETE { ?n campy:certified_by ?o1 . ?n campy:certified_at ?o2 . }
+            INSERT { ?n campy:certified_by ?by . ?n campy:certified_at ?at . }
+            WHERE {
+                ?n a campy:Decision ; campy:decision_id ?did .
+                OPTIONAL { ?n campy:certified_by ?o1 }
+                OPTIONAL { ?n campy:certified_at ?o2 }
+            }
+            """,
+    ),
+    NamedQuery(
+        name="observations.certify_constraint",
+        cypher="MATCH (n:Constraint {constraint_id: $cid}) SET n.certified_by = $by, n.certified_at = $at",
+        params=("cid", "by", "at"),
+        mutating=True,
+        description="#610 (B582): mark a Constraint as human-certified",
+        sparql="""
+            DELETE { ?n campy:certified_by ?o1 . ?n campy:certified_at ?o2 . }
+            INSERT { ?n campy:certified_by ?by . ?n campy:certified_at ?at . }
+            WHERE {
+                ?n a campy:Constraint ; campy:constraint_id ?cid .
+                OPTIONAL { ?n campy:certified_by ?o1 }
+                OPTIONAL { ?n campy:certified_at ?o2 }
+            }
+            """,
+    ),
+    NamedQuery(
+        name="observations.flag_certified_conflict",
+        cypher="MATCH (cand:Observation {observation_id: $candidate_oid}), (cert:Observation {observation_id: $certified_oid}) MERGE (cand)-[:CONFLICTS_WITH]->(cert) SET cand.conflict_status = 'pending_review'",
+        params=("candidate_oid", "certified_oid"),
+        mutating=True,
+        description="#610 (B582): link a newer automated candidate to a human-certified Observation for review",
+        sparql="""
+            DELETE { ?cand campy:conflict_status ?old_st . }
+            INSERT {
+                ?cand campy:CONFLICTS_WITH ?cert ;
+                      campy:conflict_status "pending_review" .
+            }
+            WHERE {
+                ?cand a campy:Observation ; campy:observation_id ?candidate_oid .
+                ?cert a campy:Observation ; campy:observation_id ?certified_oid .
+                OPTIONAL { ?cand campy:conflict_status ?old_st }
+            }
+            """,
+    ),
+    NamedQuery(
+        name="observations.list_certified_conflicts",
+        cypher="MATCH (cand:Observation)-[:CONFLICTS_WITH]->(cert:Observation) WHERE cand.conflict_status = $status RETURN cand.observation_id AS candidate_id, cert.observation_id AS certified_id",
+        params=("status",),
+        mutating=False,
+        description="#610 (B582): list automated Observation candidates flagged as conflicting with human-certified Observations",
+        sparql="""
+            SELECT ?candidate_id ?candidate_text ?candidate_observed_at ?conflict_status
+                   ?certified_id ?certified_text ?certified_by ?certified_at
+            WHERE {
+                ?cand a campy:Observation ;
+                      campy:observation_id ?candidate_id ;
+                      campy:text_raw ?candidate_text ;
+                      campy:conflict_status ?conflict_status ;
+                      campy:CONFLICTS_WITH ?cert .
+                FILTER (?conflict_status = ?status)
+                ?cert a campy:Observation ;
+                      campy:observation_id ?certified_id ;
+                      campy:text_raw ?certified_text ;
+                      campy:certified_at ?certified_at .
+                OPTIONAL { ?cert campy:certified_by ?certified_by }
+                OPTIONAL { ?cand campy:observed_at ?candidate_observed_at }
+            }
+            ORDER BY DESC(?candidate_observed_at) ?candidate_id
+            """,
+    ),
+    NamedQuery(
+        name="observations.resolve_certified_conflict",
+        cypher="MATCH (cand:Observation {observation_id: $candidate_oid}) SET cand.conflict_status = $status",
+        params=("candidate_oid", "status"),
+        mutating=True,
+        description="#610 (B582): update conflict_status after human review of a certified-node conflict",
+        sparql="""
+            DELETE { ?cand campy:conflict_status ?old_st . }
+            INSERT { ?cand campy:conflict_status ?status . }
+            WHERE {
+                ?cand a campy:Observation ; campy:observation_id ?candidate_oid .
+                OPTIONAL { ?cand campy:conflict_status ?old_st }
+            }
             """,
     ),
 )

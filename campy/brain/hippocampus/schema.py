@@ -1862,6 +1862,9 @@ REL_TABLES = [
     "CREATE REL TABLE IF NOT EXISTS PROFILE_OF (FROM AgentProfile TO AgentWorker)",
     "CREATE REL TABLE IF NOT EXISTS BOUND_TO (FROM AgentSession TO AgentProfile)",
     "CREATE REL TABLE IF NOT EXISTS EMITTED_IN (FROM Handoff TO Session)",
+    # #610 (B582): newer automated Observation candidate contradicting a human-certified Observation.
+    # Plain edge: status ("pending_review" | "resolved_*") lives on the candidate Observation.
+    "CREATE REL TABLE IF NOT EXISTS CONFLICTS_WITH (FROM Observation TO Observation)",
 
     # ------------------------------------------------------------------
     # B317 — projected capability-graph facts. One rel table per
@@ -2251,6 +2254,15 @@ SCHEMA_MIGRATIONS: list[tuple[str, str, str]] = [
     # nullable: NULL means no override / count every handoff on the plan.
     ("Plan", "handoff_max_rounds", "INT64"),
     ("Plan", "handoff_rounds_reset_at", "TIMESTAMP"),
+    # #610 (B582): human-in-the-loop certification metadata on Observation/Decision/Constraint
+    # and conflict review status on automated Observation candidates that contradict certified nodes.
+    ("Observation", "certified_by", "STRING"),
+    ("Observation", "certified_at", "TIMESTAMP"),
+    ("Observation", "conflict_status", "STRING"),
+    ("Decision", "certified_by", "STRING"),
+    ("Decision", "certified_at", "TIMESTAMP"),
+    ("Constraint", "certified_by", "STRING"),
+    ("Constraint", "certified_at", "TIMESTAMP"),
 ]
 
 # Alias for backwards compatibility with module-level references
