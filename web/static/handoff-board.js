@@ -1,15 +1,16 @@
 // Handoff Bus Phase 3: Live Handoff Board (web/routes/handoff_board.py).
 //
-// Renders /api/handoffs/board every few seconds. Every value is set with
-// textContent or as an attribute value, never as HTML: summaries and responses
-// are other agents' words. Retry / Cancel POST with the X-Campy-Board header,
-// which the server requires for actions.
+// Renders /api/handoffs/board and /api/handoffs/profiles. Every value is set
+// with textContent or as an attribute value, never as HTML: summaries and
+// responses are other agents' words. Mutating actions POST with the
+// X-Campy-Board header, which the server requires.
 'use strict';
 
 const REFRESH_MS = 5000;
 let paused = false;
 let timer = null;
 let lastOk = null;
+let cachedRoots = [];
 
 function el(tag, attrs, ...children) {
   const node = document.createElement(tag);
@@ -53,7 +54,14 @@ function quote(label, q) {
 function setMessage(text, isError) {
   const m = document.getElementById('message');
   m.textContent = text || '';
-  m.className = isError ? 'error' : '';
+  m.className = isError ? 'toast error' : 'toast';
+}
+
+function repoShortLabel(path) {
+  const clean = String(path || '').replace(/\/+$/, '');
+  const parts = clean.split('/');
+  const base = parts[parts.length - 1] || clean;
+  return `${base} — ${clean}`;
 }
 
 async function act(verb, h, resetRounds) {
@@ -153,16 +161,26 @@ function handoffNode(h) {
     attemptsTable(h.attempts));
 }
 
+function emptyOnboardingCard() {
+  return el('section', { class: 'empty-card' },
+    el('h2', { text: 'No handoffs in this window yet' }),
+    el('p', { class: 'muted', text: 'Once your agents are registered above, handoffs appear here live as Claude Code and Codex pass work back and forth:' }),
+    el('ol', { class: 'empty-steps' },
+      el('li', {}, el('strong', { text: 'Register your agents above' }), ' — click "+ Add Agent" (use Quick fill for Claude or Codex).'),
+      el('li', {}, el('strong', { text: 'Trigger a handoff from chat' }), ' — tell Claude: "Hand this off to agent:codex-review via Campy."'),
+      el('li', {}, el('strong', { text: 'Watch it run here' }), ' — status updates automatically (PENDING → DISPATCHED → COMPLETED, or NEEDS_HUMAN with Retry/Cancel).')));
+}
+
 function render(data) {
   const counts = data.counts || {};
   const parts = Object.keys(counts).sort().map(k => `${k} ${counts[k]}`);
   document.getElementById('summary').textContent =
-    (parts.length ? parts.join(' · ') : 'No handoffs in this window') +
+    (parts.length ? parts.join(' · ') : 'No active handoffs') +
     (data.dispatcher_enabled === false ? ' · dispatcher off' : '');
   const main = document.getElementById('plans');
   main.replaceChildren();
   if (!data.plans || !data.plans.length) {
-    main.append(el('div', { class: 'empty', text: 'No handoffs in this window.' }));
+    main.append(emptyOnboardingCard());
     return;
   }
   for (const plan of data.plans) {
@@ -208,42 +226,94 @@ document.getElementById('refresh').addEventListener('click', () => { load(); loa
 document.getElementById('window').addEventListener('change', load);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !paused) load(); });
 
-// --- Agent Profiles panel (same guardrails as `campy handoff profile set`) ---
+// --- Agent Profiles panel ---
 const PERM_OPTIONS = {
   claude: [
-    ['acceptEdits', 'acceptEdits (recommended)'],
-    ['default', 'default'],
-    ['plan', 'plan (read-only)'],
+    ['acceptEdits', 'Can edit files (recommended)', 'Runs tools & edits files in the chosen repo'],
+    ['plan', 'Read-only / Plan mode', 'Reviews code & plans without modifying files'],
   ],
   codex: [
-    ['workspace-write', 'workspace-write (recommended)'],
-    ['read-only', 'read-only'],
+    ['workspace-write', 'Workspace write (recommended)', 'Edits files inside the chosen repo sandbox'],
+    ['read-only', 'Read-only', 'Inspects code & reviews without modifying files'],
   ],
 };
 const DEFAULT_CLAUDE_TOOLS =
   'Read,Edit,Write,Bash,mcp__campy__handoff_to,mcp__campy__complete_handoff,mcp__campy__handoff_status';
 
-function syncPermOptions(runtime, selected) {
-  const sel = document.getElementById('pf-perm');
-  sel.replaceChildren();
+function selectedRuntime() {
+  const checked = document.querySelector('input[name="runtime"]:checked');
+  return checked ? checked.value : 'claude';
+}
+
+function setRuntime(rt) {
+  const radio = document.querySelector(`input[name="runtime"][value="${rt}"]`);
+  if (radio) radio.checked = true;
+}
+
+function renderPermRadios(runtime, selected) {
+  const box = document.getElementById('pf-perm-radios');
+  box.replaceChildren();
   const opts = PERM_OPTIONS[runtime] || PERM_OPTIONS.claude;
-  for (const [val, label] of opts) {
-    const o = el('option', { value: val, text: label });
-    if (selected && val === selected) o.selected = true;
-    sel.append(o);
+  const pick = selected && opts.some(([v]) => v === selected) ? selected : opts[0][0];
+  for (const [val, title, desc] of opts) {
+    const id = `perm-${runtime}-${val}`;
+    const radio = el('input', { type: 'radio', id, name: 'permission_mode', value: val });
+    if (val === pick) radio.checked = true;
+    box.append(el('label', { class: 'radio-card', for: id },
+      radio,
+      el('span', { class: 'radio-body' },
+        el('strong', { text: title }),
+        el('span', { class: 'hint', text: desc }))));
   }
 }
 
-function openProfileForm(prefill) {
+function renderRepoSelect(selectedPath) {
+  const sel = document.getElementById('pf-cwd-select');
+  const custom = document.getElementById('pf-cwd-custom');
+  sel.replaceChildren();
+  // Filter out noisy worktree/home paths to the top of the list so real repos show first
+  const sorted = [...cachedRoots].sort((a, b) => {
+    const aWork = a.includes('/.claude/worktrees/') ? 1 : 0;
+    const bWork = b.includes('/.claude/worktrees/') ? 1 : 0;
+    if (aWork !== bWork) return aWork - bWork;
+    return b.length - a.length;
+  });
+  for (const root of sorted) {
+    const opt = el('option', { value: root, text: repoShortLabel(root) });
+    if (selectedPath && root === selectedPath) opt.selected = true;
+    sel.append(opt);
+  }
+  const customOpt = el('option', { value: '__custom__', text: 'Other path (type manually)…' });
+  sel.append(customOpt);
+
+  if (selectedPath && !sorted.includes(selectedPath)) {
+    customOpt.selected = true;
+    custom.classList.remove('hidden');
+    custom.value = selectedPath;
+  } else {
+    custom.classList.add('hidden');
+    custom.value = '';
+  }
+}
+
+function setFormVisible(visible) {
   const form = document.getElementById('profile-form');
-  form.classList.remove('hidden');
+  const btn = document.getElementById('toggle-profile-form');
+  form.classList.toggle('hidden', !visible);
+  btn.setAttribute('aria-expanded', visible ? 'true' : 'false');
+}
+
+function openProfileForm(prefill) {
+  setFormVisible(true);
   const rt = (prefill && prefill.runtime) || 'claude';
-  document.getElementById('pf-agent-id').value = (prefill && prefill.agent_id) || '';
-  document.getElementById('pf-runtime').value = rt;
-  syncPermOptions(rt, prefill && prefill.permission_mode);
-  const rootsList = document.getElementById('pf-roots');
-  const firstRoot = rootsList.firstChild ? rootsList.firstChild.value : '';
-  document.getElementById('pf-cwd').value = (prefill && prefill.cwd) || firstRoot || '';
+  setRuntime(rt);
+  renderPermRadios(rt, prefill && prefill.permission_mode);
+  const rawId = (prefill && prefill.agent_id) || '';
+  document.getElementById('pf-name').value = rawId.replace(/^agent:/, '');
+  const preferredRepo = (prefill && prefill.cwd)
+    || cachedRoots.find(r => r.endsWith('/hippocampy'))
+    || cachedRoots[0] || '';
+  renderRepoSelect(preferredRepo);
   let toolsText = '';
   if (prefill && prefill.allowed_tools_json) {
     try { toolsText = JSON.parse(prefill.allowed_tools_json).join(', '); } catch (_) { toolsText = ''; }
@@ -254,29 +324,31 @@ function openProfileForm(prefill) {
   document.getElementById('pf-rounds').value = (prefill && prefill.max_rounds) || 3;
   document.getElementById('pf-minutes').value = (prefill && prefill.max_run_minutes) || 60;
   document.getElementById('pf-model').value = (prefill && prefill.default_model) || '';
-  document.getElementById('pf-agent-id').focus();
+  document.getElementById('pf-name').focus();
 }
 
 function renderProfiles(data) {
   const profiles = (data && data.profiles) || [];
-  const roots = (data && data.allowed_roots) || [];
-  const dl = document.getElementById('pf-roots');
-  dl.replaceChildren(...roots.map(r => el('option', { value: r })));
-  document.getElementById('profiles-count').textContent =
-    profiles.length ? `${profiles.length} registered` : 'None registered yet — click "+ Add / Edit Agent" to set up Claude & Codex';
+  cachedRoots = (data && data.allowed_roots) || [];
+  document.getElementById('profiles-count').textContent = profiles.length
+    ? `${profiles.length} agent${profiles.length === 1 ? '' : 's'} ready for handoffs`
+    : 'Register your Claude Code and Codex agents here to enable automated handoffs.';
   const box = document.getElementById('profiles-list');
   box.replaceChildren();
   for (const p of profiles) {
     const editBtn = el('button', { type: 'button', text: 'Edit' });
     editBtn.addEventListener('click', () => openProfileForm(p));
-    box.append(el('div', { class: 'profile-row' },
-      el('b', { text: p.agent_id }),
-      el('span', { class: 'badge', text: p.runtime || '?' }),
-      kv('mode', p.permission_mode),
-      kv('cwd', p.cwd),
-      kv('rounds', p.max_rounds),
-      kv('model', p.default_model),
-      editBtn));
+    box.append(el('div', { class: 'profile-card' },
+      el('div', { class: 'profile-card-head' },
+        el('div', { class: 'row' },
+          el('span', { class: 'profile-name', text: p.agent_id }),
+          el('span', { class: 'badge', text: p.runtime === 'claude' ? 'Claude Code' : (p.runtime === 'codex' ? 'Codex CLI' : (p.runtime || '?')) })),
+        editBtn),
+      el('div', { class: 'profile-meta', text: p.cwd || '—' }),
+      el('div', { class: 'row' },
+        kv('access', p.permission_mode),
+        kv('rounds', p.max_rounds),
+        kv('model', p.default_model))));
   }
 }
 
@@ -289,31 +361,86 @@ async function loadProfiles() {
 }
 
 document.getElementById('toggle-profile-form').addEventListener('click', () => {
-  const form = document.getElementById('profile-form');
-  if (form.classList.contains('hidden')) openProfileForm(null);
-  else form.classList.add('hidden');
+  const isHidden = document.getElementById('profile-form').classList.contains('hidden');
+  if (isHidden) openProfileForm(null);
+  else setFormVisible(false);
 });
-document.getElementById('pf-cancel').addEventListener('click', () => {
-  document.getElementById('profile-form').classList.add('hidden');
+document.getElementById('pf-cancel').addEventListener('click', () => setFormVisible(false));
+
+document.getElementById('preset-claude').addEventListener('click', () => {
+  openProfileForm({
+    agent_id: 'agent:cord',
+    runtime: 'claude',
+    permission_mode: 'acceptEdits',
+    allowed_tools_json: JSON.stringify(DEFAULT_CLAUDE_TOOLS.split(',')),
+    max_rounds: 3,
+    max_run_minutes: 60,
+  });
 });
-document.getElementById('pf-runtime').addEventListener('change', (e) => {
-  syncPermOptions(e.target.value, null);
-  const toolsInput = document.getElementById('pf-tools');
-  if (e.target.value === 'claude' && !toolsInput.value.trim()) toolsInput.value = DEFAULT_CLAUDE_TOOLS;
-  if (e.target.value === 'codex' && toolsInput.value.trim() === DEFAULT_CLAUDE_TOOLS) toolsInput.value = '';
+document.getElementById('preset-codex').addEventListener('click', () => {
+  openProfileForm({
+    agent_id: 'agent:codex-review',
+    runtime: 'codex',
+    permission_mode: 'workspace-write',
+    allowed_tools_json: '[]',
+    max_rounds: 3,
+    max_run_minutes: 60,
+  });
 });
+
+for (const radio of document.querySelectorAll('input[name="runtime"]')) {
+  radio.addEventListener('change', (e) => {
+    const rt = e.target.value;
+    renderPermRadios(rt, null);
+    const toolsInput = document.getElementById('pf-tools');
+    if (rt === 'claude' && !toolsInput.value.trim()) toolsInput.value = DEFAULT_CLAUDE_TOOLS;
+    if (rt === 'codex' && toolsInput.value.trim() === DEFAULT_CLAUDE_TOOLS) toolsInput.value = '';
+  });
+}
+
+document.getElementById('pf-cwd-select').addEventListener('change', (e) => {
+  const custom = document.getElementById('pf-cwd-custom');
+  if (e.target.value === '__custom__') {
+    custom.classList.remove('hidden');
+    custom.focus();
+  } else {
+    custom.classList.add('hidden');
+  }
+});
+
+document.getElementById('pf-name').addEventListener('input', (e) => {
+  e.target.setCustomValidity('');
+  e.target.removeAttribute('aria-invalid');
+});
+
 document.getElementById('profile-form').addEventListener('submit', async (e) => {
   e.preventDefault();
+  const nameInput = document.getElementById('pf-name');
+  const rawName = nameInput.value.trim().replace(/^agent:/, '');
+  if (!rawName || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(rawName)) {
+    nameInput.setCustomValidity('Use letters, numbers, dashes, or underscores (e.g. cord or codex-review).');
+    nameInput.setAttribute('aria-invalid', 'true');
+    nameInput.reportValidity();
+    nameInput.focus();
+    return;
+  }
+  const selCwd = document.getElementById('pf-cwd-select').value;
+  const cwd = selCwd === '__custom__'
+    ? document.getElementById('pf-cwd-custom').value.trim()
+    : selCwd;
+  const permRadio = document.querySelector('input[name="permission_mode"]:checked');
   const payload = {
-    agent_id: document.getElementById('pf-agent-id').value.trim(),
-    runtime: document.getElementById('pf-runtime').value,
-    permission_mode: document.getElementById('pf-perm').value,
-    cwd: document.getElementById('pf-cwd').value.trim(),
+    agent_id: `agent:${rawName}`,
+    runtime: selectedRuntime(),
+    permission_mode: permRadio ? permRadio.value : '',
+    cwd,
     allowed_tools: document.getElementById('pf-tools').value.trim(),
     max_rounds: document.getElementById('pf-rounds').value,
     max_run_minutes: document.getElementById('pf-minutes').value,
     default_model: document.getElementById('pf-model').value.trim(),
   };
+  const saveBtn = document.getElementById('pf-save');
+  saveBtn.disabled = true;
   try {
     const r = await fetch('/api/handoffs/profiles', {
       method: 'POST',
@@ -326,15 +453,17 @@ document.getElementById('profile-form').addEventListener('submit', async (e) => 
       setMessage(`Could not save profile: ${err.message || body.detail || r.status}`, true);
       return;
     }
-    setMessage(`Saved profile ${payload.agent_id} (${payload.runtime}).`);
-    document.getElementById('profile-form').classList.add('hidden');
+    setMessage(`Saved ${payload.agent_id} (${payload.runtime === 'claude' ? 'Claude Code' : 'Codex CLI'}).`);
+    setFormVisible(false);
     loadProfiles();
   } catch (err) {
     setMessage(`Could not save profile: ${err}`, true);
+  } finally {
+    saveBtn.disabled = false;
   }
 });
 
-syncPermOptions('claude', null);
+renderPermRadios('claude', null);
 loadProfiles();
 load();
 schedule();
