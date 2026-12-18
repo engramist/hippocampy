@@ -4,7 +4,7 @@ Generated from Backlog_Archive032726.md on 2026-03-27.
 
 | Card | Title | Priority | State | Owner | Target Date | Matched Plan(s) | Card File |
 |---|---|---|---|---|---|---|---|
-| B13 | Guided Installer with LLM Provider Choice — ✅ DONE (2026-03-24) | P0 | complete | TBD | TBD | - | backlog/B13.md |
+| B13 | Guided Installer with LLM Provider Choice — ✅ DONE (2026-03-24) | P0 | complete | TBD | TBD | backlog/plans/B-13-guided-installer.md | backlog/B13.md |
 | B19 | `sidequests uninstall` Command — ✅ DONE (2026-03-27) | P0 | complete | TBD | TBD | - | backlog/B19.md |
 | B219 | Fix `register_task_graph` Kuzu Parser Failure on `TaskNode` Creation | P0 | complete | TBD | TBD | backlog/plans/B-219-fix-register-task-graph-kuzu-parser-failure.md | backlog/B219.md |
 | B221 | Graph-Native Wiki Projection Architecture | P0 | complete | TBD | TBD | backlog/plans/B-221-graph-native-wiki-architecture.md | backlog/B221.md |
@@ -53,14 +53,14 @@ Generated from Backlog_Archive032726.md on 2026-03-27.
 | B329 | CRITICAL: npm postinstall Runs Unpinned `curl \| sh` From Mutable `main` Branch | P0 | complete — merged via PR #56 (2026-08-20) | TBD | TBD | - | backlog/B329.md |
 | B330 | CRITICAL: Client-Supplied Header Outranks Operator's Workspace Map; No Scope Tiering | P0 | complete — merged via PR #55 (2026-08-20) | TBD | TBD | - | backlog/B330.md |
 | B343 | Root-Cause B342's Leak: Real Heap Profiling on a Grown brain_daemon.py Process | P0 | complete — superseded by B342's actual resolution, not this card's proposed method | TBD | TBD | - | backlog/B343.md |
-| B374 | DELTA: Two-Lane Thalamic Routing & Budget-Gated Pressure Relief Valve (`campy ask`) | P0 | complete — merged #155, tracker was stale | TBD | TBD | backlog/plans/B-374-two-lane-thalamic-compressor.md | backlog/B374.md |
+| B374 | DELTA: Two-Lane Thalamic Routing & Budget-Gated Pressure Relief Valve (`campy ask`) | P0 | complete — merged via PR #155 (`d4dee47`). Re-verified 2026-09-18: two-lane | TBD | TBD | backlog/plans/B-374-two-lane-thalamic-compressor.md | backlog/B374.md |
 | B376 | Eliminate spaCy/PyTorch Baseline Memory Floor in Brain Daemon | P0 | consolidated into B384 | TBD | TBD | - | backlog/B376.md |
 | B377 | Engine Migration: Kùzu to Embedded Oxigraph (RDF-star) + sqlite-vec Architecture | P0 | consolidated into B384 | TBD | TBD | - | backlog/B377.md |
-| B380 | Non-Provisional Patent Claim Verification & Audit Evidence Pack | P0 | complete — merged #153, tracker was stale | TBD | TBD | backlog/plans/B-380-patent-evidence-pack.md | backlog/B380.md |
+| B380 | Non-Provisional Patent Claim Verification & Audit Evidence Pack | P0 | complete — merged via PR #153 (`5f7a52d`/`4e99e39`). Re-verified 2026-09-18: all | TBD | TBD | backlog/plans/B-380-patent-evidence-pack.md | backlog/B380.md |
 | B384 | PARENT: Featherweight Engine Foundation: Pure ONNX Ingestion + Oxigraph (RDF-star) + sqlite-vec Architecture | P0 | superseded by B387, B389, B390, B391-B396, B397 | TBD | TBD | backlog/plans/B-384-featherweight-engine-foundation.md | backlog/B384.md |
-| B385 | Cloud Deployment Foundation & Multi-Tenant Agent Memory Service (AWS ECS/Fargate) | P0 | in-progress (image builds + boots in CI; not yet deployed to real AWS) | TBD | TBD | backlog/plans/B-385-cloud-multi-tenant-service.md | backlog/B385.md |
-| B386 | GraphGateway Chokepoint Completion & Raw-Cypher Ratchet to Zero | P0 | complete — subsumed by B389/B397 cutover, tracker was stale | TBD | TBD | backlog/plans/B-386-gateway-chokepoint-completion.md | backlog/B386.md |
-| B387 | Torch-Free Ingestion Plane: Replace spaCy NER/Parse with ONNX | P0 | superseded by B400 (done) | TBD | TBD | - | backlog/B387.md |
+| B385 | Cloud Deployment Foundation & Multi-Tenant Agent Memory Service (AWS ECS/Fargate) | P0 | in-progress (2026-09-29: all deliverables written, and the image builds and boots in CI (`.github/workflows/docker-image.yml`, PR #263). Not yet deployed to a real ECS/Fargate account, so STS verification and Bedrock are untested end to end. Reopened earlier the same day by an audit; see "Audit" below) | TBD | TBD | backlog/plans/B-385-cloud-multi-tenant-service.md | backlog/B385.md |
+| B386 | GraphGateway Chokepoint Completion & Raw-Cypher Ratchet to Zero | P0 | complete — subsumed by the B389/B397 Oxigraph cutover, which necessarily | TBD | TBD | backlog/plans/B-386-gateway-chokepoint-completion.md | backlog/B386.md |
+| B387 | Torch-Free Ingestion Plane: Replace spaCy NER/Parse with ONNX | P0 | superseded by B400 (done) — B387's own literal approach (replace spaCy NER/parse | TBD | TBD | - | backlog/B387.md |
 | B389 | OxigraphClient: RDF-star Store & Edge Reification Classification | P0 | complete | TBD | TBD | - | backlog/B389.md |
 | B390 | sqlite-vec Vector Store & FTS5 Lexical Index | P0 | complete | TBD | TBD | - | backlog/B390.md |
 | B391 | SPARQL Translation Batch: provenance (196 queries) | P0 | complete | TBD | TBD | - | backlog/B391.md |
@@ -80,70 +80,18 @@ Generated from Backlog_Archive032726.md on 2026-03-27.
 | B407 | Inference Pilot: Prove the RDF Thesis Before the Engine Cutover | P0 | complete | TBD | TBD | - | backlog/B407.md |
 | B408 | Stale-Base Guard: Make Silent Reverts Unmergeable | P0 | complete | TBD | TBD | - | backlog/B408.md |
 | B411 | Exhaustive Migration Fixture: Round-Trip Every Node and Edge Type | P0 | complete | TBD | TBD | - | backlog/B411.md |
-| B463 | ask Can't Reach the Current Value When the Question Uses a Category Word | P1 | complete (real-model confirmed 2026-10-05) | TBD | TBD | - | backlog/B463.md |
-| B465 | Repair Supersession Edges Written Backwards Before B460 | P1 | complete (diag-store copy 8 -> 0; personal store: not repaired, see B467) | TBD | TBD | - | backlog/B465.md |
-| B464 | Stated Values Never Become Concepts, So No Supersession Edge Can Link Them | P1 | complete (real-model confirmed 2026-10-05) | TBD | TBD | - | backlog/B464.md |
-| B460 | Relation Extraction Names the Retired Value as the Winner | P1 | fixed (real-model confirmed) | TBD | TBD | - | backlog/B460.md |
-| B466 | Step 1b Misses "Replace X with Y" and "X Is Deprecated ... Migrate to Y" | P1 | complete (real-model confirmed 2026-10-05) | TBD | TBD | - | backlog/B466.md |
-| B467 | Benchmark Data Leaked Into the Personal Store | P2 | fixed in sandbox (personal-store run pending) | TBD | TBD | - | backlog/B467.md |
-| B468 | Consolidation Loop LLM Steps Freeze the Daemon | P1 | complete (real-model confirmed 2026-10-06) | TBD | TBD | - | backlog/B468.md |
-| B469 | Retire the Kùzu Leftovers: Tests and Cypher That Production Never Runs | P2 | ready | TBD | TBD | - | backlog/B469.md |
-| B470 | Common Query Words Must Not Double-Count Every Vector Hit in the Conversation Stage | P2 | complete (benchmark-confirmed: LoCoMo-10 0.347 -> 0.389, 3 runs each) | TBD | TBD | - | backlog/B470.md |
-| B471 | Recall of What the Assistant Said: the Conversation Stage Drops Every Assistant Turn | P2 | complete, option b (benchmark-confirmed: LongMemEval oracle 0.400 -> 0.571 with #286) | TBD | TBD | - | backlog/B471.md |
-| B472 | Source-Grounded Observations: Capture Who Did What, When, With Evidence | P1 | Phases 1-2 implemented; Phases 3a (schema + write API), 3b (Observation worker) and 3c (Observation retrieval into the semantic section), implemented, ON by default after the LoCoMo-10 gate (65 gained/39 lost, p~0.014), used only when the conversation section is not the whole history (DMR: redundant, 0.633->0.571); 3d pending (measurement pending: R21, R22) | TBD | TBD | - | backlog/B472.md |
-| B473 | Relation Noise on Chat: Invented Engineering Relations and Bare Endpoint Concepts | P1 | implemented (measurement pending) | TBD | TBD | - | backlog/B473.md |
-| B474 | Conversation Evidence in Rank Order, Not Oldest-First (M1.1) | P2 | complete (flag merged; default "time", rank opt-in after R29 gate within noise) | TBD | TBD | - | backlog/B474.md |
-| B475 | Answer Prompt: Cite or Abstain (M1.3) | P2 | complete (R33 gate: DMR 0.52 -> 0.60, +5/-1 real; LoCoMo-10 adversarial 0/12 -> 3/12; held-out check pending R30) | TBD | TBD | - | backlog/B475.md |
-| B478 | Conversation De-dup Merges Identical Text From Different Speakers | P3 | implemented (gate pending) | TBD | TBD | - | backlog/B478.md |
-| B482 | Conversation Stage Token-Budget Mode | P2 | implemented (off by default; DMR dev gate passed R48 p=0.019, held-out gate pending) | TBD | TBD | - | backlog/B482.md |
-| B484 | Time Normalisation at Capture (M4.2) | P2 | implemented (gate pending: LoCoMo temporal via replay + backfill) | TBD | TBD | - | backlog/B484.md |
-| B487 | Neighbour Expansion in the Conversation Stage | P2 | complete (2026-10-19; on by default, N=1; LoCoMo cat 1-4 dev + held-out pooled 52 gained / 18 lost) | TBD | TBD | - | backlog/B487.md |
-| B459 | Conversation Evidence Drops the Statements That Supersede the One It Found | P1 | fixed (real-model confirmed) | TBD | TBD | - | backlog/B459.md |
-| B458 | current_truth: Exact Identifier Match Loses to Near-Identical Notes (RRF Fusion) | P1 | fixed (round 2: identifiers rank first; real-model confirmed) | TBD | TBD | - | backlog/B458.md |
-| B457 | HTTP REST and Dashboard Routes Ignore the Caller's Workspace (Cross-Tenant Access in Multi-Tenant Mode) | P1 | fixed | TBD | TBD | - | backlog/B457.md |
-| B456 | CAMPY_HOME: Fully Isolated Runtime Dir (Benchmarks Must Not Use the Personal Store) | P1 | fixed | TBD | TBD | - | backlog/B456.md |
-| B455 | Running the Test Suite Kills the Developer's Live Daemon | P2 | fixed | TBD | TBD | - | backlog/B455.md |
-| B454 | Retrieval/Consolidation Quality: Benchmark Facts Are Stored But Not Retrievable via ask/compile_context | P1 | fixed | TBD | TBD | - | backlog/B454.md |
-| B453 | Daemon Cold Start Takes 4-7 Minutes (Store Open + Gist-Centroid Recompute Every Start) | P2 | fixed | TBD | TBD | - | backlog/B453.md |
-| B452 | FootprintWatchdog Did Not Catch a 43 GB Blowup (vmmap Times Out; Thresholds Too Slow) | P1 | fixed | TBD | TBD | - | backlog/B452.md |
-| B451 | CO_OCCURS_WITH Upsert Minted a Fresh Reifier Per Solution and Doubled on Every Re-Write — the Daemon Memory Blowup | P0 | fixed | TBD | TBD | - | backlog/B451.md |
-| B450 | Benchmark Harness Could Silently Turn a Dead/Offline Daemon Into Fake Scores | P0 | fixed | TBD | TBD | - | backlog/B450.md |
-| B449 | campy.adapters.mcp_server Uses a 2-6s "Implicit Background" Timeout for All External Tool Calls — the Real Reason Every External Benchmark Scores 0% | P0 | fixed | TBD | TBD | - | backlog/B449.md |
-| B448 | campy-benchmarks Harness Calls a `run_sweep` MCP Tool That Has Never Existed | P2 | fixed | TBD | TBD | - | backlog/B448.md |
-| B447 | Gated Consolidation Loop Intermittently Stalls for 90+ Minutes on Unpredictable Messages | P0 | fixed | TBD | TBD | - | backlog/B447.md |
-| B446 | Re-Run the External Benchmark Suite Post-Cutover — No "After" Numbers Exist Anywhere | P1 | fixed | TBD | TBD | - | backlog/B446.md |
-| B445 | Real Cloud Dispatch: Let Campy Actually Call the Model route_task Recommends | P2 | ready | TBD | TBD | - | backlog/B445.md |
-| B444 | Definition-of-Done Tracking for Plans (generate_handoff v2) | P2 | ready | TBD | TBD | - | backlog/B444.md |
-| B443 | Codex SessionEnd Hook Support for generate_handoff (B383/B440 v3) | P2 | ready | TBD | TBD | - | backlog/B443.md |
-| B442 | adapters/claude_code/hooks/*.sh Scripts Are Copied But Never Registered — Dead Code | P2 | ready | TBD | TBD | - | backlog/B442.md |
-| B441 | Hook Wrappers Silently Degrade With Zero Diagnostics When the Resolved `campy` Binary Is Broken/Stale | P2 | ready | TBD | TBD | - | backlog/B441.md |
-| B440 | SessionEnd Hook Automation for generate_handoff (B383 v2) | P2 | fixed | TBD | TBD | - | backlog/B440.md |
-| B439 | test_traversal_speedup_measurement Is a Flaky Hard Timing Gate (plain <= OPTIONAL * 1.05) That Fails Intermittently on Shared CI Runners | P2 | fixed | TBD | TBD | - | backlog/B439.md |
-| B438 | [campy-benchmarks] Mock Client's _mock_constraints Leaks Across Suites in a Combined run_all.py Run, Inflating MemBench's Token Estimate Past Raw Size | P2 | fixed | TBD | TBD | - | backlog/B438.md |
-| B437 | bundle_compiler.py's Schema-Introspection Helpers Always Return False Against the Real Oxigraph Engine — Flagged/Archived/Superseded Content Leaks Into ask()/compile_context() | P0 | fixed | TBD | TBD | - | backlog/B437.md |
-| B436 | [campy-benchmarks] MemBench Reads the Wrong JSON Key for Bundle Token Count — Token Savings % Always 0.0 | P2 | fixed | TBD | TBD | - | backlog/B436.md |
-| B435 | bundle_compiler.py Semantic Stages Have No Lexical Fallback (Paraphrased Queries Fall Below the 0.30 Distance Floor) | P1 | fixed | TBD | TBD | - | backlog/B435.md |
-| B434 | Gated Consolidation Loop Worker Crashes on Every Turn (Queue Tuple Arity Mismatch) | P0 | fixed | TBD | TBD | - | backlog/B434.md |
-| B433 | basal_ganglia.frustration_get_* SPARQL Never Binds ?emb — Avoidance-Cluster Detection Always Finds Zero Clusters | P1 | fixed | TBD | TBD | - | backlog/B433.md |
-| B432 | explore_graph (Live MCP Tool) Is Structurally Broken Against the Shipped Oxigraph Engine | P0 | fixed | TBD | TBD | - | backlog/B432.md |
-| B431 | capability.py's Q1-Q4 SPARQL Bodies Are Non-Functional Stubs (Q1 Is a Live Trust-Tier Access-Control Gap) | P1 | open | TBD | TBD | - | backlog/B431.md |
-| B430 | arc_get_causal_path Was Structurally Broken — DERIVED_FROM_FACT + REQUIRES_ENTITY Never Had a Writer | P1 | fixed | TBD | TBD | - | backlog/B430.md |
-| B429 | Unify Instance-URI Base (/data/ -> /id/) — Fixes Live Phantom-Edge Bug in 4+ Gateway Handlers (B418b) | P1 | fixed | TBD | TBD | - | backlog/B429.md |
-| B428 | Narrow requires-python to 3.12-Only (tree-sitter-languages Has No cp313 Wheel) | P3 | fixed | TBD | TBD | - | backlog/B428.md |
-| B427 | ~41 Test Files Validate Retired Kùzu/Cypher Engine, Not Shipped Oxigraph/SPARQL | P3 | ready | TBD | TBD | - | backlog/B427.md |
-| B426 | Remove Customer Name From the Public Repo — Tree + Git History | P1 | complete | TBD | TBD | - | backlog/B426.md |
-| B425 | 2026-09-11 Re-vet Remediation: Gate arc_* Tools + integration-guide Doc Fixes + Repo Hygiene | P2 | fixed | TBD | TBD | - | backlog/B425.md |
-| B424 | Enforce principal.scopes in route_tool_call (Authorization Was Decorative) | P0 | fixed | TBD | TBD | - | backlog/B424.md |
-| B423 | Unbounded Campy Logs: Rotate activity.log (done) + Cap launchd-Redirected daemon.log (deferred) | P2 | ready | TBD | TBD | - | backlog/B423.md |
-| B422 | arc.link_mechanic_* Handler Cluster Targets Wrong Edge Names + Non-Existent Node Tables — publish_mechanic_summary Would Raise (Latent) | P2 | ready | TBD | TBD | - | backlog/B422.md |
-| B421 | arc.link_entity_moved_by Handler Writes Undeclared Columns (dr/dc) From Non-Existent Node Table (Entity) — MOVED_BY Never Written, perceive_state Degrades | P1 | complete | TBD | TBD | - | backlog/B421.md |
-| B418 | Gateway sparql= Create Path Bypasses Vector Indexing: All Semantic Recall Over Runtime-Written Nodes Returns Empty Post-Cutover | P0 | ready | TBD | TBD | - | backlog/B418.md |
-| B420 | ARC Entity<->Rule/Hypothesis Link Handlers Write Wrong Edge (ANCHORED_TO plain) With Wrong Endpoints — Entity Mapping Impossible | P1 | ready | TBD | TBD | - | backlog/B420.md |
-| B417 | Oxigraph Cutover Strands a Legacy Kùzu brain.db: Daemon Crash-Loops on Cryptic FileExistsError, No In-Place Migration or Guard | P0 | ready | TBD | TBD | - | backlog/B417.md |
-| B419 | B412 Regression Guard Recursively Scans .claude/worktrees/, Failing on Sibling Agents' Checkouts | P2 | ready | TBD | TBD | - | backlog/B419.md |
 | B412 | The 24 Read-Path Schema Violations: Queries That Silently Return Nothing | P0 | ready | TBD | TBD | - | backlog/B412.md |
 | B414 | Silent-Duplicate Guard + Mechanical Card-Number Allocation | P0 | proposed | TBD | TBD | - | backlog/B414.md |
 | B415 | Make kpi_monitor.py Actually Measure | P0 | complete | TBD | TBD | - | backlog/B415.md |
+| B417 | Oxigraph Cutover Strands a Legacy Kùzu `brain.db`: Daemon Crash-Loops on a Cryptic `FileExistsError`, No In-Place Migration or Guard | P0 | complete — all 5 items fixed and verified against real production data | TBD | TBD | - | backlog/B417.md |
+| B418 | Gateway `sparql=` Create Path Bypasses Vector Indexing: All Semantic Recall Over Runtime-Written Nodes Returns Empty Post-Cutover | P0 | B418a implemented (fix landed); B418b DONE — see B429 | TBD | TBD | - | backlog/B418.md |
+| B424 | Enforce `principal.scopes` in `route_tool_call` (Authorization Was Decorative) | P0 | fixed (this PR) | TBD | TBD | - | backlog/B424.md |
+| B434 | Gated Consolidation Loop Worker Crashes on Every Turn (Queue Tuple Arity Mismatch) | P0 | fixed — merged via PR #230 (2026-09-20) | TBD | TBD | - | backlog/B434.md |
+| B437 | bundle_compiler.py's Schema-Introspection Helpers Always Return False Against the Real Oxigraph Engine — Flagged/Archived/Superseded Content Leaks Into ask()/compile_context() | P0 | fixed — PR #232 (2026-09-21) | TBD | TBD | - | backlog/B437.md |
+| B447 | Gated Consolidation Loop Intermittently Stalls for 90+ Minutes on Unpredictable Messages | P0 | fixed (2026-09-27 — root cause found and fixed, see completion notes) | TBD | TBD | - | backlog/B447.md |
+| B449 | campy.adapters.mcp_server Uses a 2-6s "Implicit Background" Timeout for All External Tool Calls — the Real Reason Every External Benchmark Scores 0% | P0 | fixed (2026-09-23 — see completion notes) | TBD | TBD | - | backlog/B449.md |
+| B450 | Benchmark Harness Could Silently Turn a Dead/Offline Daemon Into Fake Scores | P0 | fixed (2026-09-23, in the sibling `campy-benchmarks` repo) | TBD | TBD | - | backlog/B450.md |
+| B451 | CO_OCCURS_WITH Upsert Minted a Fresh Reifier Per Solution and Doubled on Every Re-Write — the Daemon Memory Blowup | P0 | fixed (2026-09-23, live store cleaned) | TBD | TBD | - | backlog/B451.md |
 | B1 | `sidequests setup` CLI | P1 | complete | TBD | TBD | backlog/plans/B-1-setup-cli.md | backlog/B1.md |
 | B2 | `.mcpb` Bundle (One-Click Claude Desktop Install) | P1 | complete | TBD | TBD | backlog/plans/B-2-cowork-plugin.md | backlog/B2.md |
 | B3 | ChatGPT Desktop SSE Endpoint | P1 | complete | TBD | TBD | backlog/plans/B-3-chatgpt-sse.md | backlog/B3.md |
@@ -202,14 +150,38 @@ Generated from Backlog_Archive032726.md on 2026-03-27.
 | B365 | Reconcile the Two Divergent BrainDaemon Implementations | P1 | complete | TBD | TBD | - | backlog/B365.md |
 | B373 | `_resurrect_archived` Blocks the Event Loop for Minutes Under Real Load (B371's Missing Live Stack Trace) | P1 | complete | TBD | TBD | - | backlog/B373.md |
 | B375 | Pre-Warmed Selective Activation for Anticipatory Retrieval (Cocktail Party Engine) | P1 | complete | TBD | TBD | backlog/plans/B-375-prewarmed-selective-activation.md | backlog/B375.md |
-| B381 | Decision-Grade Multi-Model Ask-Eval & Agent Memory Benchmark Suite | P1 | mostly complete — merged #152/#195, one item (64+ cloud-provider questions) deliberately deferred | TBD | TBD | backlog/plans/B-381-decision-grade-ask-eval.md | backlog/B381.md |
-| B382 | Dynamic Phase-Aware Model Router: Graph-Guided Local vs. Cloud Dispatch ("The Missing Middle") | P1 | fixed | TBD | TBD | backlog/plans/B-382-phase-aware-model-router.md | backlog/B382.md |
-| B383 | Automated Model Handoff Generator: Zero-Amnesia Model Swapping | P1 | fixed | TBD | TBD | backlog/plans/B-383-automated-model-handoff.md | backlog/B383.md |
+| B381 | Decision-Grade Multi-Model Ask-Eval & Agent Memory Benchmark Suite | P1 | mostly complete — merged via PR #152 (2026-09-04), followed by B415/B416 | TBD | TBD | backlog/plans/B-381-decision-grade-ask-eval.md | backlog/B381.md |
+| B382 | Dynamic Phase-Aware Model Router: Graph-Guided Local vs. Cloud Dispatch ("The Missing Middle") | P1 | fixed — PR #236 (2026-09-21) | TBD | TBD | backlog/plans/B-382-phase-aware-model-router.md | backlog/B382.md |
+| B383 | Automated Model Handoff Generator: Zero-Amnesia Model Swapping | P1 | fixed — PR #237 (2026-09-21) | TBD | TBD | backlog/plans/B-383-automated-model-handoff.md | backlog/B383.md |
 | B401 | Measure the Value of the spaCy Step Before Replacing It | P1 | blocked (needs B400 merged) | TBD | TBD | - | backlog/B401.md |
 | B402 | Open Research Questions Section in ARCHITECTURE.md | P1 | complete | TBD | TBD | backlog/plans/B-402-architecture-research-section.md | backlog/B402.md |
 | B410 | Explicit Status Writes: Guaranteed-Written Status and the Cheap Filter Form | P1 | complete | TBD | TBD | - | backlog/B410.md |
-| B413 | Re-triage the Write-Path Schema Violations: "Guarded" Was a Kùzu Premise — but Unguarded ≠ Broken (0 broken / 3 inert / 27 unreachable) | P1 | complete — schema conformance ratchet 32 -> 1 | TBD | TBD | - | backlog/B413.md |
+| B413 | Re-triage the Write-Path Schema Violations: "Guarded" Was a Kùzu Premise — but Unguarded ≠ Broken (0 broken / 3 inert / 27 unreachable) | P1 | complete (2026-09-18). Implemented all 4 scoped items: deleted the 27 | TBD | TBD | - | backlog/B413.md |
 | B416 | Detect Local Environment Drift From Declared Dependencies | P1 | complete | TBD | TBD | - | backlog/B416.md |
+| B420 | ARC Entity↔Rule/Hypothesis Link Handlers Write the Wrong Edge (`ANCHORED_TO` plain) With Wrong Endpoints — Entity Mapping Is Structurally Impossible | P1 | fix landed (this PR); guard-at-test-time follow-on optional | TBD | TBD | - | backlog/B420.md |
+| B421 | `arc.link_entity_moved_by` Handler Writes Undeclared Columns (`dr`/`dc`) From a Non-Existent Node Table (`Entity`) — MOVED_BY Never Written, `arc_perceive_state` Degrades | P1 | fixed and merged (#200, a8cf22d) — card status was stale, corrected 2026-09-14 | TBD | TBD | - | backlog/B421.md |
+| B426 | Remove Customer (the platform) Name From the Public Repo — Tree + Git History | P1 | complete (main history rewritten + 41 merged branches deleted, 2026-09-12) | TBD | TBD | - | backlog/B426.md |
+| B429 | Unify Instance-URI Base (`/data/` -> `/id/`) — Fixes a Live Phantom-Edge Bug in 4+ Gateway Handlers (B418b) | P1 | fixed (this PR) | TBD | TBD | - | backlog/B429.md |
+| B430 | `arc_get_causal_path` Was Structurally Incapable of Ever Returning `path_exists: True` — `DERIVED_FROM_FACT` + `REQUIRES_ENTITY` Never Had a Writer | P1 | fixed (this PR) | TBD | TBD | - | backlog/B430.md |
+| B435 | bundle_compiler.py Semantic Stages Have No Lexical Fallback (Paraphrased Queries Fall Below the 0.30 Distance Floor) | P1 | fixed — PR #232 (2026-09-21) | TBD | TBD | - | backlog/B435.md |
+| B446 | Re-Run the External Benchmark Suite Post-Cutover — No "After" Numbers Exist Anywhere | P1 | fixed (2026-09-23 — first valid run: post_cutover_live_v4.json, see completion notes round 3) | TBD | TBD | - | backlog/B446.md |
+| B452 | FootprintWatchdog Did Not Catch a 43 GB Blowup (vmmap Times Out; Thresholds Too Slow) | P1 | fixed (2026-09-27) | TBD | TBD | - | backlog/B452.md |
+| B454 | Retrieval/Consolidation Quality: Benchmark Facts Are Stored But Not Retrievable via ask/compile_context | P1 | fixed (2026-09-24 — see completion notes) | TBD | TBD | - | backlog/B454.md |
+| B456 | CAMPY_HOME: Fully Isolated Runtime Dir (Benchmarks Must Not Use the Personal Store) | P1 | fixed (2026-09-28) | TBD | TBD | - | backlog/B456.md |
+| B457 | HTTP REST and Dashboard Routes Ignore the Caller's Workspace (Cross-Tenant Access in Multi-Tenant Mode) | P1 | fixed (2026-09-29 — see completion notes) | TBD | TBD | - | backlog/B457.md |
+| B458 | current_truth: Exact Identifier Match Loses to Near-Identical Notes (RRF Fusion) | P1 | fixed (2026-09-30; reopened the same day when the real-model rerun still failed, fixed again -- see "Round 2"; confirmed on the real model, all criteria met) | TBD | TBD | - | backlog/B458.md |
+| B459 | Conversation Evidence Drops the Statements That Supersede the One It Found | P1 | fixed (2026-10-03; confirmed on the real model 2026-10-04, all criteria met) | TBD | TBD | - | backlog/B459.md |
+| B460 | Relation Extraction Names the Retired Value as the Winner | P1 | fixed (2026-10-04; confirmed on the real model the same day, all criteria met) | TBD | TBD | - | backlog/B460.md |
+| B463 | ask Can't Reach the Current Value When the Question Uses a Category Word | P1 | complete (2026-10-05; real-model confirmed) | TBD | TBD | - | backlog/B463.md |
+| B464 | Stated Values Never Become Concepts, So No Supersession Edge Can Link Them | P1 | complete (2026-10-05; real-model confirmed) | TBD | TBD | - | backlog/B464.md |
+| B465 | Repair Supersession Edges Written Backwards Before B460 | P1 | complete; real-store confirmation done on a copy of `/tmp/diag-store` | TBD | TBD | - | backlog/B465.md |
+| B466 | Step 1b Misses "Replace X with Y" and "X Is Deprecated ... Migrate to Y" | P1 | complete (2026-10-05; real-model confirmed) | TBD | TBD | - | backlog/B466.md |
+| B468 | Consolidation Loop LLM Steps Freeze the Daemon | P1 | fixed (2026-10-06); real-model confirmed (LongMemEval R10b, 35/35 questions, no offline) | TBD | TBD | - | backlog/B468.md |
+| B472 | Source-Grounded Observations: Capture Who Did What, When, With Evidence | P1 | Phases 1 and 2 implemented (2026-10-09; measurement pending: R21 for Phase 1, R22 for Phase 2). Phase 3a (schema and write API, no behaviour change) implemented 2026-10-10. Phase 3b (Observation worker with a per-turn LLM route, off by default) implemented 2026-10-10, awaiting a T2 run (flag on vs off) before it is enabled anywhere. Phase 0 store audit queued as R20 on engramist/hippocampy#278 | TBD | TBD | backlog/plans/B-472-phase3-observations.md | backlog/B472.md |
+| B473 | Relation Noise on Chat: Invented Engineering Relations and Bare Endpoint Concepts | P1 | implemented (2026-10-10; measurement pending) | TBD | TBD | - | backlog/B473.md |
+| B580 | A text parameter that starts with "http(s)://" is bound as an IRI, so capture fails on a turn that begins with a URL | P1 | done (2026-11-20) | TBD | TBD | - | backlog/B580.md |
+| B581 | 3-State Deterministic check_answerable Signal for current_truth, memory_decision, and ask (#609) | P1 | ready | TBD | TBD | - | backlog/B581.md |
+| B582 | Preserve Human-Certified Nodes and Flag Conflicting Newer Evidence (#610) | P1 | ready | TBD | TBD | - | backlog/B582.md |
 | B4 | Publish to PyPI | P2 | complete | TBD | TBD | backlog/plans/B-4-pypi-publish.md | backlog/B4.md |
 | B5 | Smithery Listing | P2 | complete | TBD | TBD | backlog/plans/B-5-smithery-listing.md | backlog/B5.md |
 | B224 | Wiki Projection Drift Guard and Obsidian Hygiene | P2 | complete | TBD | TBD | backlog/plans/B-224-wiki-projection-drift-guard.md | backlog/B224.md |
@@ -249,6 +221,37 @@ Generated from Backlog_Archive032726.md on 2026-03-27.
 | B378 | Ambient Operator Presence: Desktop Menu-Bar / Tray Companion | P2 | ready | TBD | TBD | - | backlog/B378.md |
 | B379 | Align Campy Web Landing Page and Marketing Copy with Live Engine Architecture | P2 | ready | TBD | TBD | - | backlog/B379.md |
 | B409 | test_daemon_script_worktree_resolution.py cannot pass from a worktree | P2 | complete | TBD | TBD | - | backlog/B409.md |
+| B419 | B412 Regression Guard Recursively Scans `.claude/worktrees/`, Failing on Sibling Agents' Checkouts | P2 | fixed (this PR) | TBD | TBD | - | backlog/B419.md |
+| B422 | Whole `arc.link_mechanic_*` Handler Cluster Targets Wrong Edge Names + Non-Existent Node Tables — `publish_mechanic_summary` Would Raise on Every Link (Latent) | P2 | guard + 5 handler fixes implemented (this PR) | TBD | TBD | - | backlog/B422.md |
+| B423 | Unbounded Campy Logs: Rotate `activity.log` (done) and Cap the launchd-Redirected `daemon.log` (deferred) | P2 | activity.log fixed (#202); daemon.log fixed (this PR) | TBD | TBD | - | backlog/B423.md |
+| B425 | 2026-09-11 Re-vet Remediation Batch: Gate `arc_*` Tools, Fix integration-guide Docs, Repo Hygiene | P2 | fixed (this PR) | TBD | TBD | - | backlog/B425.md |
+| B436 | [campy-benchmarks] MemBench Reads the Wrong JSON Key for Bundle Token Count — Token Savings % Always 0.0 | P2 | fixed (2026-09-21) | TBD | TBD | - | backlog/B436.md |
+| B438 | [campy-benchmarks] Mock Client's _mock_constraints Leaks Across Suites in a Combined run_all.py Run, Inflating MemBench's Token Estimate Past Raw Size | P2 | fixed (2026-09-21) | TBD | TBD | - | backlog/B438.md |
+| B439 | test_traversal_speedup_measurement Is a Flaky Hard Timing Gate (plain <= OPTIONAL * 1.05) That Fails Intermittently on Shared CI Runners | P2 | fixed — this PR (2026-09-21) | TBD | TBD | - | backlog/B439.md |
+| B440 | SessionEnd Hook Automation for generate_handoff (B383 v2) | P2 | fixed (2026-09-22, Claude Code only — see completion notes for Codex/Gemini) | TBD | TBD | - | backlog/B440.md |
+| B441 | Hook Wrappers Silently Degrade With Zero Diagnostics When the Resolved `campy` Binary Is Broken/Stale | P2 | ready | TBD | TBD | - | backlog/B441.md |
+| B442 | adapters/claude_code/hooks/*.sh Scripts Are Copied But Never Registered — Dead Code | P2 | ready | TBD | TBD | - | backlog/B442.md |
+| B443 | Codex SessionEnd Hook Support for generate_handoff (B383/B440 v3) | P2 | ready | TBD | TBD | - | backlog/B443.md |
+| B444 | Definition-of-Done Tracking for Plans (generate_handoff v2) | P2 | ready | TBD | TBD | - | backlog/B444.md |
+| B445 | Real Cloud Dispatch: Let Campy Actually Call the Model route_task Recommends | P2 | ready | TBD | TBD | - | backlog/B445.md |
+| B448 | campy-benchmarks Harness Calls a `run_sweep` MCP Tool That Has Never Existed | P2 | fixed (2026-09-23 -- see completion notes) | TBD | TBD | - | backlog/B448.md |
+| B453 | Daemon Cold Start Takes 4-7 Minutes (Store Open + Gist-Centroid Recompute Every Start) | P2 | fixed (2026-09-27 — resolved as a side effect of B451, see completion notes) | TBD | TBD | - | backlog/B453.md |
+| B455 | Running the Test Suite Kills the Developer's Live Daemon | P2 | fixed (2026-09-24) | TBD | TBD | - | backlog/B455.md |
+| B467 | Benchmark Data Leaked Into the Personal Store | P2 | fixed in the sandbox (2026-10-05); personal-store run pending (the user's decision) | TBD | TBD | - | backlog/B467.md |
+| B469 | Retire the Kùzu Leftovers: Tests and Cypher That Production Never Runs | P2 | ready (filed 2026-10-05) | TBD | TBD | - | backlog/B469.md |
+| B470 | Common Query Words Must Not Double-Count Every Vector Hit in the Conversation Stage | P2 | complete (filed and fixed 2026-10-06; benchmark-confirmed 2026-10-07) | TBD | TBD | - | backlog/B470.md |
+| B471 | Recall of What the Assistant Said: the Conversation Stage Drops Every Assistant Turn | P2 | complete, option (b) (implemented 2026-10-06; benchmark-confirmed 2026-10-07) | TBD | TBD | - | backlog/B471.md |
+| B474 | Conversation Evidence in Rank Order, Not Oldest-First (M1.1) | P2 | complete (2026-10-10; merged as an opt-in flag, default "time" — see Code gate) | TBD | TBD | - | backlog/B474.md |
+| B475 | Answer Prompt: Cite or Abstain (M1.3) | P2 | complete (2026-10-10; R33 gate passed on dev — DMR 0.52 -> 0.60, LoCoMo-10 adversarial 0/12 -> 3/12; held-out check pending R30) | TBD | TBD | - | backlog/B475.md |
+| B482 | Conversation Stage Token-Budget Mode | P2 | complete (2026-10-13; on by default: budget 3500, fit_all. Gate R48/R49: DMR 59 gained / 30 lost over 299 questions on three splits, McNemar p ~ 0.003) | TBD | TBD | - | backlog/B482.md |
+| B484 | Time Normalisation at Capture (M4.2) | P2 | implemented (flag-free; gate pending: LoCoMo temporal categories via replay with the backfill) | TBD | TBD | - | backlog/B484.md |
+| B487 | Neighbour Expansion in the Conversation Stage | P2 | implemented (off by default; gate pending: LoCoMo-10 replay, held-out conv-30 + dev, McNemar) | TBD | TBD | - | backlog/B487.md |
+| B488 | An Archived Message Can Keep a Stale `archived=false` | P2 | complete (2026-10-19; found while building B487) | TBD | TBD | - | backlog/B488.md |
+| B577 | current_truth soft-fails with "Invalid control character" JSON errors | P2 | open | TBD | TBD | - | backlog/B577.md |
+| B579 | The personal daemon ignores ~/.campy/config.toml (the repo's campy.toml wins) | P2 | open | TBD | TBD | - | backlog/B579.md |
+| B583 | Deterministic Pass-2 SPARQL Bridge-Entity Expansion in compile_context / ask (#611) | P2 | ready | TBD | TBD | - | backlog/B583.md |
+| B584 | Isolated Tier-1 Provisional Graph for Zero-LLM Sub-Second Recency Recall (#612) | P2 | ready | TBD | TBD | - | backlog/B584.md |
+| B585 | Brain-Region Architectural Ablation Study (Year-Plan Claim Test) (#613) | P2 | ready | TBD | TBD | - | backlog/B585.md |
 | B6 | Claude Desktop Adapter (Full) | P3 | complete | TBD | TBD | backlog/plans/B-6-claude-desktop-adapter.md | backlog/B6.md |
 | B7 | ChatGPT Desktop Adapter (Stub → Full) | P3 | complete | TBD | TBD | backlog/plans/B-7-chatgpt-desktop-adapter.md | backlog/B7.md |
 | B8 | Gemini CLI Adapter — DONE | P3 | complete | TBD | TBD | - | backlog/B8.md |
@@ -268,6 +271,9 @@ Generated from Backlog_Archive032726.md on 2026-03-27.
 | B369 | Implement `arc_start_or_resume_thread` Server-Side (ARC_AGI Client Calls It, Degrades Gracefully Today) | P3 | mostly complete — the one tool asked for is done; the other 3 tools from the full design spec are deliberately out of scope | TBD | TBD | - | backlog/B369.md |
 | B370 | tests/test_schema.py Can Poison sys.modules["kuzu"] for the Rest of the Session | P3 | ready | TBD | TBD | - | backlog/B370.md |
 | B372 | Persist Disappeared Entities in `arc_perceive_state` (ARC_AGI Now Sends `disappeared_entities`) | P3 | complete | TBD | TBD | - | backlog/B372.md |
+| B427 | ~41 Test Files Validate the Retired Kùzu/Cypher Engine, Not the Shipped Oxigraph/SPARQL Engine | P3 | ready (deprioritized — see Correction below) | TBD | TBD | - | backlog/B427.md |
+| B428 | Narrow `requires-python` to 3.12-Only — 3.13 Was a False Advertised Claim | P3 | fixed (this PR) | TBD | TBD | - | backlog/B428.md |
+| B478 | Conversation De-dup Merges Identical Text From Different Speakers | P3 | implemented (2026-10-10; read path, gate pending) | TBD | TBD | - | backlog/B478.md |
 | B9 | `tests/test_adapters.py` — ✅ DONE (2026-03-24) | P4 | complete | TBD | TBD | - | backlog/B9.md |
 | B356 | KuzuDB Buffer Pool Bounding (Deferred, Future-Proofing Only) | P4 | deferred — not blocking, not scheduled. Revisit only per the trigger condition below. | TBD | TBD | - | backlog/B356.md |
 | B357 | Backlog Tracker Ignores Each Card's Own Priority Line (Shows P99 for Most Recent Cards) | P4 | done — fixed in `scripts/rebuild_backlog_tracker.sh` (2026-08-22). Priority now read directly | TBD | TBD | - | backlog/B357.md |
@@ -286,11 +292,11 @@ Generated from Backlog_Archive032726.md on 2026-03-27.
 | B24 | OpenClaw Extension: Missing `memory_search`, `memory_get` Core Tool Aliases — ✅ DONE (2026-03-26) | P7 | complete | TBD | TBD | - | backlog/B24.md |
 | B25 | OpenClaw Installer: `sidequests setup --target openclaw` — ✅ DONE (2026-03-26) | P7 | complete | TBD | TBD | - | backlog/B25.md |
 | B26 | Document: OpenClaw Standalone Install Guide — ✅ DONE (2026-03-26) | P7 | complete | TBD | TBD | - | backlog/B26.md |
-| B27 | Extension: Passive Ingestion Event API Validation | P7 | complete | TBD | TBD | - | backlog/B27.md |
+| B27 | Extension: Passive Ingestion Event API Validation | P7 | complete | TBD | TBD | backlog/plans/B-27-openclaw-passive-ingestion-validation.md | backlog/B27.md |
 | B28 | CRITICAL: `api.registerTool()` Does Not Surface Tools to Agent Sessions — ✅ FIXED (2026-03-22) | P7 | complete | TBD | TBD | backlog/plans/B28-tool-binding-fix.md | backlog/B28.md |
 | B41 | OpenClaw Integration: Ensure Brain Daemon Auto-Starts with Gateway Sessions — ✅ DONE (2026-03-27) | P7 | complete | TBD | TBD | - | backlog/B41.md |
 | B61 | OpenClaw Extension: Tools Not Surfaced to Agent Without Manual Config | P7 | complete (2026-03-28) | TBD | TBD | backlog/plans/B-61-openclaw-tools-surfacing.md | backlog/B61.md |
-| B29 | TEST CASE: Cross-Session Context Awareness | P8 | complete | TBD | TBD | - | backlog/B29.md |
+| B29 | TEST CASE: Cross-Session Context Awareness | P8 | complete | TBD | TBD | backlog/plans/B-29-cross-session-recall-test.md | backlog/B29.md |
 | B30 | Agent System Prompt: "Check the Brain First" — ✅ DONE (2026-03-22) | P8 | complete | TBD | TBD | - | backlog/B30.md |
 | B31 | Improvement: Recall Ranking Needs Recency Factor | P8 | complete | TBD | TBD | - | backlog/B31.md |
 | B32 | Bug: Zero Edges in Knowledge Graph — ✅ FIXED (2026-03-22) | P8 | complete | TBD | TBD | - | backlog/B32.md |
@@ -298,29 +304,20 @@ Generated from Backlog_Archive032726.md on 2026-03-27.
 | B34 | Bug: Junk Entities Still Leaking | P8 | complete | TBD | TBD | - | backlog/B34.md |
 | B35 | Bug: `set_quest` Fails with Kuzu Schema Error — ✅ FIXED (2026-03-27) | P8 | complete | TBD | TBD | - | backlog/B35.md |
 | B36 | Audit All Adapters/Plugins for Streamable HTTP Transport | P8 | complete | TBD | TBD | - | backlog/B36.md |
-| B42 | Document Concept→Artifact Retrieval Contract | P9 | complete | TBD | TBD | backlog/plans/B42-p0-bringup-hardening.md | backlog/B42.md |
+| B42 | Document Concept→Artifact Retrieval Contract | P9 | complete | TBD | TBD | backlog/plans/B-42-retrieval-contract-doc.md, backlog/plans/B42-p0-bringup-hardening.md | backlog/B42.md |
 | B43 | Extend `ESTABLISHED_IN` Provenance to Requirement and ActionItem — ✅ DONE (2026-03-22) | P9 | complete | TBD | TBD | - | backlog/B43.md |
 | B44 | Token Efficiency as a Side Effect (Not a Feature) — ✅ DONE (2026-03-28) | P10 | complete | TBD | TBD | backlog/plans/B-44-token-efficiency-side-effect.md | backlog/B44.md |
 | B45 | Token Efficiency Measurement & Visualization | P10 | complete | TBD | TBD | backlog/plans/B-45-token-visualization.md | backlog/B45.md |
-| B46 | Benchmark Source Verification + Dataset Pinning | P11 | complete (2026-03-28) | TBD | TBD | - | backlog/B46.md |
+| B46 | Benchmark Source Verification + Dataset Pinning | P11 | complete (2026-03-28) | TBD | TBD | backlog/plans/B-46-benchmark-source-verification.md | backlog/B46.md |
 | B47 | Local Benchmark Runner Infrastructure (Unified Harness) | P11 | complete (2026-03-28) | TBD | TBD | backlog/plans/B-47-benchmark-infrastructure.md | backlog/B47.md |
 | B48 | SideQuests A/B Evaluation Contract (Protocol-Correct) | P11 | complete (2026-03-28) | TBD | TBD | backlog/plans/B-48-ab-contract.md | backlog/B48.md |
-| B488 | An Archived Message Can Keep a Stale `archived=false` | P2 | complete (2026-10-19) | TBD | TBD | - | backlog/B488.md |
-| B490 | Agent Rules Files Still Name KuzuDB as the Store | P2 | complete | TBD | TBD | - | backlog/B490.md |
-| B491 | Gate Results Must Record What the Model Received | P2 | open | TBD | TBD | - | backlog/B491.md |
-| B492 | Model-Derived Memories Enter as Candidates, Then Get Promoted | P2 | open | TBD | TBD | - | backlog/B492.md |
-| B493 | ARCHITECTURE.md and Code Docstrings Still Describe Kùzu as the Store | P3 | open | TBD | TBD | - | backlog/B493.md |
-| B494 | LLM calls have no output-length cap; a runaway generation hangs ask for ~12 minutes | P2 | in review | TBD | TBD | - | backlog/B494.md |
-| B495 | Principles and drift controls for coding agents | P2 | complete (2026-10-20) | TBD | TBD | - | backlog/B495.md |
-| B496 | Relation extraction writes a replacement for negated and person "swap" sentences | P2 | complete (2026-10-20) | TBD | TBD | - | backlog/B496.md |
-| B497 | Principles Load Into Every Agent's Context, Not Behind a Pointer | P1 | complete (2026-10-20) | TBD | TBD | - | backlog/B497.md |
 | B49 | SWE-CI Evaluation Card (Maintainability Under Evolution) | P11 | complete (2026-03-28) | TBD | TBD | backlog/plans/B-49-swe-ci-eval.md | backlog/B49.md |
 | B50 | LoCoBench Evaluation Card (Long-Context Degradation) | P11 | complete (2026-03-28) | TBD | TBD | backlog/plans/B-50-longcontext-eval.md | backlog/B50.md |
 | B51 | AMA-Bench + MemoryArena Card (Causality and Interdependent State) | P11 | complete (2026-03-28) | TBD | TBD | backlog/plans/B-51-ama-bench-eval.md | backlog/B51.md |
 | B52 | Autonomous Research Simulation Harness (Hypothesis Regression Rate) | P11 | complete (2026-03-28) | TBD | TBD | backlog/plans/B-52-research-sim.md | backlog/B52.md |
 | B53 | Benchmark Report Pack + Go/No-Go Thresholds | P11 | complete (2026-03-28) | TBD | TBD | backlog/plans/B-53-benchmark-report.md | backlog/B53.md |
 | BacklogRules | # Lessons Learned: Backlog Execution and Delegation Protocol | P99 | Last updated: 2026-03-28 | TBD | TBD | - | backlog/BacklogRules.md |
-| B62 | Triage and Execute B-memory Improvements Report | P99 | complete | TBD | TBD | - | backlog/B62.md |
+| B62 | Triage and Execute B-memory Improvements Report | P99 | complete | TBD | TBD | backlog/plans/B-62-triage-memory-improvements.md | backlog/B62.md |
 | B63 | Consolidation Loop for Non-Git Sessions | P99 | complete (2026-03-28) | TBD | TBD | backlog/plans/B-63-consolidation-loop-nonGIT.md | backlog/B63.md |
 | B64 | Bug: Message Count Shows 0 in Stats | P99 | complete (2026-03-28) | TBD | TBD | backlog/plans/B-64-message-count-bug.md | backlog/B64.md |
 | B65 | Register Missing Tools in OpenClaw Extension | P99 | complete (2026-03-28) | TBD | TBD | backlog/plans/B-65-openclaw-missing-tool-aliases.md | backlog/B65.md |
@@ -358,13 +355,94 @@ Generated from Backlog_Archive032726.md on 2026-03-27.
 | B196 | # B196: Internal Consistency Audit — Graph-Wide Contradiction Detection | P99 | **Status**: complete (2026-04-09) | TBD | TBD | backlog/plans/B-196-consistency-audit.md | backlog/B196.md |
 | B292-HANDOFF-2026-07-13 | # B292 Handoff - 2026-07-13 | P99 | ## Provenance | TBD | TBD | - | backlog/B292-HANDOFF-2026-07-13.md |
 | B322 | Learned Change Coupling and Conflict Forecast | P99 | deferred | TBD | TBD | - | backlog/B322.md |
-| B564 | B564: capture writes the roles of an event fact (action, with, place) | P1 | **Status**: implemented behind `[observations] roles`, gate pending (2026-11-10) | TBD | TBD | learnings/step1-capture-roles.md | backlog/B564.md |
+| B431 | # B431 — capability.py's Q1-Q4 SPARQL bodies are non-functional stubs | P99 | **Status:** Open | TBD | TBD | - | backlog/B431.md |
+| B432 | # B432 — `explore_graph` (Live MCP Tool) Is Structurally Broken Against the Shipped Oxigraph Engine | P99 | **Status:** Fixed (2026-09-16) | TBD | TBD | - | backlog/B432.md |
+| B433 | # B433 — `basal_ganglia.frustration_get_*` SPARQL Never Returns an Embedding, So Avoidance-Cluster Detection Always Finds Zero Clusters | P99 | **Status:** Fixed (2026-09-17) | TBD | TBD | - | backlog/B433.md |
+| B490 | # B490: Agent rules files still name KuzuDB as the store | P99 | **Status:** complete (2026-10-19) · **Found:** 2026-10-19, in passing (e2e lead) | TBD | TBD | - | backlog/B490.md |
+| B491 | # B491: Gate results must record what the model received | P99 | **Status:** open · **Found:** 2026-10-19 (e2e lead) · **Repo:** campy-benchmarks (`diag_answer_replay.py`, `eval_gate.py`) | TBD | TBD | - | backlog/B491.md |
+| B492 | # B492: Model-derived memories enter as candidates, then get promoted | P99 | **Status:** open · **Found:** 2026-10-19 (e2e lead) | TBD | TBD | - | backlog/B492.md |
+| B493 | # B493: ARCHITECTURE.md and code docstrings still describe Kùzu as the store | P99 | **Status:** open · **Found:** 2026-10-19 while fixing B490 | TBD | TBD | - | backlog/B493.md |
+| B494 | # B494: LLM calls have no output-length cap; a runaway generation hangs ask for ~12 minutes | P99 | **Status:** in review · **Found:** 2026-10-19 during benchmark replays | TBD | TBD | - | backlog/B494.md |
+| B495 | # B495: Principles and drift controls for coding agents | P99 | **Status:** complete (2026-10-20)· **Found:** 2026-10-20 | TBD | TBD | - | backlog/B495.md |
+| B496 | # B496: Relation extraction writes a replacement for negated and person "swap" sentences | P99 | **Status:** complete (2026-10-20) (2026-10-20) · **Found:** 2026-10-20 | TBD | TBD | - | backlog/B496.md |
+| B497 | # B497: Principles load into every agent's context, not behind a pointer | P99 | **Status:** complete (2026-10-20) · **Found:** 2026-10-20 (owner review of B495) | TBD | TBD | - | backlog/B497.md |
+| B500 | # B500: Upgrade pillow past the 12.3.0 CVEs (transitive via fastembed) | P99 | **Status:** complete (2026-10-24, resolved by B512) · **Investigated:** 2026-10-21 · **Found:** 2026-10-21 (security advisory comment on PR #341) | TBD | TBD | - | backlog/B500.md |
+| B506 | # B506: Observation extractor stringifies dict-shaped objects | P99 | **Status:** complete · **Found:** 2026-10-21 (B499 follow-up, R72 store analysis) | TBD | TBD | - | backlog/B506.md |
+| B507 | # B507: SHACL shapes for Observation/Concept, a rule gate on extracted claims, a graph structure report | P99 | **Status:** open (PR pending gate) · **Step 1 of 3** in the graph-structure plan (1 SHACL, 2 SKOS vocabulary, 3 OWL typed properties) | TBD | TBD | - | backlog/B507.md |
+| B508 | # B508: SKOS vocabulary for kinds — consolidation, instance-of vs broader (flag, default off) | P99 | **Status:** open (PR pending gate) · **Step 2 of 3** in the graph-structure plan (1 SHACL, 2 SKOS vocabulary, 3 OWL typed properties). Stacked on B504 and merges B507. | TBD | TBD | - | backlog/B508.md |
+| B509 | # B509: OWL attribute properties — functional properties drive supersession (flag, default off) | P99 | **Status:** open (PR pending gate) · **Step 3 of 3** in the graph-structure plan (1 SHACL, 2 SKOS vocabulary, 3 OWL typed properties). Stacked on B508; merges B506 (object render) and the B499 supersession writer. | TBD | TBD | - | backlog/B509.md |
+| B511 | # B511: attribute facts reach OWL properties — structured attribute field + rule fallbacks (under CAMPY_OWL_PROPERTIES) | P99 | **Status:** open (PR pending gate) · Follows B509. Same flag, default off; flag off is unchanged. | TBD | TBD | - | backlog/B511.md |
+| B512 | # B512: run all-MiniLM-L6-v2 with ONNX Runtime directly, drop fastembed (and pillow's 37 CVEs) | P99 | **Status:** complete (2026-10-24) · **Principle:** 6 (measure correctly before believing) · **Resolves:** B500 | TBD | TBD | - | backlog/B512.md |
+| B513 | # B513: ONNX embedding batches grow the footprint to about 1.2 GB (arena + wide padding) | P99 | **Status:** ready · **Found:** 2026-10-24, while measuring B512 (not caused by it) | TBD | TBD | - | backlog/B513.md |
+| B514 | # B514: turn on B501 and the graph-structure write path by default (walk off), plus the SHACL gate | P99 | **Status:** done · **Principle:** 1, 2, 3, 7 (ship behind a flag, gate it, then flip the default) | TBD | TBD | - | backlog/B514.md |
+| B515 | # B515: pin preshed below 3.0.14 | P99 | **Status:** Done | TBD | TBD | - | backlog/B515.md |
+| B516 | # B516: campy-graph skill — compute answers by graph query, anchored on the subject | P99 | **Status:** Done | TBD | TBD | - | backlog/B516.md |
+| B517 | # B517: principles say the graph computes answers, and subjects are the backbone | P99 | **Status:** Done | TBD | TBD | - | backlog/B517.md |
+| B518 | # B518: CI requires a Graph design section and rejects new write-only graph terms | P99 | **Status:** Done | TBD | TBD | - | backlog/B518.md |
+| B519 | # B519: settle the three standing security-advisory findings | P99 | **Status:** Done | TBD | TBD | - | backlog/B519.md |
+| B520 | # B520: a gate must hold enough of its lever's target questions | P99 | **Status:** Done | TBD | TBD | - | backlog/B520.md |
+| B521 | # B521: the drift report measures outcomes, not paperwork | P99 | **Status:** Done | TBD | TBD | - | backlog/B521.md |
+| B522 | # B522: Observations record subject and object roles as typed edges | P99 | **Status:** Open — gate pending (R101 vs R100 on conv-42,conv-43,conv-47) | TBD | TBD | - | backlog/B522.md |
+| B523 | # B523: Ownership decided by a first-person possession rule, not by the extractor's verb | P99 | **Status:** Open — gate pending (R102 vs R101 on conv-42,conv-43,conv-47) | TBD | TBD | - | backlog/B523.md |
+| B524 | # B524: Count and list questions answered by a subject-anchored graph query | P99 | **Status:** Open — gate pending (R102 vs R100 on conv-42,conv-43,conv-47) | TBD | TBD | - | backlog/B524.md |
+| B525 | # B525: Kind labels are clean singular nouns; meta-nouns are never kinds | P99 | **Status:** Open — gate pending (R103 stack + kind hygiene vs R100 on conv-42,conv-43,conv-47) | TBD | TBD | - | backlog/B525.md |
+| B526 | # B526: dialogue-act tagger trained on open corpora (spike) | P99 | **Status:** Open (after the B522–B525 ownership and count stack is gated) | TBD | TBD | - | backlog/B526.md |
+| B527 | # B527: model-extracted claims are shown to the answer model as facts | P99 | **Status:** Open | TBD | TBD | - | backlog/B527.md |
+| B528 | # B528: drift report compares unlike setups | P99 | **Status:** Open | TBD | TBD | - | backlog/B528.md |
+| B529 | # B529: every bundle section is described to the answer model | P99 | **Status:** Open | TBD | TBD | - | backlog/B529.md |
+| B530 | # B530: negation and hypothetical scope by a standard library and algorithm | P99 | **Status:** Open | TBD | TBD | - | backlog/B530.md |
+| B531 | # B531: trial dateparser against our own time parser | P99 | **Status:** Compared (B538); timeparse kept, dateparser not adopted | TBD | TBD | - | backlog/B531.md |
+| B532 | # B532: concept-label matches stay inside one sentence and match part of speech | P99 | **Status:** Open | TBD | TBD | - | backlog/B532.md |
+| B533 | # B533: measure how stable the extractor's predicate choice is | P99 | **Status:** Open | TBD | TBD | - | backlog/B533.md |
+| B534 | # B534: WordNet proposes kind hierarchy links between existing kinds | P99 | **Status:** Open — gate pending (stack gate on fresh conversations; target: count questions per scripts/gate_slice.py) | TBD | TBD | - | backlog/B534.md |
+| B535 | # B535: a vocabulary steward proposes kind links and kinds from closed choices; a rule promotes | P99 | **Status:** Open — gate pending (stack gate on fresh conversations; target: count questions per scripts/gate_slice.py) | TBD | TBD | - | backlog/B535.md |
+| B536 | # B536: a matching question turn seeds the reply that follows it | P99 | **Status:** Closed — replay showed 5 gained / 9 lost | TBD | TBD | - | backlog/B536.md |
+| B537 | # B537: seed selection variants for the conversation stage | P99 | **Status:** Closed — no variant cleared the bar (best net +2 full-recall questions) | TBD | TBD | - | backlog/B537.md |
+| B538 | # B538: relative dates in user turns resolved by rule at capture and shown inline | P99 | **Status:** Done. Gate R104 vs R103 (unseen LoCoMo conv-26/41/48/49/50, 300 questions, non-answers re-judged in both): 0.450 -> 0.503, 28 gained / 12 lost, all five conversations up; temporal (category 2) 36 -> 50 of 84; evidence recall unchanged (0.592). Merged behind the flag (#382), then on by default (`[observations] turn_dates = true`; `CAMPY_TURN_DATES=0` turns it off). The offline replay had netted only +3: it under-predicted. | TBD | TBD | - | backlog/B538.md |
+| B539 | # B539: the harness's non-answer filter fails answers the judge never sees | P99 | **Status:** Open | TBD | TBD | - | backlog/B539.md |
+| B540 | # B540: objects of Observations captured as typed entities with a kind | P99 | **Status:** Closed, not built (2026-10-27). The phase-1 offline screen (rules only: stated-kind cues, WordNet places, a closed NER label map; nameless objects typed by a new `OBJECT_KIND` edge; needs only main) raised K's reach on the missing gold turns from 5 to 15 (design) and 9 to 23 (held-out), 14 to 38 of 313 pooled, but: questions brought to full evidence recall 0 to 1 and 2 to 5 (the L3 bar was net +10); non-gold turns K returns rose 2.8x (116 to 390, 104 to 223) with per-turn precision 6.5-12%; the target row (anchored, kind resolved, object not an entity of that kind) grew 51/43 to 64/63, because the new kinds resolve kinds for questions that had none; a seeded hand audit of 60 typed objects found 25% wrong (37% of named entities, almost all from the NER-label kind; WordNet places 6/6 and stated-kind cues 16/16 right). WordNet kind links (B534) added 2-3 reached turns for 67-131 more non-gold turns. 65% of the missing turns (205 of 313) are in classes object typing cannot touch: no Observation on the turn, none anchored to the subject, or the question names no kind. If anything goes forward it is the high-precision slice (stated kinds plus WordNet places) as capture hygiene, not a score lever. Details in the lead's scratch design notes. | TBD | TBD | - | backlog/B540.md |
+| B541 | # B541: cycles in the kind hierarchy (`BROADER`) | P99 | **Status:** Open. Found in passing by the B540 offline screen (store copies of the LoCoMo design conversations, 2026-10-27). | TBD | TBD | - | backlog/B541.md |
+| B542 | # B542: rebuilt capture lane: NLP marks every turn, the model answers closed questions, a rule writes typed facts | P99 | **Status:** Closed 2026-11-18 by the user ("Close B542"), as built. No code was merged. | TBD | TBD | - | backlog/B542.md |
+| B543 | # B543: the original decision tracker becomes a deprecated side branch | P99 | **Status:** Built behind `[loop] tracker_side_branch` (env `CAMPY_TRACKER_SIDE_BRANCH`, default off; member of the principled profile). No GPU gate on its own; gated in the whole principled-profile gate (B545). Design and R105 measurements: PR description. | TBD | TBD | - | backlog/B543.md |
+| B544 | # B544: entity admission: every named entity of a user turn becomes a Concept (flag, default off) | P99 | **Status:** Implemented (Loop admission and extraction-time resolution) behind `[loop] entity_admission` (env `CAMPY_ENTITY_ADMISSION`, default off). Offline replay done (below). Pending GPU gate R105 vs R104 (fresh ingest, unseen LoCoMo conv-26/41/48/49/50). Targets in gate: 42. Before the default flips. | TBD | TBD | - | backlog/B544.md |
+| B545 | # B545: the principled profile: one switch for the assembled pipeline | P99 | **Status:** Open. | TBD | TBD | - | backlog/B545.md |
+| B546 | # B546: the object of a fact is a typed entity | P99 | **Status:** Implemented behind `[observations] typed_objects` (env `CAMPY_TYPED_OBJECTS`, default off; member of the principled profile, B545). Offline check done on a fresh copy of the R104 store (below). Judged only inside the profile gate (B545), not alone. | TBD | TBD | - | backlog/B546.md |
+| B547 | # B547: the question is analysed once | P99 | **Status:** Built behind `[retrieval] question_analysis` (default off; in the principled profile); gate pending with the profile (B545). Phase-1 design and offline measurement: subject 100/100, shape 100/100, kind 98/100 on the hand-labelled sample, 60/60 on all three on a held-out set. Wired readers: the observation stage, the concept walk, B524's count/list routing. Not yet wired (own cards): the L3 router, B548's fusion vote, the temporal stages. | TBD | TBD | - | backlog/B547.md |
+| B548 | # B548: the graph votes in fusion | P99 | **Status:** Built behind `[retrieval] graph_vote` (env `CAMPY_GRAPH_VOTE`, default off; member of the principled profile). Needs `question_analysis` (B547). Offline measurement below; no GPU gate on its own, gated in the whole principled-profile gate (B545). | TBD | TBD | - | backlog/B548.md |
+| B549 | # B549: `ner_label` is evidence; an entity's standing is derived by rule | P99 | **Status:** Built behind `[loop] entity_standing` (env `CAMPY_ENTITY_STANDING`, default off; member of the principled profile; a no-op without `entity_admission`). Offline measurement below; no GPU gate on its own, gated in the whole principled-profile gate (B545). Found by the B547 design screen (2026-11-05) on a store with B544 admission; widened from PERSON to every admitted label by B554's R105 finding (Love, Nature, Music, Karlie, Mustang). | TBD | TBD | - | backlog/B549.md |
+| B550 | # B550: nicknames resolve to their person | P99 | **Status:** Open. Found by the B547 design screen. | TBD | TBD | - | backlog/B550.md |
+| B551 | # B551: the harness's instruction sentence is part of the retrieval query | P99 | **Status:** Open. Found by the B547 design screen. | TBD | TBD | - | backlog/B551.md |
+| B552 | # B552: Observation evidence offsets that do not match the turn text | P99 | **Status:** Open. Found by the B546 design screen (2026-11-05). | TBD | TBD | - | backlog/B552.md |
+| B553 | # B553: WordNet is required by the principled profile but optional everywhere else | P99 | **Status:** Done (2026-11-06). Found while fixing B546's CI (2026-11-05). | TBD | TBD | - | backlog/B553.md |
+| B554 | # B554: admitted entities get no fact, because the link reads the claim's words and not the source turn | P99 | **Status:** Implemented behind `[observations] evidence_entity_links` (env `CAMPY_EVIDENCE_ENTITY_LINKS`, default off; member of the `principled` profile). Offline receipt below. No GPU gate on its own; gated in the whole principled-profile gate. Found in R105 (B544 checkpoint, 2026-11-06). | TBD | TBD | - | backlog/B554.md |
+| B555 | # B555: turns that name an entity yield no fact about it | P99 | **Status:** Open. Found in the B554 design screen (2026-11-06). | TBD | TBD | - | backlog/B555.md |
+| B556 | # B556: regenerating the migration fixture writes edge properties that write_edge rejects | P99 | **Status:** Open. Found while merging B549 (2026-11-06). | TBD | TBD | - | backlog/B556.md |
+| B557 | # B557: the deprecated tracker's gist steps take most of the ingest time | P99 | **Status:** Open. Found in the B543 design screen (2026-11-06). | TBD | TBD | - | backlog/B557.md |
+| B558 | # B558: Concepts the tracker creates are never read | P99 | **Status:** Open. Found in the B543 design screen (2026-11-06). | TBD | TBD | - | backlog/B558.md |
+| B559 | # B559: the concept walk is seeded with the question's subject and fills its cap with that person's newest turns | P99 | **Status:** Implemented. Runs only under the `principled` profile (`graph_linking_limit` 12; main's default is 0, so the walk is off there), so it needs no new flag. Gated in the whole principled-profile gate (B545). Found in the offline profile check (2026-11-06). | TBD | TBD | - | backlog/B559.md |
+| B560 | # B560: the concept walk is anchored on the question's subject, through a `SPOKEN_BY` edge | P99 | **Status:** Implemented. The walk runs only under the `principled` profile (`graph_linking_limit` 12; main's default is 0), so the anchored query replaces the old walk there and needs no walk flag. The new capture edge is behind `[loop] spoken_by` (env `CAMPY_SPOKEN_BY`, default off, in the principled profile). Gated in the whole principled-profile gate (B545). Found in the R106 loss breakdown (2026-11-07). | TBD | TBD | - | backlog/B560.md |
+| B561 | # B561: the anchored walk adds nothing to first-person questions on a personal store | P99 | **Status:** Open. Follow-up from B560 (2026-11-07). | TBD | TBD | - | backlog/B561.md |
+| B562 | # B562: two people with the same name share one subject Concept across conversations | P99 | **Status:** Open. Follow-up from B560 (2026-11-07). | TBD | TBD | - | backlog/B562.md |
+| B564 | # B564: capture writes the roles of an event fact (action, with, place) | P99 | **Status:** Implemented behind `[observations] roles` (env `CAMPY_OBSERVATION_ROLES`, default off, in no profile). Not gated yet: the step-1 gate runs on a re-captured conv-26 (see `learnings/step1-capture-roles.md`, section 5). Plan step 1, 2026-11-10. | TBD | TBD | - | backlog/B564.md |
+| B565 | # B565: question words are stored as Concepts | P99 | **Status:** Fixed 2026-11-13. `lexicon/closed_class.py` is checked by the Loop, the fact extractor's entity path and entity admission. The cleanup is `scripts/archive_closed_class_concepts.py` (store copies only). The follow-up for the facts left without a subject is B566. Found by the plan lead during the step-2 probe. | TBD | TBD | - | backlog/B565.md |
+| B566 | # B566: a fact whose subject is "I" or "we" is anchored on the speaker | P99 | **Status:** First-person part: nothing to fix (2026-11-13). Of the 59 facts B565 left without a subject, none is | TBD | TBD | - | backlog/B566.md |
+| B567 | # B567: an allowed predicate in another form is kept, not rejected | P99 | **Status:** Fixed 2026-11-13 (`observations/extract.py`: `predicate_lemma_key`, `predicate_by_lemma`; count | TBD | TBD | - | backlog/B567.md |
+| B568 | # B568: a reply cut at the output token limit keeps its complete facts | P99 | **Status:** Fixed 2026-11-13 (`observations/extract.py: salvage_cut_reply`; counts `cut_replies`, `salvaged_items`; | TBD | TBD | - | backlog/B568.md |
+| B569 | # B569: tie a relation node to the named person when the turn says who it is | P99 | **Status:** Open (follow-up of item 3, the group and relation subjects; filed 2026-11-14 at the review session's | TBD | TBD | - | backlog/B569.md |
+| B570 | # B570: the migration fixture cannot be regenerated: INSTANCE_OF has properties but is classified plain | P99 | **Status:** Fixed 2026-11-14 (design A, approved by the review session): REIFIER_ANNOTATION_COLUMNS; the fixture carries reifier rows checked through the steward's SPARQL. Found in passing while adding RELATION_OF in item 3. | TBD | TBD | - | backlog/B570.md |
+| B571 | # B571: test_secret_scrubber's notify_turn test fails when test_explore_graph or test_b69_valence runs first | P99 | **Status:** Fixed 2026-11-16 in PR 450. `test_b69_valence.py` and `test_explore_graph.py` now snapshot `sys.modules` | TBD | TBD | - | backlog/B571.md |
+| B572 | # B572: query_hits.labels_in scans every Concept label in the store on each question | P99 | **Status:** Open. Raised 2026-11-16 by the review session on PR 450 (object-text matching). Must be fixed before | TBD | TBD | - | backlog/B572.md |
+| B573 | # B573: test_b69_valence stubs the embedder only when nothing imported it, and otherwise calls a real model server | P99 | **Status:** Open. Found 2026-11-16 while fixing B571 on PR 450. It fails the same way on main. | TBD | TBD | - | backlog/B573.md |
+| B574 | # B574: the memory guard and the GPU queue runner do not start after a reboot | P99 | **Status:** Open. Found 2026-11-16 while diagnosing the baselines' two memory-guard stops. | TBD | TBD | - | backlog/B574.md |
+| B575 | # B575: the former principled-profile members are the built-in defaults; the concept walk leaves the profile | P99 | **Status:** Done in this PR. Ruled 2026-11-18 by the review session under the user's delegation. | TBD | TBD | - | backlog/B575.md |
+| B576 | # B576: remove the concept walk's code | P99 | **Status:** Open. Filed 2026-11-18 with B575, on the review session's ruling. | TBD | TBD | - | backlog/B576.md |
+| B578 | # B578: a cross-encoder reranks the conversation section's turns (flag) | P99 | **Status:** Window mode is the default since 2026-11-19 (jobs 1011 +2.3 and 1012 +2.8 points; 682 of 809 prompts shared between them). Replace and add modes were killed. The model on the personal daemon is the user's call. | TBD | TBD | - | backlog/B578.md |
 
 ## Summary
 
-- Total cards: 284
-- Ready: 14
+- Total cards: 433
+- Ready: 17
 - Needs work: 0
-- Complete: 244
+- Complete: 261
 - In progress: 0
 - Blocked: 1
