@@ -16,7 +16,9 @@ pids. Agent-written text (summary, expected action, response) is marked
 from __future__ import annotations
 
 from collections.abc import Iterable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
+import json
+from pathlib import Path
 from typing import Any
 
 from campy.brain.thalamus.handoff_bus import HandoffBus
@@ -175,3 +177,189 @@ async def active_for_agent(bus: HandoffBus, agent_id: str) -> list[dict]:
     rows = await bus.gw.run("handoff_bus.get_active_for_agent", {"to_agent": agent_id}) or []
     return [{"handoff_id": r.get("handoff_id"), "status": r.get("status"), "plan_id": r.get("plan_id")}
             for r in rows]
+
+
+# ---------------------------------------------------------------------------
+# Local harness session discovery (read-only; never stores state outside graph)
+# ---------------------------------------------------------------------------
+
+def _encode_claude_project_dir(cwd: str) -> str:
+    clean = str(cwd).rstrip("/")
+    return "".join("-" if ch in "/." else ch for ch in clean)
+
+
+def _clean_title(text: str, max_len: int = 72) -> str:
+    line = " ".join(str(text or "").strip().splitlines()).strip()
+    if len(line) > max_len:
+        return line[: max_len - 1].rstrip() + "…"
+    return line
+
+
+def _extract_claude_session_title(path: Path) -> tuple[str, str | None]:
+    """Read a Claude Code session JSONL for its custom title, summary, or first user prompt."""
+    custom_title: str | None = None
+    summary: str | None = None
+    first_user: str | None = None
+    cwd_seen: str | None = None
+    try:
+        with path.open("r", encoding="utf-8", errors="ignore") as f:
+            lines: list[str] = []
+            for i, line in enumerate(f):
+                if i < 40:
+                    lines.append(line)
+                else:
+                    break
+        # Also peek at tail for custom-title / summary appended later in the session
+        size = path.stat().st_size
+        if size > 0:
+            with path.open("rb") as fb:
+                fb.seek(max(0, size - 16384))
+                tail_text = fb.read().decode("utf-8", errors="ignore")
+                tail_lines = tail_text.splitlines()[1:] if size > 16384 else tail_text.splitlines()
+                lines.extend(tail_lines[-20:])
+        for raw in lines:
+            raw = raw.strip()
+            if not raw or not raw.startswith("{"):
+                continue
+            try:
+                rec = json.loads(raw)
+            except Exception:
+                continue
+            if not isinstance(rec, dict):
+                continue
+            if not cwd_seen and rec.get("cwd"):
+                cwd_seen = str(rec["cwd"])
+            rtype = rec.get("type")
+            if rtype == "custom-title" and rec.get("customTitle"):
+                custom_title = _clean_title(rec["customTitle"])
+            elif rtype == "summary" and rec.get("summary"):
+                summary = _clean_title(rec["summary"])
+            elif rtype == "user" and first_user is None:
+                msg = rec.get("message")
+                txt = ""
+                if isinstance(msg, dict):
+                    content = msg.get("content")
+                    if isinstance(content, str):
+                        txt = content
+                    elif isinstance(content, list):
+                        for item in content:
+                            if isinstance(item, dict) and item.get("type") == "text" and item.get("text"):
+                                txt = str(item["text"])
+                                break
+                txt = txt.strip()
+                if txt and not txt.startswith("<local-command") and not txt.startswith("<command-name"):
+                    first_user = _clean_title(txt)
+    except OSError:
+        # Session file disappeared or is unreadable; fall back to default label.
+        pass
+    title = custom_title or summary or first_user or f"Claude session {path.stem[:8]}"
+    return title, cwd_seen
+
+
+def discover_local_sessions(runtime: str, cwd: str | None = None, *,
+                            limit: int = 20, home: Path | None = None) -> list[dict]:
+    """Discover recent local Claude Code or Codex sessions on disk (read-only)."""
+    base = home or Path.home()
+    rt = (runtime or "").strip().lower()
+    out: list[dict] = []
+
+    if rt == "claude":
+        projects_root = base / ".claude" / "projects"
+        if not projects_root.is_dir():
+            return []
+        candidates: list[Path] = []
+        if cwd:
+            encoded = _encode_claude_project_dir(cwd)
+            # Match against actual directory names under projects_root (no path join on user input).
+            for d in projects_root.iterdir():
+                if d.is_dir() and d.name == encoded:
+                    candidates = [p for p in d.glob("*.jsonl") if p.is_file()]
+                    break
+        if not candidates and not cwd:
+            for d in projects_root.iterdir():
+                if d.is_dir():
+                    candidates.extend(p for p in d.glob("*.jsonl") if p.is_file())
+        candidates.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+        for p in candidates[:limit]:
+            title, seen_cwd = _extract_claude_session_title(p)
+            mtime = datetime.fromtimestamp(p.stat().st_mtime, tz=UTC).isoformat()
+            out.append({
+                "session_id": p.stem,
+                "title": title,
+                "updated_at": mtime,
+                "cwd": seen_cwd or cwd,
+            })
+        return out
+
+    if rt == "codex":
+        index_path = base / ".codex" / "session_index.jsonl"
+        if not index_path.is_file():
+            return []
+        by_id: dict[str, dict] = {}
+        try:
+            with index_path.open("r", encoding="utf-8", errors="ignore") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        rec = json.loads(line)
+                    except Exception:
+                        continue
+                    sid = str(rec.get("id") or "").strip()
+                    if not sid:
+                        continue
+                    by_id[sid] = {
+                        "session_id": sid,
+                        "title": _clean_title(rec.get("thread_name") or f"Codex thread {sid[:8]}"),
+                        "updated_at": str(rec.get("updated_at") or ""),
+                        "cwd": None,
+                    }
+        except OSError:
+            return []
+        rows = sorted(by_id.values(), key=lambda r: r.get("updated_at") or "", reverse=True)
+        return rows[:limit]
+
+    return []
+
+
+def attach_session_bindings(profiles: list[dict], bindings: list[dict], *,
+                            home: Path | None = None) -> list[dict]:
+    """Attach each profile's active AgentSession (with human-readable title if found locally)."""
+    # Prefer default binding (plan_id is None), else most recently bound active session
+    chosen: dict[str, dict] = {}
+    for b in bindings:
+        aid = b.get("agent_id")
+        if not aid:
+            continue
+        existing = chosen.get(aid)
+        if existing is None or (b.get("bound_plan_id") is None and existing.get("bound_plan_id") is not None):
+            chosen[aid] = dict(b)
+
+    # Cache local session title lookups per (runtime, cwd) for this single request
+    title_lookup: dict[tuple[str, str], dict[str, str]] = {}
+    enriched: list[dict] = []
+    for prof in profiles:
+        row = dict(prof)
+        aid = row.get("agent_id")
+        b = chosen.get(aid) if aid else None
+        if b and b.get("session_id"):
+            rt = str(b.get("runtime") or row.get("runtime") or "")
+            cwd = str(row.get("cwd") or "")
+            key = (rt, cwd)
+            if key not in title_lookup:
+                discovered = discover_local_sessions(rt, cwd or None, limit=50, home=home)
+                title_lookup[key] = {s["session_id"]: s["title"] for s in discovered}
+            sid = str(b["session_id"])
+            row["active_session"] = {
+                "session_id": sid,
+                "title": title_lookup[key].get(sid),
+                "app": b.get("app"),
+                "bound_plan_id": b.get("bound_plan_id"),
+                "bound_at": b.get("bound_at"),
+                "last_resumed_at": b.get("last_resumed_at"),
+            }
+        else:
+            row["active_session"] = None
+        enriched.append(row)
+    return enriched

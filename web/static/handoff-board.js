@@ -228,11 +228,12 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 // --- Agent Profiles panel ---
 const RUNTIME_META = {
-  claude: { label: 'Claude Code', mode: 'Auto-wake', modeCls: 'push' },
-  codex: { label: 'Codex CLI', mode: 'Auto-wake', modeCls: 'push' },
-  antigravity: { label: 'Antigravity', mode: 'Desktop / MCP', modeCls: 'pull' },
-  copilot_desktop: { label: 'Microsoft Copilot (Desktop)', mode: 'Desktop / MCP', modeCls: 'pull' },
+  claude: { label: 'Claude Code', mode: 'Auto-wake', modeCls: 'push', app: 'claude-desktop' },
+  codex: { label: 'Codex CLI', mode: 'Auto-wake', modeCls: 'push', app: 'codex-desktop' },
+  antigravity: { label: 'Antigravity', mode: 'Desktop / MCP', modeCls: 'pull', app: 'antigravity' },
+  copilot_desktop: { label: 'Microsoft Copilot (Desktop)', mode: 'Desktop / MCP', modeCls: 'pull', app: 'copilot-desktop' },
 };
+let sessionFetchSeq = 0;
 function runtimeLabel(rt) {
   return (RUNTIME_META[rt] && RUNTIME_META[rt].label) || rt || '?';
 }
@@ -314,6 +315,84 @@ function renderRepoSelect(selectedPath) {
   }
 }
 
+function currentCwdValue() {
+  const selCwd = document.getElementById('pf-cwd-select').value;
+  return selCwd === '__custom__'
+    ? document.getElementById('pf-cwd-custom').value.trim()
+    : selCwd;
+}
+
+function isoAgo(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  return `${ago((Date.now() - d.getTime()) / 1000)} ago`;
+}
+
+async function loadSessionOptions(runtime, cwd, selectedSessionId) {
+  const seq = ++sessionFetchSeq;
+  const sel = document.getElementById('pf-session-select');
+  const custom = document.getElementById('pf-session-custom');
+  const help = document.getElementById('pf-session-help');
+  sel.replaceChildren(el('option', { value: '', text: 'Loading recent chats…' }));
+  custom.classList.add('hidden');
+
+  let sessions = [];
+  if (runtime === 'claude' || runtime === 'codex') {
+    try {
+      const qs = new URLSearchParams({ runtime });
+      if (cwd) qs.set('cwd', cwd);
+      const r = await fetch(`/api/handoffs/sessions?${qs.toString()}`, { cache: 'no-store' });
+      if (r.ok) {
+        const body = await r.json();
+        sessions = (body && body.sessions) || [];
+      }
+    } catch (_) {}
+  }
+  if (seq !== sessionFetchSeq) return; // stale fetch
+
+  sel.replaceChildren();
+  const autoOpt = el('option', { value: '', text: 'Auto-link when agent connects (or start a fresh chat)' });
+  sel.append(autoOpt);
+
+  let matched = false;
+  for (const s of sessions) {
+    const stamp = isoAgo(s.updated_at);
+    const shortId = String(s.session_id || '').slice(0, 8);
+    const label = [s.title || shortId, stamp, `(${shortId})`].filter(Boolean).join(' · ');
+    const opt = el('option', { value: s.session_id, text: label });
+    if (selectedSessionId && s.session_id === selectedSessionId) {
+      opt.selected = true;
+      matched = true;
+    }
+    sel.append(opt);
+  }
+
+  if (selectedSessionId && !matched) {
+    const curOpt = el('option', {
+      value: selectedSessionId,
+      text: `Currently linked session (${String(selectedSessionId).slice(0, 12)})`,
+    });
+    curOpt.selected = true;
+    sel.append(curOpt);
+    matched = true;
+  }
+
+  sel.append(el('option', { value: '__custom__', text: 'Enter a session ID manually…' }));
+
+  if (!selectedSessionId) autoOpt.selected = true;
+  custom.classList.add('hidden');
+  custom.value = '';
+
+  if (runtime === 'claude' || runtime === 'codex') {
+    help.textContent = sessions.length
+      ? `Found ${sessions.length} recent ${runtimeLabel(runtime)} chat${sessions.length === 1 ? '' : 's'} — pick one to bind directly, or leave on Auto-link.`
+      : `No recent ${runtimeLabel(runtime)} chats found in this folder yet — leave on Auto-link or enter a session ID manually.`;
+  } else {
+    help.textContent = `${runtimeLabel(runtime)} connects via Campy MCP. Save the profile, then click "Copy prompt" on the card and paste it into your open chat.`;
+  }
+}
+
 function setFormVisible(visible) {
   const form = document.getElementById('profile-form');
   const btn = document.getElementById('toggle-profile-form');
@@ -332,6 +411,8 @@ function openProfileForm(prefill) {
     || cachedRoots.find(r => r.endsWith('/hippocampy'))
     || cachedRoots[0] || '';
   renderRepoSelect(preferredRepo);
+  const boundSid = (prefill && prefill.active_session && prefill.active_session.session_id) || '';
+  loadSessionOptions(rt, preferredRepo, boundSid);
   let toolsText = '';
   if (prefill && prefill.allowed_tools_json) {
     try { toolsText = JSON.parse(prefill.allowed_tools_json).join(', '); } catch (_) { toolsText = ''; }
@@ -345,6 +426,17 @@ function openProfileForm(prefill) {
   document.getElementById('pf-name').focus();
 }
 
+async function copyConnectPrompt(p) {
+  const meta = RUNTIME_META[p.runtime] || { app: 'cli' };
+  const prompt = `Register yourself in Campy as ${p.agent_id} using register_agent(agent_id="${p.agent_id}", app="${meta.app}"), then call handoff_status to check for any pending work.`;
+  try {
+    await navigator.clipboard.writeText(prompt);
+    setMessage(`Copied connect prompt for ${p.agent_id} — paste it into your open ${runtimeLabel(p.runtime)} chat.`);
+  } catch (_) {
+    setMessage(prompt);
+  }
+}
+
 function renderProfiles(data) {
   const profiles = (data && data.profiles) || [];
   cachedRoots = (data && data.allowed_roots) || [];
@@ -355,15 +447,35 @@ function renderProfiles(data) {
   box.replaceChildren();
   for (const p of profiles) {
     const meta = RUNTIME_META[p.runtime] || { label: p.runtime || '?', mode: '', modeCls: '' };
+    const copyBtn = el('button', { type: 'button', class: 'btn-chip', text: 'Copy prompt', title: 'Copy 1-line instruction to link an open chat to this profile' });
+    copyBtn.addEventListener('click', () => copyConnectPrompt(p));
     const editBtn = el('button', { type: 'button', text: 'Edit' });
     editBtn.addEventListener('click', () => openProfileForm(p));
+
+    const sess = p.active_session;
+    let bindingNode;
+    if (sess && sess.session_id) {
+      const shortId = String(sess.session_id).slice(0, 8);
+      const label = sess.title
+        ? `Linked to: "${sess.title}" (${shortId})`
+        : `Linked session: ${shortId}${sess.app ? ` · ${sess.app}` : ''}`;
+      bindingNode = el('div', { class: 'binding-row linked', title: sess.session_id },
+        el('span', { class: 'dot linked', 'aria-hidden': 'true' }),
+        el('span', { class: 'binding-text', text: label }));
+    } else {
+      bindingNode = el('div', { class: 'binding-row unlinked' },
+        el('span', { class: 'dot unlinked', 'aria-hidden': 'true' }),
+        el('span', { class: 'binding-text', text: 'Not linked to a chat yet — click Edit to pick one or Copy prompt' }));
+    }
+
     box.append(el('div', { class: 'profile-card' },
       el('div', { class: 'profile-card-head' },
         el('div', { class: 'row' },
           el('span', { class: 'profile-name', text: p.agent_id }),
           el('span', { class: 'badge', text: meta.label }),
           meta.mode ? el('span', { class: `mode-pill ${meta.modeCls}`, text: meta.mode }) : null),
-        editBtn),
+        el('div', { class: 'card-actions' }, copyBtn, editBtn)),
+      bindingNode,
       el('div', { class: 'profile-meta', text: p.cwd || '—' }),
       el('div', { class: 'row' },
         kv('access', p.permission_mode),
@@ -435,6 +547,7 @@ for (const radio of document.querySelectorAll('input[name="runtime"]')) {
     const toolsInput = document.getElementById('pf-tools');
     if (rt === 'claude' && !toolsInput.value.trim()) toolsInput.value = DEFAULT_CLAUDE_TOOLS;
     if (rt !== 'claude' && toolsInput.value.trim() === DEFAULT_CLAUDE_TOOLS) toolsInput.value = '';
+    loadSessionOptions(rt, currentCwdValue(), '');
   });
 }
 
@@ -445,6 +558,18 @@ document.getElementById('pf-cwd-select').addEventListener('change', (e) => {
     custom.focus();
   } else {
     custom.classList.add('hidden');
+    loadSessionOptions(selectedRuntime(), e.target.value, '');
+  }
+});
+
+document.getElementById('pf-session-select').addEventListener('change', (e) => {
+  const custom = document.getElementById('pf-session-custom');
+  if (e.target.value === '__custom__') {
+    custom.classList.remove('hidden');
+    custom.focus();
+  } else {
+    custom.classList.add('hidden');
+    custom.value = '';
   }
 });
 
@@ -468,12 +593,17 @@ document.getElementById('profile-form').addEventListener('submit', async (e) => 
   const cwd = selCwd === '__custom__'
     ? document.getElementById('pf-cwd-custom').value.trim()
     : selCwd;
+  const selSession = document.getElementById('pf-session-select').value;
+  const sessionId = selSession === '__custom__'
+    ? document.getElementById('pf-session-custom').value.trim()
+    : selSession;
   const permRadio = document.querySelector('input[name="permission_mode"]:checked');
   const payload = {
     agent_id: `agent:${rawName}`,
     runtime: selectedRuntime(),
     permission_mode: permRadio ? permRadio.value : '',
     cwd,
+    session_id: sessionId,
     allowed_tools: document.getElementById('pf-tools').value.trim(),
     max_rounds: document.getElementById('pf-rounds').value,
     max_run_minutes: document.getElementById('pf-minutes').value,

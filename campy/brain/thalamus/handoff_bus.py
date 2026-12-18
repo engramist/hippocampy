@@ -377,6 +377,13 @@ class HandoffBus:
         )
         return binding_id
 
+    async def unbind_default_session(self, *, agent_id: str) -> None:
+        """Mark an agent's default session binding inactive (e.g. from the Board UI)."""
+        await self._run(
+            "handoff_bus.clear_default_session_binding",
+            binding_id=f"{agent_id}|-",
+        )
+
     async def session_binding(self, agent_id: str, plan_id: str | None) -> dict | None:
         row = _first(await self._run("handoff_bus.get_session_binding",
                                      agent_id=agent_id, plan_id=plan_id))
