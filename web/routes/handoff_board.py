@@ -164,4 +164,57 @@ def register_handoff_board_routes(app: FastAPI, db: Any, config: dict | None = N
     async def handoff_board_cancel(handoff_id: str, request: Request):
         return await _action(request, "cancel", handoff_id)
 
+    @app.get("/api/handoffs/profiles")
+    async def handoff_board_profiles(request: Request):
+        """List registered AgentProfiles and allowed quest repo roots for the board UI."""
+        _check_request(request, write=False)
+        gw = _bus().gw
+        profiles = [dict(r) for r in (await gw.run("handoff_bus.list_agent_profiles") or [])]
+        roots = sorted({
+            str(r.get("root")).strip()
+            for r in (await gw.run("handoff_bus.list_allowed_roots") or [])
+            if r.get("root")
+        })
+        return JSONResponse(_json_safe({"profiles": profiles, "allowed_roots": roots}), headers=API_HEADERS)
+
+    @app.post("/api/handoffs/profiles")
+    async def handoff_board_profile_set(request: Request):
+        """Create or update an AgentProfile from the local-only board (same guardrails as CLI)."""
+        _check_request(request, write=True)
+        try:
+            body = await request.json()
+        except Exception:
+            raise HTTPException(status_code=400, detail="Expected JSON body.")
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=400, detail="Expected JSON object.")
+        raw_tools = body.get("allowed_tools")
+        if isinstance(raw_tools, str):
+            tools = [t.strip() for t in raw_tools.split(",") if t.strip()]
+        elif isinstance(raw_tools, list):
+            tools = [str(t).strip() for t in raw_tools if str(t).strip()]
+        else:
+            tools = []
+        params = {
+            "agent_id": (body.get("agent_id") or "").strip(),
+            "runtime": (body.get("runtime") or "").strip(),
+            "cwd": (body.get("cwd") or "").strip(),
+            "permission_mode": (body.get("permission_mode") or "").strip() or None,
+            "allowed_tools": tools,
+            "max_rounds": int(body["max_rounds"]) if body.get("max_rounds") not in (None, "") else None,
+            "max_run_minutes": int(body["max_run_minutes"]) if body.get("max_run_minutes") not in (None, "") else None,
+            "default_model": (body.get("default_model") or "").strip() or None,
+        }
+        result = await handle_admin_call(ADMIN_PREFIX + "profile_set", params, db, config=cfg)
+        try:
+            from campy.brain.brainstem.activity_log import emit_activity
+            emit_activity("tool", config=cfg, method=ADMIN_PREFIX + "profile_set",
+                          status="error" if "error" in result else "ok",
+                          details={"handoff_admin": "profile_set", "via": "handoff_board",
+                                   "agent_id": params["agent_id"]})
+        except Exception:
+            _logger.debug("handoff board profile_set activity emit failed", exc_info=True)
+        if "error" in result:
+            return JSONResponse(result, status_code=400, headers=API_HEADERS)
+        return JSONResponse(_json_safe(result), headers=API_HEADERS)
+
     return True

@@ -188,6 +188,32 @@ HANDOFF_BUS_QUERIES = [
         """,
     ),
     NamedQuery(
+        name="handoff_bus.list_agent_profiles",
+        cypher="""
+        MATCH (p:AgentProfile)
+        OPTIONAL MATCH (p)-[:PROFILE_OF]->(w:AgentWorker)
+        RETURN p.agent_id AS agent_id, p.runtime AS runtime, p.cwd AS cwd,
+               p.permission_mode AS permission_mode, p.allowed_tools_json AS allowed_tools_json,
+               p.max_rounds AS max_rounds, p.max_run_minutes AS max_run_minutes,
+               p.default_model AS default_model, p.role_summary AS role_summary,
+               p.profile_source AS profile_source, p.updated_at AS updated_at,
+               w.worker_id AS worker_id
+        ORDER BY p.agent_id
+        """,
+        params=(),
+        mutating=False,
+        description="Handoff Bus: list all registered agent profiles for the Live Handoff Board",
+        sparql="""
+            SELECT ?agent_id ?runtime ?cwd ?permission_mode ?allowed_tools_json ?max_rounds
+                   ?max_run_minutes ?default_model ?role_summary ?profile_source ?updated_at ?worker_id
+            WHERE {
+              ?p a campy:AgentProfile ; campy:agent_id ?agent_id .
+""" + _PROFILE_COLUMNS + """              OPTIONAL { ?p campy:PROFILE_OF ?w . ?w campy:worker_id ?worker_id }
+            }
+            ORDER BY ?agent_id
+        """,
+    ),
+    NamedQuery(
         name="handoff_bus.list_allowed_roots",
         cypher="""
         MATCH (q:MainQuest) WHERE q.git_repo_root IS NOT NULL AND q.git_repo_root <> ''
