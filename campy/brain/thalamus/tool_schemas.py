@@ -1228,4 +1228,25 @@ TOOLS: list[dict] = [
             "required": ["query", "session_id"],
         },
     },
+    {
+        "name": "check_answerable",
+        "description": (
+            "Deterministic 3-state graph coverage and freshness check before answering "
+            "(no LLM call). Returns state: 'no_evidence', 'evidence_found', or "
+            "'evidence_found_but_stale' with evidence counts and staleness reason."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Question to check memory coverage for."},
+                "session_id": {"type": "string", "description": "Optional active session ID."},
+                "token_budget": {
+                    "type": "integer",
+                    "default": 2000,
+                    "description": "Lightweight bundle budget for coverage inspection.",
+                },
+            },
+            "required": ["query"],
+        },
+    },
 ]

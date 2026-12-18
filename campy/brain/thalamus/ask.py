@@ -472,6 +472,9 @@ async def run_ask(
     if meta is not None and conversation_tokens:
         meta["conversation_tokens_exempt"] = conversation_tokens
 
+    if meta is not None and getattr(bundle, "answerability", None) is not None:
+        meta["answerability"] = bundle.answerability
+
     if total_tokens - conversation_tokens <= effective_budget:
         _logger.info(
             "Bundle size within budget (%d <= %d). Bypassing compression stage.",

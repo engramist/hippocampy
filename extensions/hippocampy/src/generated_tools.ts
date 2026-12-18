@@ -91,4 +91,14 @@ export const GENERATED_TOOL_DEFINITIONS: GeneratedToolDefinition[] = [
     handoff_id: Type.Optional(Type.String({})),
   }),
   },
+  {
+    name: "check_answerable",
+    label: "Check Answerable (HippoCampy)",
+    description: "Deterministic 3-state graph coverage and freshness check before answering (no LLM call). Returns state: 'no_evidence', 'evidence_found', or 'evidence_found_but_stale' with evidence counts and staleness reason.",
+    parameters: Type.Object({
+    query: Type.String({ description: "Question to check memory coverage for." }),
+    session_id: Type.Optional(Type.String({ description: "Optional active session ID." })),
+    token_budget: Type.Optional(Type.Number({ description: "Lightweight bundle budget for coverage inspection.", default: 2000 })),
+  }),
+  },
 ];
