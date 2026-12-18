@@ -187,3 +187,52 @@ async def test_certify_decision_and_constraint(tmp_path):
             await certify_node(gw, "UnknownType", "x1", certified_by="dj")
     finally:
         db.close()
+
+
+@pytest.mark.asyncio
+async def test_certified_lock_toggle_off_allows_auto_overwrite(tmp_path):
+    db = OxigraphClient(str(tmp_path / "brain.db"))
+    try:
+        gw = get_gateway(db)
+        _seed_user_message(db, "m1", "My default branch is master.", "2026-01-10T10:00:00Z")
+        _seed_user_message(db, "m2", "My default branch is main.", "2026-06-10T10:00:00Z")
+
+        r1 = await record_observation(
+            db,
+            ObservationDraft(
+                subject_text="I",
+                predicate="has_attribute",
+                object_text="default branch: master",
+                polarity="asserted",
+                evidence_ref="m1",
+                evidence_text="My default branch is master.",
+                speaker="User",
+                extraction_method="llm",
+                confidence=0.95,
+            ),
+            supersede=True,
+        )
+        await certify_node(gw, "Observation", r1.observation_id, certified_by="dj")
+
+        # When [observations] certified_lock is explicitly disabled, newer capture supersedes normally
+        r2 = await record_observation(
+            db,
+            ObservationDraft(
+                subject_text="I",
+                predicate="has_attribute",
+                object_text="default branch: main",
+                polarity="asserted",
+                evidence_ref="m2",
+                evidence_text="My default branch is main.",
+                speaker="User",
+                extraction_method="llm",
+                confidence=0.95,
+            ),
+            config={"observations": {"certified_lock": False}},
+            supersede=True,
+        )
+        row1 = dict((await gw.run("observations.get_observation", oid=r1.observation_id))[0])
+        assert row1.get("superseded_by") == r2.observation_id
+        assert await list_certified_conflicts(gw, status="pending_review") == []
+    finally:
+        db.close()

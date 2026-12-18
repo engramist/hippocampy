@@ -182,6 +182,13 @@ def observations_supersede_enabled(config: dict | None) -> bool:
     return bool(((config or {}).get("observations") or {}).get("supersede", False))
 
 
+def certified_lock_enabled(config: dict | None) -> bool:
+    """`[observations] certified_lock` (default TRUE; env `CAMPY_CERTIFIED_LOCK=0` turns it off) (#610):
+    keep human-certified nodes live and flag contradicting newer captures for review instead
+    of silently overwriting them. Uncertified facts always auto-update."""
+    return bool(((config or {}).get("observations") or {}).get("certified_lock", True))
+
+
 def evergreen_taxonomy_enabled(config: dict | None) -> bool:
     """`[observations] evergreen_taxonomy` (default FALSE; env `CAMPY_EVERGREEN_TAXONOMY=1` turns it on):
     normalize object/kind labels to singular lemmas, link INSTANCE_OF, and walk WordNet BROADER up to ceiling."""
@@ -514,11 +521,11 @@ async def record_observation(
 
         try:
             await ap.apply(gw, oid, draft, msg, now, closematch=closematch_threshold(config),
-                           embed=_property_embedder(config))
+                           embed=_property_embedder(config), certified_lock=certified_lock_enabled(config))
         except Exception:   # the Observation is written; a property failure must not lose the turn
             _logger.warning("[Observations] attribute property failed for %s", oid[:8], exc_info=True)
     elif supersede and draft.predicate == "has_attribute" and draft.polarity == "asserted":
-        await _supersede_attributes(gw, oid, draft, msg, now)
+        await _supersede_attributes(gw, oid, draft, msg, now, certified_lock=certified_lock_enabled(config))
     if evergreen_taxonomy_enabled(config) and draft.object_id and draft.object_id != draft.subject_id:
         try:
             from campy.brain.hippocampus.evergreen_taxonomy import enrich_concept_inline
@@ -606,7 +613,15 @@ def _when(row: dict) -> tuple[datetime, datetime]:
     return aware(row.get("observed_at")) or created, created
 
 
-async def _supersede_attributes(gw: Any, oid: str, draft: ObservationDraft, msg: dict, now: datetime) -> None:
+async def _supersede_attributes(
+    gw: Any,
+    oid: str,
+    draft: ObservationDraft,
+    msg: dict,
+    now: datetime,
+    *,
+    certified_lock: bool = True,
+) -> None:
     """Link a new attribute Observation into the supersession chain. Pure rules, no model.
 
     Candidates: live, asserted `has_attribute` Observations about the same subject
@@ -644,9 +659,9 @@ async def _supersede_attributes(gw: Any, oid: str, draft: ObservationDraft, msg:
         old, new = (row, mine) if _when(row) <= _when(mine) else (mine, row)
         if old is mine and mine.get("superseded_by"):
             continue              # already superseded by a newer live row
-        # #610 (B582): never silently deprecate a human-certified Observation; keep it
-        # authoritative and flag the newer contradicting candidate for human review.
-        if old.get("certified_at"):
+        # #610 (B582): when certified_lock is enabled (default), never silently deprecate
+        # a human-certified Observation; keep it authoritative and flag the newer candidate.
+        if old.get("certified_at") and certified_lock:
             await gw.run(
                 "observations.flag_certified_conflict",
                 candidate_oid=new["observation_id"],
@@ -654,9 +669,11 @@ async def _supersede_attributes(gw: Any, oid: str, draft: ObservationDraft, msg:
             )
             continue
         at = _as_datetime(new.get("observed_at")) or now
-        await gw.run("observations.mark_superseded", oid=old["observation_id"],
+        mark_q = "observations.mark_superseded" if certified_lock else "observations.mark_superseded_force"
+        link_q = "observations.link_deprecated_by" if certified_lock else "observations.link_deprecated_by_force"
+        await gw.run(mark_q, oid=old["observation_id"],
                      by=new["observation_id"], at=at, reason="replaced")
-        await gw.run("observations.link_deprecated_by", oid=old["observation_id"], by=new["observation_id"])
+        await gw.run(link_q, oid=old["observation_id"], by=new["observation_id"])
         if old is mine:
             mine["superseded_by"] = new["observation_id"]
 

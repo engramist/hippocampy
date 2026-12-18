@@ -260,6 +260,7 @@ _DEFAULT_CONFIG = {
         # WordNet hypernyms up to the mid-level ceiling with B541 cycle protection.
         "evergreen_taxonomy": False,
         "supersede": False,        # B499: newer attribute value supersedes older (CAMPY_OBSERVATIONS_SUPERSEDE=1)
+        "certified_lock": True,    # #610 (B582): keep human-certified nodes live & flag conflicts (CAMPY_CERTIFIED_LOCK=0 to allow auto-overwrite)
         # B538 (default ON; env CAMPY_TURN_DATES=0 turns it off): every user turn's relative time
         # expressions ("yesterday", "last week") are resolved by rule against the turn's date at
         # capture (TimeMention nodes) and shown as "yesterday [= 2023-05-07]" in the bundle.
@@ -533,6 +534,7 @@ ENV_OVERRIDES: dict[str, tuple[str, str, object]] = {
     "CAMPY_FRESHNESS_MEDIUM_DAYS": ("freshness", "medium_days", _parse_nonneg_int),
     # B499: rule-based supersession of attribute Observations (default off).
     "CAMPY_OBSERVATIONS_SUPERSEDE": ("observations", "supersede", _parse_bool),
+    "CAMPY_CERTIFIED_LOCK": ("observations", "certified_lock", _parse_bool),
     # Entity-resolved typed capture (default off; in no profile until gated).
     "CAMPY_ENTITY_RESOLVED_CAPTURE": ("observations", "entity_resolved_capture", _parse_bool),
     # Deterministic pre-capture filler filter (default off; in no profile until gated).
