@@ -73,8 +73,9 @@ _DEFAULT_CONFIG = {
         # CAMPY_PASS2_BRIDGE_EXPANSION=1).
         "pass2_bridge_expansion": False,
         # #612 (B584): isolated Tier-1 zero-LLM provisional named graph on ingest
-        # (default OFF until gated; env CAMPY_TIER1_PROVISIONAL=1).
-        "tier1_provisional": False,
+        # (default ON after 25/25 100% recency / 0.99ms write / 0-leak gate; env
+        # CAMPY_TIER1_PROVISIONAL=0 turns it off).
+        "tier1_provisional": True,
         # Vector -> RDF Concept resolution (default ON; env CAMPY_VECTOR_CONCEPT_RESOLUTION=0 turns it off):
         # when exact question_analysis finds no strong topic Concept, resolve top semantically similar Concepts
         # from the graph's Concept lexicon (advisory, read-only) so SPARQL can walk their edges.

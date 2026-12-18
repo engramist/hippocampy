@@ -1062,13 +1062,12 @@ async def _stage_conversation(db, query: str, config: dict, analysis=None) -> Op
         neighbours = _conversation_neighbours(config)
         # B501: passed only when on, so the default call is unchanged
         extra = {"embedded_statements": True} if _conversation_embedded_statements(config) else {}
-        # B548: the graph's vote (flag; needs the B547 analysis), passed only when it has turns
+        # B548: the graph's vote (flag; needs the B547 analysis), passed only when it has turns.
+        # #611: Pass-2 bridge turns are appended AFTER Pass-1 turns as dedicated bonus slots so
+        # they never evict Pass-1 evidence from the shared limit/neighbour_cap pool.
         from campy.brain.thalamus.graph_vote import graph_vote_turns, pass2_bridge_turns
         graph_turns = await graph_vote_turns(db, config, analysis)
         if graph_turns:
-            bridge_turns = await pass2_bridge_turns(db, config, analysis, graph_turns)
-            if bridge_turns:
-                graph_turns = list(graph_turns) + bridge_turns
             extra["graph_turns"] = graph_turns
         if neighbours > 0:
             # B487: neighbour expansion (new query; the others are untouched)
@@ -1143,6 +1142,32 @@ async def _stage_conversation(db, query: str, config: dict, analysis=None) -> Op
             node_ids.append(str(get("node_id") or text[:20]))
         if not content:
             return None
+        # #611 (B583): dedicated non-evicting Pass-2 bridge bonus slots (max 4 compact turns)
+        # appended AFTER Pass-1 conversation turns so Pass-1 evidence is never displaced.
+        if graph_turns:
+            pass2_uris = await pass2_bridge_turns(db, config, analysis, list(graph_turns), limit=4)
+            existing_ids = set(node_ids)
+            bonus_uris = [u for u in pass2_uris if u not in existing_ids][:4]
+            if bonus_uris:
+                bonus_rows = await get_gateway(db).run("thalamus.fetch_messages_by_uris", ms=bonus_uris)
+                for br in bonus_rows or []:
+                    btext = str(br.get("text") or "").strip()
+                    if not btext:
+                        continue
+                    if len(btext) > 360:
+                        btext = btext[:360].rstrip() + " ..."
+                    b_created = br.get("created_at") or ""
+                    b_stamp = conversation_stamp(br.get("speaker"), b_created, "")
+                    content.append({
+                        "text": b_stamp + btext,
+                        "type": "Message",
+                        "role": "user",
+                        "created_at": b_created,
+                        "confidence": 0.5,
+                        "pathway_strength": 0.5,
+                        "bonus_pass2": True,
+                    })
+                    node_ids.append(str(br.get("node_id") or btext[:20]))
         return BundleSection(
             section_type="conversation", content=content,
             token_estimate=sum(max(1, len(c["text"]) // 4) for c in content),
