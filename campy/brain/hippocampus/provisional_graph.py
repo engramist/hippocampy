@@ -33,8 +33,8 @@ _STOPWORDS = frozenset({
 
 
 def tier1_provisional_enabled(config: dict | None) -> bool:
-    """`[retrieval] tier1_provisional` (default False; env `CAMPY_TIER1_PROVISIONAL=1`, #612)."""
-    return bool(((config or {}).get("retrieval") or {}).get("tier1_provisional", False))
+    """`[retrieval] tier1_provisional` (default True; env `CAMPY_TIER1_PROVISIONAL=0` turns it off, #612)."""
+    return bool(((config or {}).get("retrieval") or {}).get("tier1_provisional", True))
 
 
 def extract_provisional_entities(text: str | None, *, max_entities: int = 12) -> list[str]:

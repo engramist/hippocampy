@@ -2595,5 +2595,24 @@ GRAPH_VOTE_QUERIES: list[NamedQuery] = [
             LIMIT 8
             """,
     ),
+    NamedQuery(
+        name="thalamus.fetch_messages_by_uris",
+        cypher="MATCH (m:Message) WHERE m.message_id IN $ms RETURN m.message_id AS node_id, m.text_raw AS text, m.speaker AS speaker, m.occurred_at AS created_at",
+        params=("ms",),
+        mutating=False,
+        description="#611 (B583): fetch message text/date/speaker for dedicated non-evicting Pass-2 bonus slots",
+        sparql="""
+            SELECT ?node_id ?text ?speaker ?created_at WHERE {
+              VALUES ?m { }
+              ?m a campy:Message ; campy:text_raw ?text .
+              FILTER NOT EXISTS { ?m campy:archived true }
+              BIND(?m AS ?node_id)
+              OPTIONAL { ?m campy:speaker ?speaker }
+              OPTIONAL { ?m campy:occurred_at ?occ }
+              OPTIONAL { ?m campy:created_at ?cre }
+              BIND(COALESCE(?occ, ?cre) AS ?created_at)
+            }
+            """,
+    ),
 ]
 THALAMUS_QUERIES = list(THALAMUS_QUERIES) + GRAPH_VOTE_QUERIES
