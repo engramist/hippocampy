@@ -49,6 +49,11 @@ def preference_graph_vote_enabled(config: dict | None) -> bool:
     return bool(((config or {}).get("retrieval") or {}).get("preference_graph_vote", False))
 
 
+def pass2_bridge_expansion_enabled(config: dict | None) -> bool:
+    """`[retrieval] pass2_bridge_expansion` (default false; env `CAMPY_PASS2_BRIDGE_EXPANSION=1`, #611)."""
+    return bool(((config or {}).get("retrieval") or {}).get("pass2_bridge_expansion", False))
+
+
 def is_preference_query(question: str) -> bool:
     """Router-only check for recommendation/suggestion/advice queries."""
     low = (question or "").lower()
@@ -123,4 +128,45 @@ async def graph_vote_turns(db, config: dict, analysis) -> list[str]:
         return out
     except Exception as e:
         _logger.warning("Error in graph vote; the conversation stage fuses two lists: %s", e)
+        return []
+
+
+async def pass2_bridge_turns(
+    db,
+    config: dict,
+    analysis,
+    seed_turn_uris: list[str],
+    *,
+    limit: int = 6,
+) -> list[str]:
+    """#611 (B583): deterministic Pass-2 SPARQL bridge-entity expansion from Pass-1 seed turns.
+
+    Returns newly discovered message URIs (excluding seed_turn_uris), capped at `limit`.
+    Zero LLM calls — works identically for small local (e4b/8B), 26B, and Frontier readers.
+    """
+    if not pass2_bridge_expansion_enabled(config):
+        return []
+    params = vote_parameters(analysis)
+    if params is None or not seed_turn_uris:
+        return []
+    seed_set = set(seed_turn_uris)
+    try:
+        from campy.brain.hippocampus.graph.gateway import get_gateway
+
+        gw = get_gateway(db)
+        rows = await gw.run(
+            "thalamus.pass2_bridge_turns",
+            sids=params["sids"],
+            m1s=list(dict.fromkeys(seed_turn_uris))[:12],
+        )
+        out: list[str] = []
+        for r in rows or []:
+            uri = str(r["m2"])
+            if uri and uri not in seed_set and uri not in out:
+                out.append(uri)
+                if len(out) >= limit:
+                    break
+        return out
+    except Exception as e:
+        _logger.warning("Error in Pass-2 bridge expansion: %s", e)
         return []

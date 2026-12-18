@@ -90,6 +90,7 @@ def test_every_documented_override_applies():
         "CAMPY_ADVICE_ROUTING": "1",
         "CAMPY_TRIM_ASSISTANT_TURNS": "1",
         "CAMPY_GRAPH_VOTE": "1",
+        "CAMPY_PASS2_BRIDGE_EXPANSION": "1",
         "CAMPY_TURN_RERANK": "1",
         "CAMPY_TURN_RERANK_PATH": " /models/reranker ",
         "CAMPY_TURN_RERANK_MODE": " Add ",
@@ -122,6 +123,7 @@ def test_every_documented_override_applies():
     assert cfg["retrieval"]["skos_vocab"] is True
     assert cfg["retrieval"]["question_analysis"] is True
     assert cfg["retrieval"]["graph_vote"] is True
+    assert cfg["retrieval"]["pass2_bridge_expansion"] is True
     assert cfg["retrieval"]["turn_rerank"] is True
     assert cfg["retrieval"]["turn_rerank_path"] == "/models/reranker"
     assert cfg["retrieval"]["turn_rerank_mode"] == "add"
