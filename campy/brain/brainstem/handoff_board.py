@@ -184,7 +184,7 @@ async def active_for_agent(bus: HandoffBus, agent_id: str) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 def _encode_claude_project_dir(cwd: str) -> str:
-    clean = str(Path(cwd).resolve()).rstrip("/")
+    clean = str(cwd).rstrip("/")
     return "".join("-" if ch in "/." else ch for ch in clean)
 
 
@@ -250,6 +250,7 @@ def _extract_claude_session_title(path: Path) -> tuple[str, str | None]:
                 if txt and not txt.startswith("<local-command") and not txt.startswith("<command-name"):
                     first_user = _clean_title(txt)
     except OSError:
+        # Session file disappeared or is unreadable; fall back to default label.
         pass
     title = custom_title or summary or first_user or f"Claude session {path.stem[:8]}"
     return title, cwd_seen
@@ -269,9 +270,11 @@ def discover_local_sessions(runtime: str, cwd: str | None = None, *,
         candidates: list[Path] = []
         if cwd:
             encoded = _encode_claude_project_dir(cwd)
-            proj_dir = projects_root / encoded
-            if proj_dir.is_dir():
-                candidates = [p for p in proj_dir.glob("*.jsonl") if p.is_file()]
+            # Match against actual directory names under projects_root (no path join on user input).
+            for d in projects_root.iterdir():
+                if d.is_dir() and d.name == encoded:
+                    candidates = [p for p in d.glob("*.jsonl") if p.is_file()]
+                    break
         if not candidates and not cwd:
             for d in projects_root.iterdir():
                 if d.is_dir():
