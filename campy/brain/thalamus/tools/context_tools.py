@@ -220,6 +220,28 @@ async def memory_decision(params: dict, db: KuzuClient, config: dict) -> dict:
     return recommendation
 
 
+async def check_answerable_tool(params: dict, db: KuzuClient, config: dict) -> dict:
+    """
+    #609 (B581): Deterministic 3-state answerability check over Oxigraph without calling an LLM.
+
+    params: {query (required): str, session_id?: str, token_budget?: int}
+    Returns {state, answerable, stale, live_evidence_count, fresh_evidence_count,
+             stale_evidence_count, matched_entities, vector_top_score, staleness_reason}.
+    """
+    from campy.brain.thalamus.coverage import check_answerable
+
+    query = str(params.get("query") or "")
+    session_id = params.get("session_id")
+    token_budget = int(params.get("token_budget", 2000))
+    return await check_answerable(
+        query=query,
+        db=db,
+        config=config,
+        session_id=session_id,
+        token_budget=token_budget,
+    )
+
+
 # ---------------------------------------------------------------------------
 # B323 — compile_card_context: a context bundle keyed on a card id or branch
 # name, rather than a free-text query. Reuses bundle_compiler.py's

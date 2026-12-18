@@ -28,6 +28,7 @@ from campy.brain.hippocampus.concept_links import graph_linking_enabled, graph_l
 from campy.brain.hippocampus.turn_mentions import annotate_turn, load_mentions, turn_dates_enabled
 from campy.brain.hippocampus.turn_origin import (
     as_of_date, freshness_hedge_enabled, load_origins, origin_note, source_stamp_enabled,
+    stale_age_info,
 )
 from campy.brain.hippocampus.graph.gateway import get_gateway
 from campy.brain.hippocampus.observations import (
@@ -133,6 +134,8 @@ class ContextBundle:
     compilation_ms: float = 0.0
     # B547: the question analysis (QuestionAnalysis.to_dict()) when `[retrieval] question_analysis` is on.
     analysis: Optional[dict] = None
+    # #609 (B581): deterministic 3-state answerability verdict (no_evidence / evidence_found / evidence_found_but_stale).
+    answerability: Optional[dict] = None
 
     def to_dict(self) -> dict:
         """Serialize for MCP response."""
@@ -155,6 +158,7 @@ class ContextBundle:
             "sources": self.sources,
             "compilation_ms": self.compilation_ms,
             **({"analysis": self.analysis} if self.analysis is not None else {}),
+            **({"answerability": self.answerability} if self.answerability is not None else {}),
         }
 
 
@@ -431,6 +435,8 @@ async def compile_bundle(
         compilation_ms=(time.time() - start_time) * 1000,
         analysis=analysis_dict,
     )
+    from campy.brain.thalamus.coverage import evaluate_bundle_coverage
+    bundle.answerability = evaluate_bundle_coverage(bundle, query, config)
 
     return bundle
 
@@ -1123,6 +1129,13 @@ async def _stage_conversation(db, query: str, config: dict, analysis=None) -> Op
                 item["origin"] = {k: origin.get(k) for k in ("app", "title", "conversation_id")}
             if stale is not None:
                 item["stale_days"] = stale
+            stale_info = stale_age_info(origin, config, as_of) if (origin and as_of is not None) else None
+            if stale_info is not None:
+                item["freshness_stale"] = {
+                    "age_days": stale_info[0],
+                    "volatility": stale_info[1],
+                    "shelf_life_days": stale_info[2],
+                }
             content.append(item)
             node_ids.append(str(get("node_id") or text[:20]))
         if not content:

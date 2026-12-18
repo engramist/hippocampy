@@ -183,7 +183,12 @@ async def current_truth(params: dict, db: KuzuClient, config: dict) -> dict:
     include_rationale = params.get("include_rationale", False)  # B125
 
     if not query.strip():
-        return {"results": [], "quest_context": {}}
+        from campy.brain.thalamus.coverage import evaluate_results_coverage
+        return {
+            "results": [],
+            "quest_context": {},
+            "answerability": evaluate_results_coverage([], query, config),
+        }
 
     embedding_model = config.get("embeddings", {}).get(
         "model", "sentence-transformers/all-MiniLM-L6-v2"
@@ -570,6 +575,14 @@ async def current_truth(params: dict, db: KuzuClient, config: dict) -> dict:
             pass
 
     response = {"results": final_results, "quest_context": quest_ctx}
+    try:
+        from campy.brain.thalamus.coverage import evaluate_results_coverage, load_result_origins
+        result_origins = await load_result_origins(db, final_results)
+        response["answerability"] = evaluate_results_coverage(
+            final_results, query, config, origins=result_origins
+        )
+    except Exception:
+        _logger.debug("current_truth answerability computation failed", exc_info=True)
     if bloat_warning:
         response["bloat_warning"] = bloat_warning
     if handoff_from_prior:

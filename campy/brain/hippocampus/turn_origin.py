@@ -102,16 +102,27 @@ def _as_date(value: Any) -> date | None:
             return None
 
 
-def stale_days(origin: dict | None, config: dict | None, as_of: date) -> int | None:
-    """The turn's age in days when it is past its class's shelf life, else None."""
-    if not origin or not freshness_hedge_enabled(config):
+def stale_age_info(origin: dict | None, config: dict | None, as_of: date) -> tuple[int, str, int] | None:
+    """(age_days, volatility, shelf_life_days) when the turn is past its class's
+    shelf life, regardless of whether `[freshness] hedge` text stamping is on.
+    Returns None for "never", unclassified, or fresh turns (#603 / #609)."""
+    if not origin:
         return None
-    life = shelf_life_days(config, origin.get("volatility"))
+    vol = origin.get("volatility")
+    life = shelf_life_days(config, vol)
     said = _as_date(origin.get("occurred_at") or origin.get("created_at"))
     if life is None or said is None:
         return None
     age = (as_of - said).days
-    return age if age > life else None
+    return (age, str(vol), life) if age > life else None
+
+
+def stale_days(origin: dict | None, config: dict | None, as_of: date) -> int | None:
+    """The turn's age in days when it is past its class's shelf life and hedge is on, else None."""
+    if not freshness_hedge_enabled(config):
+        return None
+    info = stale_age_info(origin, config, as_of)
+    return info[0] if info is not None else None
 
 
 def origin_note(origin: dict | None, config: dict | None, as_of: date) -> tuple[str, int | None]:
