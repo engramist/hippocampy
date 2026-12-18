@@ -1,0 +1,299 @@
+{
+  "issue": "#613 (B585) + #611 (B583) gate",
+  "date": "2026-12-18",
+  "capture_model": "gemma4:e4b",
+  "reader_model": "gemma4:26b",
+  "judge": "claude-sonnet (effort=low)",
+  "full_n400_region_ablation": {
+    "full_campy": {
+      "correct": 302,
+      "total": 400,
+      "pct": 75.5,
+      "vs_full_campy": {
+        "gained": 0,
+        "lost": 0,
+        "net": 0,
+        "delta_pts": 0.0,
+        "p": 1.0
+      }
+    },
+    "no_thalamus_graph": {
+      "correct": 297,
+      "total": 400,
+      "pct": 74.25,
+      "vs_full_campy": {
+        "gained": 7,
+        "lost": 12,
+        "net": -5,
+        "delta_pts": -1.25,
+        "p": 0.359283
+      }
+    },
+    "no_thalamus_routing": {
+      "correct": 291,
+      "total": 400,
+      "pct": 72.75,
+      "vs_full_campy": {
+        "gained": 7,
+        "lost": 18,
+        "net": -11,
+        "delta_pts": -2.75,
+        "p": 0.043285
+      }
+    },
+    "flat_single_pass": {
+      "correct": 258,
+      "total": 400,
+      "pct": 64.5,
+      "vs_full_campy": {
+        "gained": 13,
+        "lost": 57,
+        "net": -44,
+        "delta_pts": -11.0,
+        "p": 0.0
+      }
+    }
+  },
+  "stratified_n60_ablation": {
+    "seed": 20261218,
+    "n": 60,
+    "arms": {
+      "full_campy": {
+        "correct": 47,
+        "total": 60,
+        "pct": 78.33,
+        "vs_full_campy": {
+          "gained": 0,
+          "lost": 0,
+          "net": 0,
+          "delta_pts": 0.0,
+          "p": 1.0
+        }
+      },
+      "no_thalamus_graph": {
+        "correct": 46,
+        "total": 60,
+        "pct": 76.67,
+        "vs_full_campy": {
+          "gained": 1,
+          "lost": 2,
+          "net": -1,
+          "delta_pts": -1.67,
+          "p": 1.0
+        }
+      },
+      "no_thalamus_routing": {
+        "correct": 42,
+        "total": 60,
+        "pct": 70.0,
+        "vs_full_campy": {
+          "gained": 1,
+          "lost": 6,
+          "net": -5,
+          "delta_pts": -8.33,
+          "p": 0.125
+        }
+      },
+      "flat_single_pass": {
+        "correct": 41,
+        "total": 60,
+        "pct": 68.33,
+        "vs_full_campy": {
+          "gained": 3,
+          "lost": 9,
+          "net": -6,
+          "delta_pts": -10.0,
+          "p": 0.145996
+        }
+      },
+      "no_vector_bridge": {
+        "correct": 45,
+        "total": 60,
+        "pct": 75.0,
+        "vs_full_campy": {
+          "gained": 2,
+          "lost": 4,
+          "net": -2,
+          "delta_pts": -3.33,
+          "p": 0.6875
+        }
+      },
+      "pass2_bridge_611": {
+        "correct": 46,
+        "total": 60,
+        "pct": 76.67,
+        "vs_full_campy": {
+          "gained": 2,
+          "lost": 3,
+          "net": -1,
+          "delta_pts": -1.67,
+          "p": 1.0
+        }
+      }
+    },
+    "by_category": {
+      "knowledge-update": {
+        "n": 10,
+        "full_campy": {
+          "correct": 10,
+          "pct": 100.0
+        },
+        "no_thalamus_graph": {
+          "correct": 10,
+          "pct": 100.0
+        },
+        "no_thalamus_routing": {
+          "correct": 10,
+          "pct": 100.0
+        },
+        "flat_single_pass": {
+          "correct": 9,
+          "pct": 90.0
+        },
+        "no_vector_bridge": {
+          "correct": 9,
+          "pct": 90.0
+        },
+        "pass2_bridge_611": {
+          "correct": 9,
+          "pct": 90.0
+        }
+      },
+      "multi-session": {
+        "n": 10,
+        "full_campy": {
+          "correct": 6,
+          "pct": 60.0
+        },
+        "no_thalamus_graph": {
+          "correct": 5,
+          "pct": 50.0
+        },
+        "no_thalamus_routing": {
+          "correct": 5,
+          "pct": 50.0
+        },
+        "flat_single_pass": {
+          "correct": 2,
+          "pct": 20.0
+        },
+        "no_vector_bridge": {
+          "correct": 3,
+          "pct": 30.0
+        },
+        "pass2_bridge_611": {
+          "correct": 4,
+          "pct": 40.0
+        }
+      },
+      "single-session-assistant": {
+        "n": 10,
+        "full_campy": {
+          "correct": 10,
+          "pct": 100.0
+        },
+        "no_thalamus_graph": {
+          "correct": 10,
+          "pct": 100.0
+        },
+        "no_thalamus_routing": {
+          "correct": 10,
+          "pct": 100.0
+        },
+        "flat_single_pass": {
+          "correct": 10,
+          "pct": 100.0
+        },
+        "no_vector_bridge": {
+          "correct": 10,
+          "pct": 100.0
+        },
+        "pass2_bridge_611": {
+          "correct": 10,
+          "pct": 100.0
+        }
+      },
+      "single-session-preference": {
+        "n": 10,
+        "full_campy": {
+          "correct": 6,
+          "pct": 60.0
+        },
+        "no_thalamus_graph": {
+          "correct": 5,
+          "pct": 50.0
+        },
+        "no_thalamus_routing": {
+          "correct": 1,
+          "pct": 10.0
+        },
+        "flat_single_pass": {
+          "correct": 3,
+          "pct": 30.0
+        },
+        "no_vector_bridge": {
+          "correct": 6,
+          "pct": 60.0
+        },
+        "pass2_bridge_611": {
+          "correct": 6,
+          "pct": 60.0
+        }
+      },
+      "single-session-user": {
+        "n": 10,
+        "full_campy": {
+          "correct": 9,
+          "pct": 90.0
+        },
+        "no_thalamus_graph": {
+          "correct": 9,
+          "pct": 90.0
+        },
+        "no_thalamus_routing": {
+          "correct": 9,
+          "pct": 90.0
+        },
+        "flat_single_pass": {
+          "correct": 9,
+          "pct": 90.0
+        },
+        "no_vector_bridge": {
+          "correct": 9,
+          "pct": 90.0
+        },
+        "pass2_bridge_611": {
+          "correct": 9,
+          "pct": 90.0
+        }
+      },
+      "temporal-reasoning": {
+        "n": 10,
+        "full_campy": {
+          "correct": 6,
+          "pct": 60.0
+        },
+        "no_thalamus_graph": {
+          "correct": 7,
+          "pct": 70.0
+        },
+        "no_thalamus_routing": {
+          "correct": 7,
+          "pct": 70.0
+        },
+        "flat_single_pass": {
+          "correct": 8,
+          "pct": 80.0
+        },
+        "no_vector_bridge": {
+          "correct": 8,
+          "pct": 80.0
+        },
+        "pass2_bridge_611": {
+          "correct": 8,
+          "pct": 80.0
+        }
+      }
+    }
+  }
+}

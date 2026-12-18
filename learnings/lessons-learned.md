@@ -1543,6 +1543,17 @@ Replays on kept stores (DMR 50, LoCoMo-10 conv-26 60), 26B judge with 3 votes.
 - **Decision:** Publish honestly in Paper 3 `v2.2` and lift the `campy/` freeze.
 - **Lesson:** At ~108k tokens, **75% of Campy's `+11.0 pt` win over Flat-RAG comes from `e4b` entity-resolved structured capture (`+8.25 pts`)**, while pure 1-hop graph traversal over already-extracted observations adds only `+1.25 pts` (`p = 0.359`) and ties on `multi-session` (`59.3%`). That directly motivates `#611` (deterministic Pass-2 bridge-entity SPARQL expansion) and testing 10× scale in LongMemEval-M `n=60`.
 
+### 2026-12-18 Brain-Region Architectural Ablation Study (`#613` / `B585`) & `#611` Pass-2 Bridge Gate (`n=400` + Stratified `n=60`, Orthogonal `claude-sonnet` Judge)
+- **Why:** Empirically test which biomimetic brain-region mechanisms earn their complexity on unseen LongMemEval-S histories (`#613`), and gate `#611` (`CAMPY_PASS2_BRIDGE_EXPANSION=1`) before enabling by default.
+- **What ran:** Combined the `n=400` Step 4 regional arms (`full_campy`, `no_thalamus_graph`, `no_thalamus_routing`, `flat_single_pass`) with two new live arms on a deterministic stratified `n=60` slice (`SEED=20261218`, `10`/category, same `e4b` stores + `26b` reader + orthogonal `claude-sonnet` judge): `no_vector_bridge` (`CAMPY_VECTOR_CONCEPT_RESOLUTION=0`) and `pass2_bridge_611` (`CAMPY_PASS2_BRIDGE_EXPANSION=1`).
+- **Result (`learnings/results/brain_region_ablation_summary.json`):**
+  - **Full `n=400` regional breakdown:** Temporal Lobe + Hippocampus structured capture (`+8.25 pts`, `p = 3.8×10⁻⁵`) and Thalamus routing stack (`+2.75 pts`, `p = 0.0433`) both earn their keep; pure Thalamus `graph_vote` alone is `+1.25 pts` (`p = 0.3593`, n.s. at 108k tokens).
+  - **Stratified `n=60` (`no_vector_bridge`):** Disabling Thalamus `vector_concept_resolution` dropped accuracy `78.33% → 75.00%` (`-3.33 pts`, `+2/-4`, `p = 0.6875`) and cut `multi-session` in half (`6/10 → 3/10`), while lifting `temporal-reasoning` (`6/10 → 8/10`).
+  - **Stratified `n=60` (`#611` `pass2_bridge_611` gate):** `46/60 (76.67%)` vs `47/60 (78.33%)` (`+2/-3`, `net = -1`, `p = 1.000`; `temporal` `6→8`, `multi-session` `6→4`, `knowledge-update` `10→9`).
+- **Decision:** Keep `vector_concept_resolution = True`; keep `pass2_bridge_expansion = False` (OFF by default — extra 2-hop turns diluted top-K `multi-session` slots rather than lifting them).
+- **Lesson:** Structured capture (`+8.25 pts`) + `advice_routing` (`+1.50 pts`) + `vector_concept_resolution` (protecting `multi-session`) are the verified high-leverage regions at ~108k tokens; naive 2-hop turn injection dilutes the prompt window unless ranked more strictly.
+
+
 
 
 
