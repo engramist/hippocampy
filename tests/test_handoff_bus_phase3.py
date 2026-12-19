@@ -733,7 +733,32 @@ def test_discover_local_sessions_claude_and_codex(tmp_path):
     assert codex_sessions[0]["session_id"] == "codex-aaa"
     assert codex_sessions[0]["title"] == "Code Reviewer"
 
-    assert discover_local_sessions("antigravity", home=tmp_path) == []
+    # Antigravity reads top-level conversations from ~/.gemini/antigravity/conversation_summaries.db
+    import sqlite3 as _sqlite3
+    ag_dir = tmp_path / ".gemini" / "antigravity"
+    ag_dir.mkdir(parents=True)
+    con = _sqlite3.connect(ag_dir / "conversation_summaries.db")
+    con.execute(
+        "CREATE TABLE conversation_summaries ("
+        "conversation_id TEXT PRIMARY KEY, title TEXT, preview TEXT, "
+        "last_modified_time TEXT, workspace_uris TEXT, nesting_depth INTEGER, killed INTEGER)"
+    )
+    con.execute(
+        "INSERT INTO conversation_summaries VALUES (?, ?, ?, ?, ?, 0, 0)",
+        ("ag-1111", "Cord", "Cord", "2026-12-18 20:30:00+00:00", _json.dumps([f"file://{repo}"])),
+    )
+    con.execute(
+        "INSERT INTO conversation_summaries VALUES (?, ?, ?, ?, ?, 1, 0)",
+        ("ag-sub", "Subagent", "Subagent", "2026-12-18 20:31:00+00:00", _json.dumps([f"file://{repo}"])),
+    )
+    con.commit()
+    con.close()
+
+    ag_sessions = discover_local_sessions("antigravity", str(repo), home=tmp_path)
+    assert len(ag_sessions) == 1
+    assert ag_sessions[0]["session_id"] == "ag-1111"
+    assert ag_sessions[0]["title"] == "Cord"
+
     assert discover_local_sessions("copilot_desktop", home=tmp_path) == []
 
     # attach_session_bindings resolves the human-readable title for bound sessions
