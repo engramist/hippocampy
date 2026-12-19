@@ -340,7 +340,7 @@ async function loadSessionOptions(runtime, cwd, selectedSessionId) {
   custom.classList.add('hidden');
 
   let sessions = [];
-  if (runtime === 'claude' || runtime === 'codex') {
+  if (runtime === 'claude' || runtime === 'codex' || runtime === 'antigravity') {
     try {
       const qs = new URLSearchParams({ runtime });
       if (cwd) qs.set('cwd', cwd);
@@ -386,7 +386,7 @@ async function loadSessionOptions(runtime, cwd, selectedSessionId) {
   custom.classList.add('hidden');
   custom.value = '';
 
-  if (runtime === 'claude' || runtime === 'codex') {
+  if (runtime === 'claude' || runtime === 'codex' || runtime === 'antigravity') {
     help.textContent = sessions.length
       ? `Found ${sessions.length} recent ${runtimeLabel(runtime)} chat${sessions.length === 1 ? '' : 's'} — pick one to bind directly, or leave on Auto-link.`
       : `No recent ${runtimeLabel(runtime)} chats found in this folder yet — leave on Auto-link or enter a session ID manually.`;

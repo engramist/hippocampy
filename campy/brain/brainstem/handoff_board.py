@@ -19,6 +19,7 @@ from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 import json
 from pathlib import Path
+import sqlite3
 from typing import Any
 
 from campy.brain.thalamus.handoff_bus import HandoffBus
@@ -319,6 +320,48 @@ def discover_local_sessions(runtime: str, cwd: str | None = None, *,
             return []
         rows = sorted(by_id.values(), key=lambda r: r.get("updated_at") or "", reverse=True)
         return rows[:limit]
+
+    if rt == "antigravity":
+        db_path = base / ".gemini" / "antigravity" / "conversation_summaries.db"
+        if not db_path.is_file():
+            return []
+        target_uri = f"file://{str(cwd).rstrip('/')}" if cwd else None
+        matched: list[dict] = []
+        fallback: list[dict] = []
+        try:
+            con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+            try:
+                cur = con.execute(
+                    "SELECT conversation_id, title, preview, last_modified_time, workspace_uris "
+                    "FROM conversation_summaries "
+                    "WHERE nesting_depth = 0 AND killed = 0 "
+                    "ORDER BY last_modified_time DESC LIMIT 200"
+                )
+                for cid, title, preview, modified, uris_raw in cur.fetchall():
+                    cid_s = str(cid or "").strip()
+                    if not cid_s:
+                        continue
+                    try:
+                        uris = json.loads(uris_raw) if uris_raw else []
+                    except Exception:
+                        uris = []
+                    norm_uris = [str(u).rstrip("/") for u in uris if isinstance(u, str)]
+                    item = {
+                        "session_id": cid_s,
+                        "title": _clean_title(title or preview or f"Antigravity {cid_s[:8]}"),
+                        "updated_at": str(modified or "").replace(" ", "T"),
+                        "cwd": norm_uris[0].removeprefix("file://") if norm_uris else cwd,
+                    }
+                    if target_uri and target_uri in norm_uris:
+                        matched.append(item)
+                    else:
+                        fallback.append(item)
+            finally:
+                con.close()
+        except (sqlite3.Error, OSError):
+            # Antigravity summary DB missing, locked, or different schema; degrade cleanly.
+            return []
+        return (matched if matched else fallback)[:limit]
 
     return []
 
