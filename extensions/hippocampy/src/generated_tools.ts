@@ -83,6 +83,16 @@ export const GENERATED_TOOL_DEFINITIONS: GeneratedToolDefinition[] = [
   }),
   },
   {
+    name: "claim_handoff",
+    label: "Claim Handoff (HippoCampy)",
+    description: "Handoff Bus: claim a PENDING handoff assigned to a Desktop/MCP pull agent (such as Antigravity or Microsoft Copilot Desktop) and receive a fencing lease_token for complete_handoff.",
+    parameters: Type.Object({
+    handoff_id: Type.String({ description: "The PENDING handoff id to claim." }),
+    agent_id: Type.String({ description: "Your registered agent_id (must match to_agent)." }),
+    session_id: Type.Optional(Type.String({ description: "Optional live session/conversation id." })),
+  }),
+  },
+  {
     name: "handoff_status",
     label: "Handoff Status (HippoCampy)",
     description: "Handoff Bus: read a plan's handoff chain (plan_id) or one handoff with its attempts (handoff_id). Read-only; never returns lease tokens.",

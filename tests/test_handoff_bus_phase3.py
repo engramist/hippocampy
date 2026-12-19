@@ -768,3 +768,69 @@ def test_discover_local_sessions_claude_and_codex(tmp_path):
         home=tmp_path,
     )
     assert enriched[0]["active_session"]["title"] == "CORD — Chief of Staff"
+
+
+@pytest.mark.asyncio
+async def test_phase2_plan_domain_skills_and_pull_claim(db, root):
+    """Phase 2: Plan domain/skills surface on /api/handoffs/board and claim_handoff works for pull agents."""
+    from campy.brain.thalamus.handoff_bus import HandoffBus
+    from campy.brain.thalamus.tools.handoff_bus import claim_handoff, complete_handoff
+    from web.routes.handoff_board import register_handoff_board_routes
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+
+    bus = HandoffBus(db)
+    db.write_node("Plan", {
+        "plan_id": "plan-p2", "goal": "Kanban Phase 2", "status": "active",
+    })
+    await bus.set_profile(agent_id="agent:anti", runtime="antigravity", cwd=str(root))
+    await bus.set_profile(agent_id="agent:claude", runtime="claude", cwd=str(root))
+    ho = await bus.handoff_to({
+        "from_agent": "agent:claude",
+        "to_agent": "agent:anti",
+        "plan_id": "plan-p2",
+        "summary": "Review Phase 2",
+        "expected_action": "Claim and complete via MCP",
+    })
+    hid = ho["handoff_id"]
+
+    app = FastAPI()
+    register_handoff_board_routes(app, db, config={}, bind_host="127.0.0.1")
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:7799") as client:
+        # Set domain and skills via board metadata endpoint
+        r_meta = await client.post(
+            "/api/handoffs/plans/plan-p2/metadata",
+            headers={"X-Campy-Board": "1"},
+            json={"domain": "Handoff Board", "skills": ["modern-web-guidance", "tdd"]},
+        )
+        assert r_meta.status_code == 200, r_meta.text
+        assert r_meta.json()["domain"] == "Handoff Board"
+        assert r_meta.json()["skills"] == ["modern-web-guidance", "tdd"]
+
+        # Board snapshot surfaces domain and skills on the plan card
+        r_board = await client.get("/api/handoffs/board")
+        assert r_board.status_code == 200
+        plan = next(p for p in r_board.json()["plans"] if p["plan_id"] == "plan-p2")
+        assert plan["domain"] == "Handoff Board"
+        assert plan["skills"] == ["modern-web-guidance", "tdd"]
+
+    # Desktop/MCP pull agent claims the PENDING handoff and completes it with the returned lease_token
+    claimed = await claim_handoff(
+        {"handoff_id": hid, "agent_id": "agent:anti", "session_id": "ag-sess-1"},
+        db, {},
+    )
+    assert "error" not in claimed, claimed
+    assert claimed["lease_token"]
+
+    done = await complete_handoff(
+        {
+            "handoff_id": hid,
+            "lease_token": claimed["lease_token"],
+            "outcome": "done",
+            "summary": "Phase 2 looks solid",
+        },
+        db, {},
+    )
+    assert "error" not in done, done
+    assert done["status"] == "COMPLETED"

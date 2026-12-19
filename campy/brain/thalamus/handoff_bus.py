@@ -384,6 +384,65 @@ class HandoffBus:
             binding_id=f"{agent_id}|-",
         )
 
+    async def set_plan_metadata(self, *, plan_id: str, domain: str | None = None,
+                                skills: list[str] | None = None) -> dict:
+        """Set optional domain label and recommended skills list on a Plan node."""
+        pid = (plan_id or "").strip()
+        if not pid:
+            raise HandoffBusError("missing_field", "plan_id is required.")
+        plan = await self.get_plan(pid)
+        if plan is None:
+            raise HandoffBusError("plan_not_found", f"No plan {pid!r}.", plan_id=pid)
+        clean_domain = (domain or "").strip() or None
+        clean_skills = [str(s).strip() for s in (skills or []) if str(s).strip()]
+        skills_json = json.dumps(clean_skills) if clean_skills else None
+        await self._run(
+            "handoff_bus.set_plan_metadata",
+            plan_id=pid,
+            domain=clean_domain,
+            skills_json=skills_json,
+        )
+        return {"plan_id": pid, "domain": clean_domain, "skills": clean_skills}
+
+    async def claim_for_pull(self, *, handoff_id: str, agent_id: str,
+                             session_id: str | None = None) -> dict:
+        """Claim a PENDING handoff directly from a Desktop/MCP pull agent (e.g. Antigravity, Copilot)."""
+        hid = (handoff_id or "").strip()
+        aid = (agent_id or "").strip()
+        if not (hid and aid):
+            raise HandoffBusError("missing_field", "handoff_id and agent_id are required.")
+        profile = await self._require_profile(aid)
+        handoff = await self.get_handoff(hid)
+        if handoff is None:
+            raise HandoffBusError("handoff_not_found", f"No handoff {hid!r}.", handoff_id=hid)
+        if handoff.get("to_agent") != aid:
+            raise HandoffBusError(
+                "wrong_agent",
+                f"Handoff {hid} is assigned to {handoff.get('to_agent')}, not {aid}.",
+                handoff_id=hid,
+            )
+        if handoff.get("status") != "PENDING":
+            raise HandoffBusError(
+                "not_pending",
+                f"Handoff {hid} is {handoff.get('status')}, not PENDING.",
+                handoff_id=hid,
+                status=handoff.get("status"),
+            )
+        claim = await self.claim(
+            hid,
+            runtime=profile.get("runtime"),
+            session_id=(session_id or "").strip() or None,
+        )
+        if claim is None:
+            raise HandoffBusError("claim_conflict", f"Could not claim {hid} (already claimed or busy).")
+        return {
+            "handoff_id": hid,
+            "attempt_id": claim.attempt_id,
+            "attempt_no": claim.attempt_no,
+            "lease_token": claim.lease_token,
+            "basis_drift": claim.basis_drift,
+        }
+
     async def session_binding(self, agent_id: str, plan_id: str | None) -> dict | None:
         row = _first(await self._run("handoff_bus.get_session_binding",
                                      agent_id=agent_id, plan_id=plan_id))

@@ -53,6 +53,19 @@ async def handoff_to(params: dict, db, config: dict, principal=None) -> dict:
     return result
 
 
+async def claim_handoff(params: dict, db, config: dict, principal=None) -> dict:
+    """Claim a PENDING handoff assigned to a Desktop/MCP pull agent (returns a lease_token)."""
+    params = params or {}
+    try:
+        return await _bus(db, config).claim_for_pull(
+            handoff_id=params.get("handoff_id") or "",
+            agent_id=params.get("agent_id") or "",
+            session_id=params.get("session_id"),
+        )
+    except HandoffBusError as exc:
+        return exc.to_dict()
+
+
 async def complete_handoff(params: dict, db, config: dict, principal=None) -> dict:
     """Finish the handoff your lease token is for, and optionally pass the work on."""
     params = params or {}
