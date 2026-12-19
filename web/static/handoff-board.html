@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Campy · Handoff Board</title>
-<link rel="stylesheet" href="/static/handoff-board.css?v=20261219a">
+<link rel="stylesheet" href="/static/handoff-board.css?v=20261219b">
 </head>
 <body>
 <header class="topbar">
@@ -21,6 +21,7 @@
         <option value="168">7 days</option>
         <option value="720">30 days</option>
       </select>
+      <button id="toggle-new-handoff" class="btn-primary" type="button" aria-expanded="false" aria-controls="new-handoff-panel">+ New Handoff</button>
       <button id="pause" type="button">Pause</button>
       <button id="refresh" type="button">Refresh</button>
       <span id="updated" class="muted meta-time"></span>
@@ -142,8 +143,8 @@
             <input id="pf-rounds" name="max_rounds" type="number" min="1" max="50" value="10">
           </div>
           <div class="field">
-            <label for="pf-minutes">Max run time (minutes)</label>
-            <input id="pf-minutes" name="max_run_minutes" type="number" min="1" max="480" value="120">
+            <label for="pf-minutes">Max run time (minutes, 0 = Unlimited)</label>
+            <input id="pf-minutes" name="max_run_minutes" type="number" min="0" max="10080" value="0">
           </div>
           <div class="field">
             <label for="pf-model">Model override (optional)</label>
@@ -160,9 +161,56 @@
     </form>
   </section>
 
+  <section id="new-handoff-panel" class="card hidden" aria-labelledby="new-handoff-heading">
+    <div class="card-head">
+      <div>
+        <h2 id="new-handoff-heading">New Handoff</h2>
+        <p class="muted subtitle">Create a Kanban card and dispatch it straight to an agent.</p>
+      </div>
+    </div>
+    <form id="new-handoff-form" class="profile-form" autocomplete="off">
+      <div class="field">
+        <label for="nh-goal">Effort / Project title <span aria-hidden="true">*</span></label>
+        <input id="nh-goal" name="goal" type="text" required placeholder="e.g. Polish Kanban Handoff Board">
+      </div>
+      <div class="two-col">
+        <div class="field">
+          <label for="nh-domain">Domain (optional)</label>
+          <input id="nh-domain" name="domain" type="text" placeholder="e.g. Handoff Board, Paper 3, Backend">
+        </div>
+        <div class="field">
+          <label for="nh-skills">Skills (comma-separated, optional)</label>
+          <input id="nh-skills" name="skills" type="text" placeholder="e.g. modern-web-guidance, tdd, campy-graph">
+        </div>
+      </div>
+      <div class="two-col">
+        <div class="field">
+          <label for="nh-from">From</label>
+          <select id="nh-from" name="from_agent"></select>
+        </div>
+        <div class="field">
+          <label for="nh-to">Assign to <span aria-hidden="true">*</span></label>
+          <select id="nh-to" name="to_agent" required></select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="nh-summary">Brief / Context <span aria-hidden="true">*</span></label>
+        <textarea id="nh-summary" name="summary" rows="3" required placeholder="What context does the agent need?"></textarea>
+      </div>
+      <div class="field">
+        <label for="nh-action">Recommended next move</label>
+        <textarea id="nh-action" name="expected_action" rows="2" placeholder="What specific action should the agent take next?"></textarea>
+      </div>
+      <div class="form-actions">
+        <button id="nh-submit" class="btn-primary" type="submit">Send Handoff</button>
+        <button id="nh-cancel" type="button">Cancel</button>
+      </div>
+    </form>
+  </section>
+
   <main id="plans" class="plans-stack"></main>
 </div>
 
-<script src="/static/handoff-board.js?v=20261219a"></script>
+<script src="/static/handoff-board.js?v=20261219b"></script>
 </body>
 </html>

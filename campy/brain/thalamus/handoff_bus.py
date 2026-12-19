@@ -320,8 +320,8 @@ class HandoffBus:
         permission_mode = (str(permission_mode).strip() or None) if permission_mode is not None else None
         rounds = DEFAULT_MAX_ROUNDS if max_rounds is None else int(max_rounds)
         minutes = DEFAULT_MAX_RUN_MINUTES if max_run_minutes is None else int(max_run_minutes)
-        if rounds < 1 or minutes < 1:
-            raise HandoffBusError("invalid_limit", "max_rounds and max_run_minutes must be at least 1.")
+        if rounds < 1 or minutes < 0:
+            raise HandoffBusError("invalid_limit", "max_rounds must be at least 1 and max_run_minutes at least 0 (0 = unlimited).")
         await self._run(
             "handoff_bus.upsert_agent_profile",
             p=mint_uri("AgentProfile", agent_id),

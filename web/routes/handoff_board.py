@@ -277,4 +277,69 @@ def register_handoff_board_routes(app: FastAPI, db: Any, config: dict | None = N
                                 status_code=400, headers=API_HEADERS)
         return JSONResponse(_json_safe(res), headers=API_HEADERS)
 
+    @app.post("/api/handoffs/create")
+    async def handoff_board_create(request: Request):
+        """Create a new Plan (with optional domain & skills) and dispatch a Handoff from the board."""
+        _check_request(request, write=True)
+        try:
+            body = await request.json()
+        except Exception:
+            raise HTTPException(status_code=400, detail="Expected JSON body.")
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=400, detail="Expected JSON object.")
+
+        to_agent = (body.get("to_agent") or "").strip()
+        from_agent = (body.get("from_agent") or "human:board").strip()
+        summary = (body.get("summary") or "").strip()
+        expected_action = (body.get("expected_action") or "").strip() or None
+        plan_id = (body.get("plan_id") or "").strip() or None
+        goal = (body.get("goal") or "").strip()
+        domain = (body.get("domain") or "").strip() or None
+        raw_skills = body.get("skills")
+        if isinstance(raw_skills, str):
+            skills = [s.strip() for s in raw_skills.split(",") if s.strip()]
+        elif isinstance(raw_skills, list):
+            skills = [str(s).strip() for s in raw_skills if str(s).strip()]
+        else:
+            skills = []
+
+        if not (to_agent and summary):
+            return JSONResponse(
+                {"error": {"code": "missing_field", "message": "to_agent and summary are required."}},
+                status_code=400, headers=API_HEADERS,
+            )
+
+        bus = _bus()
+        if not plan_id:
+            if not goal:
+                goal = summary[:80]
+            from campy.brain.hippocampus.graph.oxigraph_client import generate_ulid
+            plan_id = f"pln_{generate_ulid()}"
+            db.write_node("Plan", {
+                "plan_id": plan_id,
+                "goal": goal,
+                "status": "active",
+                "source": "handoff_board",
+                "created_at": bus.clock(),
+            })
+            if domain or skills:
+                await bus.set_plan_metadata(plan_id=plan_id, domain=domain, skills=skills)
+
+        try:
+            from campy.brain.thalamus.handoff_bus import HandoffBusError
+            result = await bus.handoff_to({
+                "from_agent": from_agent,
+                "to_agent": to_agent,
+                "plan_id": plan_id,
+                "summary": summary,
+                "expected_action": expected_action,
+            })
+        except HandoffBusError as exc:
+            return JSONResponse(exc.to_dict(), status_code=400, headers=API_HEADERS)
+
+        from campy.brain.brainstem.handoff_dispatcher import request_wake
+        request_wake()
+        return JSONResponse(_json_safe({**result, "plan_id": plan_id, "domain": domain, "skills": skills}),
+                            headers=API_HEADERS)
+
     return True

@@ -615,9 +615,10 @@ class HandoffDispatcher:
             if exited:
                 await self._on_exit(row, returncode=rc)
                 continue
-            limit = int(row.get("max_run_minutes") or DEFAULT_MAX_RUN_MINUTES)
+            raw_limit = row.get("max_run_minutes")
+            limit = DEFAULT_MAX_RUN_MINUTES if raw_limit is None else int(raw_limit)
             started = row.get("started_at")
-            if isinstance(started, datetime) and now - started > timedelta(minutes=limit):
+            if limit > 0 and isinstance(started, datetime) and now - started > timedelta(minutes=limit):
                 await self._kill_overrun(row, limit)
                 continue
             if row.get("attempt_status") == "running":
