@@ -1244,22 +1244,51 @@ HANDOFF_BUS_QUERIES = [
     # Phase 3: Handoff Board (web), APPROVED notification
     # ------------------------------------------------------------------
     NamedQuery(
+        name="handoff_bus.set_plan_metadata",
+        cypher="""
+        MATCH (pl:Plan {plan_id: $plan_id})
+        SET pl.domain = $domain, pl.skills_json = $skills_json
+        """,
+        params=("plan_id", "domain", "skills_json"),
+        mutating=True,
+        description="Handoff Bus Phase 2: set optional domain label and skills_json on a Plan node",
+        sparql="""
+            DELETE {
+              ?pl campy:domain ?old_domain ; campy:skills_json ?old_skills .
+            }
+            INSERT {
+              ?pl campy:domain ?domain ; campy:skills_json ?skills_json .
+            }
+            WHERE {
+              ?pl a campy:Plan ; campy:plan_id ?plan_id .
+              OPTIONAL { ?pl campy:domain ?old_domain }
+              OPTIONAL { ?pl campy:skills_json ?old_skills }
+            }
+        """,
+    ),
+    NamedQuery(
         name="handoff_bus.board_handoffs",
         cypher="""
         MATCH (h:Handoff)
         WHERE h.status IN ['PENDING', 'DISPATCHED', 'NEEDS_HUMAN'] OR h.created_at >= $since
         OPTIONAL MATCH (pl:Plan {plan_id: h.plan_id})
-        RETURN h, pl.goal AS plan_goal ORDER BY h.plan_id, h.created_at
+        RETURN h, pl.goal AS plan_goal, pl.domain AS plan_domain, pl.skills_json AS plan_skills_json
+        ORDER BY h.plan_id, h.created_at
         """,
         params=("since",),
         mutating=False,
         description=("Handoff Bus §7 Phase 3 board: every open handoff plus any created since "
-                     "`since`, all columns and the plan goal, grouped by plan, oldest first"),
+                     "`since`, all columns and the plan goal/domain/skills, grouped by plan, oldest first"),
         sparql="""
-            SELECT """ + _HANDOFF_SELECT + """ ?plan_goal WHERE {
+            SELECT """ + _HANDOFF_SELECT + """ ?plan_goal ?plan_domain ?plan_skills_json WHERE {
               ?h a campy:Handoff ; campy:handoff_id ?handoff_id .
 """ + _HANDOFF_COLUMNS + """
-              OPTIONAL { ?pl a campy:Plan ; campy:plan_id ?plan_id ; campy:goal ?plan_goal }
+              OPTIONAL {
+                ?pl a campy:Plan ; campy:plan_id ?plan_id .
+                OPTIONAL { ?pl campy:goal ?plan_goal }
+                OPTIONAL { ?pl campy:domain ?plan_domain }
+                OPTIONAL { ?pl campy:skills_json ?plan_skills_json }
+              }
               FILTER((BOUND(?status) && ?status IN ("PENDING", "DISPATCHED", "NEEDS_HUMAN"))
                      || (BOUND(?created_at) && ?created_at >= ?since))
             }

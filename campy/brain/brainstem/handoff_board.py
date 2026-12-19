@@ -123,6 +123,20 @@ def _handoff_view(row: dict, attempts: list[dict], now: datetime, backstop: time
     }
 
 
+def _parse_skills_json(raw: Any) -> list[str]:
+    if not raw:
+        return []
+    if isinstance(raw, list):
+        return [str(x).strip() for x in raw if str(x).strip()]
+    try:
+        parsed = json.loads(str(raw))
+    except Exception:
+        return []
+    if not isinstance(parsed, list):
+        return []
+    return [str(x).strip() for x in parsed if str(x).strip()]
+
+
 def assemble_board(handoff_rows: Iterable[dict], attempt_rows: Iterable[dict], *, now: datetime,
                    backstop_hours: float = 24.0, window_hours: float = DEFAULT_WINDOW_HOURS) -> dict:
     """Group handoffs by plan (oldest first within a plan), plans by latest activity."""
@@ -138,8 +152,14 @@ def assemble_board(handoff_rows: Iterable[dict], attempt_rows: Iterable[dict], *
         hid = h.get("handoff_id")
         view = _handoff_view(h, by_handoff.get(hid, []), now, backstop)
         key = h.get("plan_id") or NO_PLAN
-        plan = plans.setdefault(key, {"plan_id": h.get("plan_id"), "plan_goal": h.get("plan_goal"),
-                                      "open": 0, "handoffs": []})
+        plan = plans.setdefault(key, {
+            "plan_id": h.get("plan_id"),
+            "plan_goal": h.get("plan_goal"),
+            "domain": (h.get("plan_domain") or "").strip() or None,
+            "skills": _parse_skills_json(h.get("plan_skills_json")),
+            "open": 0,
+            "handoffs": [],
+        })
         plan["handoffs"].append(view)
         if view["status"] in OPEN_STATUSES:
             plan["open"] += 1

@@ -249,4 +249,32 @@ def register_handoff_board_routes(app: FastAPI, db: Any, config: dict | None = N
                 await bus.unbind_default_session(agent_id=params["agent_id"])
         return JSONResponse(_json_safe(result), headers=API_HEADERS)
 
+    @app.post("/api/handoffs/plans/{plan_id}/metadata")
+    async def handoff_board_plan_metadata(plan_id: str, request: Request):
+        """Set optional domain label and skills list on a Plan node from the local board."""
+        _check_request(request, write=True)
+        try:
+            body = await request.json()
+        except Exception:
+            raise HTTPException(status_code=400, detail="Expected JSON body.")
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=400, detail="Expected JSON object.")
+        raw_skills = body.get("skills")
+        if isinstance(raw_skills, str):
+            skills = [s.strip() for s in raw_skills.split(",") if s.strip()]
+        elif isinstance(raw_skills, list):
+            skills = [str(s).strip() for s in raw_skills if str(s).strip()]
+        else:
+            skills = []
+        try:
+            res = await _bus().set_plan_metadata(
+                plan_id=plan_id,
+                domain=(body.get("domain") or "").strip() or None,
+                skills=skills,
+            )
+        except Exception as exc:
+            return JSONResponse({"error": {"code": "plan_metadata_error", "message": str(exc)}},
+                                status_code=400, headers=API_HEADERS)
+        return JSONResponse(_json_safe(res), headers=API_HEADERS)
+
     return True

@@ -424,6 +424,8 @@ TOOLS: list[dict] = [
                 "steps":      {"type": "array", "items": {"type": "string"}, "description": "Ordered list of steps."},
                 "session_id": {"type": "string"},
                 "strategy":   {"type": "string", "description": "Optional high-level approach description."},
+                "domain":     {"type": "string", "description": "Optional domain/project label shown on Kanban Handoff Board cards."},
+                "skills":     {"type": "array", "items": {"type": "string"}, "description": "Optional list of recommended skill names for this effort."},
             },
             "required": ["goal", "steps", "session_id"],
         },
@@ -1181,6 +1183,23 @@ TOOLS: list[dict] = [
                 "next_expected_action": {"type": "string", "description": "Optional: what they should do."},
             },
             "required": ["handoff_id", "lease_token", "outcome", "summary"],
+        },
+    },
+    {
+        "name": "claim_handoff",
+        "description": (
+            "Handoff Bus: claim a PENDING handoff assigned to a Desktop/MCP pull agent "
+            "(such as Antigravity or Microsoft Copilot Desktop) and receive a fencing lease_token "
+            "for complete_handoff."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "handoff_id": {"type": "string", "description": "The PENDING handoff id to claim."},
+                "agent_id":   {"type": "string", "description": "Your registered agent_id (must match to_agent)."},
+                "session_id": {"type": "string", "description": "Optional live session/conversation id."},
+            },
+            "required": ["handoff_id", "agent_id"],
         },
     },
     {

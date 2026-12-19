@@ -213,6 +213,18 @@ async def register_plan(params: dict, db: KuzuClient, config: dict) -> dict:
         confidence_low=False,
     )
 
+    domain = (params.get("domain") or "").strip() or None
+    raw_skills = params.get("skills")
+    if isinstance(raw_skills, str):
+        skills = [s.strip() for s in raw_skills.split(",") if s.strip()]
+    elif isinstance(raw_skills, list):
+        skills = [str(s).strip() for s in raw_skills if str(s).strip()]
+    else:
+        skills = []
+    if domain or skills:
+        from campy.brain.thalamus.handoff_bus import HandoffBus
+        await HandoffBus(db).set_plan_metadata(plan_id=plan_id, domain=domain, skills=skills)
+
     goal_vec = emb.embed(goal, model_name=embedding_model)
     warnings, suggestions = await _plan_feedback_from_similarity(db, goal_vec, plan_id)
 
@@ -223,6 +235,8 @@ async def register_plan(params: dict, db: KuzuClient, config: dict) -> dict:
         "plan_id": plan_id,
         "step_ids": step_ids,
         "quest_id": quest_id,
+        "domain": domain,
+        "skills": skills,
         "result_summary": f"plan_id={plan_id} steps={len(step_ids)}",
         "warnings": warnings,
         "suggestions": suggestions,

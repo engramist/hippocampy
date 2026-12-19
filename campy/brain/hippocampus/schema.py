@@ -731,6 +731,8 @@ NODE_TABLES = {
         supersession_reason STRING,
         authority            STRING,
         content_hash         STRING,
+        domain               STRING,
+        skills_json          STRING,
         PRIMARY KEY (plan_id)
     """,
 
@@ -2263,6 +2265,9 @@ SCHEMA_MIGRATIONS: list[tuple[str, str, str]] = [
     ("Decision", "certified_at", "TIMESTAMP"),
     ("Constraint", "certified_by", "STRING"),
     ("Constraint", "certified_at", "TIMESTAMP"),
+    # Kanban Handoff Board Phase 2: domain tag and recommended skills list on Plan cards.
+    ("Plan", "domain", "STRING"),
+    ("Plan", "skills_json", "STRING"),
 ]
 
 # Alias for backwards compatibility with module-level references
