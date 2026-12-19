@@ -88,77 +88,123 @@ async function act(verb, h, resetRounds) {
   load();
 }
 
-function attemptsTable(attempts) {
-  if (!attempts || !attempts.length) return null;
-  const head = el('tr', {}, ...['#', 'status', 'runtime', 'session in → out', 'drift', 'context',
-    'started', 'ended', 'exit', 'heartbeat', 'lease'].map(t => el('th', { text: t })));
-  const rows = attempts.map(a => el('tr', {},
-    el('td', { text: a.attempt_no }),
-    el('td', { text: a.status + (a.process_live ? ' (process live)' : '') }),
-    el('td', { text: [a.runtime, a.cli_version].filter(Boolean).join(' ') }),
-    el('td', { class: 'id', text: `${a.session_id_in || 'new'} → ${a.session_id_out || '…'}` }),
-    el('td', { class: a.basis_drift && a.basis_drift !== 'none' ? 'drift' : '', text: a.basis_drift || '—' }),
-    el('td', { text: ago(a.context_age_s) }),
-    el('td', { text: when(a.started_at) }),
-    el('td', { text: when(a.ended_at) }),
-    el('td', { text: [a.exit_class, a.exit_code].filter(x => x !== null && x !== undefined).join(' ') || '—' }),
-    el('td', { text: a.heartbeat_age_s === null ? '—' : `${ago(a.heartbeat_age_s)} ago` }),
-    el('td', { text: a.status === 'running' ? ago(-a.lease_expires_in_s) : '—' }),
-  ));
-  return el('table', {}, el('thead', {}, head), el('tbody', {}, ...rows));
+// --- Kanban Board ---
+
+const KANBAN_COLS = [
+  { key: 'QUEUED',      label: 'Queued',      statuses: ['PENDING'] },
+  { key: 'IN_PROGRESS', label: 'In Progress', statuses: ['DISPATCHED'] },
+  { key: 'NEEDS_HUMAN', label: 'Needs Human', statuses: ['NEEDS_HUMAN'] },
+  { key: 'DONE',        label: 'Done',        statuses: ['COMPLETED', 'CANCELLED'] },
+];
+
+const _STATUS_PRIORITY = { NEEDS_HUMAN: 4, DISPATCHED: 3, PENDING: 2 };
+
+function planColumnKey(plan) {
+  let best = 0;
+  for (const h of plan.handoffs || []) {
+    const p = _STATUS_PRIORITY[h.status] || 0;
+    if (p > best) best = p;
+  }
+  if (best === 4) return 'NEEDS_HUMAN';
+  if (best === 3) return 'IN_PROGRESS';
+  if (best === 2) return 'QUEUED';
+  return 'DONE';
 }
 
-function handoffNode(h) {
-  const p = h.provenance || {};
-  const f = h.freshness || {};
-  const from = [p.source || h.from_agent || 'a person', p.app ? `in ${p.app}` : null,
-    p.identity_verified ? 'verified' : 'not verified'].filter(Boolean).join(' ');
-
-  const actions = el('span', { class: 'row' });
-  if (h.actions && h.actions.retry) {
-    const reset = el('input', { type: 'checkbox', id: `reset-${h.handoff_id}` });
-    const btn = el('button', { class: 'primary', type: 'button', text: 'Retry' });
-    btn.addEventListener('click', () => act('retry', h, reset.checked));
-    actions.append(btn, el('label', { class: 'kv' }, reset, ' reset rounds'));
+function activeHandoff(plan) {
+  let best = null, bestP = -1;
+  for (const h of plan.handoffs || []) {
+    const p = (_STATUS_PRIORITY[h.status] !== undefined) ? _STATUS_PRIORITY[h.status] : -1;
+    if (p > bestP) { bestP = p; best = h; }
   }
-  if (h.actions && h.actions.cancel) {
-    const btn = el('button', { class: 'danger', type: 'button', text: 'Cancel' });
-    btn.addEventListener('click', () => act('cancel', h));
-    actions.append(btn);
+  return best;
+}
+
+function planCardNode(plan) {
+  const active = activeHandoff(plan);
+  const status = active ? active.status : 'COMPLETED';
+  const handoffs = plan.handoffs || [];
+
+  // Header: optional domain pill, title, plan id
+  const headerKids = [];
+  if (plan.domain) headerKids.push(el('span', { class: 'domain-pill', text: plan.domain }));
+  headerKids.push(el('div', { class: 'plan-card-title', text: plan.plan_goal || '(no goal)' }));
+  if (plan.plan_id) headerKids.push(el('span', { class: 'plan-card-id', text: plan.plan_id.slice(-14) }));
+  const header = el('div', { class: 'plan-card-header' }, ...headerKids);
+
+  // State: badge + assigned agent + round counter
+  const stateKids = [el('span', { class: `badge s-${status}`, text: status })];
+  if (active && active.to_agent) stateKids.push(el('span', { class: 'plan-card-agent', text: `→ ${active.to_agent}` }));
+  if (active && active.round_num != null) stateKids.push(kv('round', `${active.round_num} / ${active.round_limit ?? '?'}`));
+  const stateRow = el('div', { class: 'plan-card-state' }, ...stateKids);
+
+  // Recommended next move
+  let nextMoveEl = null;
+  if (active && active.expected_action) {
+    const q = active.expected_action;
+    const txt = q.text.length > 300 ? q.text.slice(0, 300) + '…' : q.text;
+    nextMoveEl = el('div', { class: 'plan-card-nextmove' },
+      el('div', { class: 'plan-card-nextmove-label', text: 'Next move' }),
+      el('div', { class: 'plan-card-nextmove-text', text: txt }));
   }
 
-  const drift = f.basis_drift && f.basis_drift !== 'none';
-  return el('div', { class: 'handoff' },
-    el('div', { class: 'row' },
-      el('span', { class: `badge s-${h.status}`, text: h.status }),
-      el('b', { text: `${h.from_agent || 'person'} → ${h.to_agent}` }),
-      kv('round', h.round_num !== null && h.round_num !== undefined ? `${h.round_num}/${h.round_limit ?? '?'}` : null),
-      kv('outcome', h.outcome),
-      kv('reason', h.needs_human_reason, 'drift'),
-      el('span', { class: 'id', text: h.handoff_id }),
-      actions),
-    el('div', { class: 'row' },
-      kv('from', from),
-      kv('origin', p.origin_kind),
-      kv('observed', when(p.observed_at)),
-      kv('version', p.source_version),
-      kv('evidence', p.evidence_ref)),
-    el('div', { class: 'row' },
-      kv('basis', f.basis_branch ? `${f.basis_branch}@${f.basis_commit || '?'}` : f.basis_commit),
-      kv('plan hash', f.basis_plan_hash),
-      kv('context age', ago(f.context_age_s)),
-      kv('drift at claim', f.basis_drift, drift ? 'drift' : null),
-      kv('reviewed', f.reviewed_commit),
-      kv('verdict on current basis', f.verdict_basis_current === null || f.verdict_basis_current === undefined
-        ? null : (f.verdict_basis_current ? 'yes' : 'no'), f.verdict_basis_current === false ? 'drift' : null),
-      kv('pending for', f.pending_age_s === null ? null : ago(f.pending_age_s)),
-      kv('backstop', f.backstop_in_s === null ? null : ago(-f.backstop_in_s)),
-      kv('replies to', h.reply_to_handoff_id),
-      kv('follow-up', h.follow_up_handoff_id)),
-    quote('Summary', h.summary),
-    quote('Expected action', h.expected_action),
-    quote('Response', h.response_summary),
-    attemptsTable(h.attempts));
+  // Skills (Phase 2: rendered when plan.skills is populated from the graph)
+  let skillsEl = null;
+  if (plan.skills && plan.skills.length) {
+    skillsEl = el('div', { class: 'plan-card-skills' },
+      el('span', { class: 'plan-card-skills-label', text: 'Skills' }),
+      ...plan.skills.map(s => el('span', { class: 'skill-chip', text: s })));
+  }
+
+  // History timeline (collapsible)
+  const timelineItems = handoffs.map(h => {
+    const icon = h.status === 'COMPLETED' ? '✓' : h.status === 'CANCELLED' ? '✕' : '⏳';
+    const stamp = h.completed_at || h.created_at;
+    const timeStr = stamp ? isoAgo(stamp) : '—';
+    const stepKids = [
+      el('span', { class: 'timeline-agents', text: `${h.from_agent || 'person'} → ${h.to_agent || '?'}` }),
+      el('span', { class: 'timeline-time', text: timeStr }),
+    ];
+    if (h.outcome) stepKids.push(el('span', { class: 'timeline-outcome', text: h.outcome }));
+    if (h.summary) {
+      const q = h.summary;
+      stepKids.push(el('span', { class: 'timeline-summary', text: q.text.slice(0, 120) + (q.truncated || q.text.length > 120 ? '…' : '') }));
+    }
+    if (h.attempts && h.attempts.length) {
+      stepKids.push(el('span', { class: 'timeline-attempts', text: `${h.attempts.length} attempt${h.attempts.length !== 1 ? 's' : ''}` }));
+    }
+    return el('div', { class: `timeline-item tl-${h.status}` },
+      el('span', { class: 'timeline-icon', 'aria-hidden': 'true', text: icon }),
+      el('span', { class: 'timeline-step' }, ...stepKids));
+  });
+  const history = el('details', { class: 'plan-card-history' },
+    el('summary', { text: `History (${handoffs.length})` }),
+    el('div', { class: 'timeline' }, ...timelineItems));
+
+  // Actions: pick first retry-eligible and first cancel-eligible handoff
+  const actionKids = [];
+  let hasRetry = false, hasCancel = false;
+  for (const h of handoffs) {
+    if (!hasRetry && h.actions && h.actions.retry) {
+      const reset = el('input', { type: 'checkbox', id: `reset-${h.handoff_id}` });
+      const btn = el('button', { class: 'primary', type: 'button', text: 'Retry' });
+      btn.addEventListener('click', () => act('retry', h, reset.checked));
+      actionKids.push(btn, el('label', { class: 'kv' }, reset, ' reset rounds'));
+      hasRetry = true;
+    }
+    if (!hasCancel && h.actions && h.actions.cancel) {
+      const btn = el('button', { class: 'danger', type: 'button', text: 'Cancel' });
+      btn.addEventListener('click', () => act('cancel', h));
+      actionKids.push(btn);
+      hasCancel = true;
+    }
+    if (hasRetry && hasCancel) break;
+  }
+  const footer = el('div', { class: 'plan-card-footer' },
+    el('span', { class: 'muted', text: `${plan.open} open · ${handoffs.length} total` }),
+    el('span', { class: 'row' }, ...actionKids));
+
+  return el('div', { class: 'plan-card' }, header, stateRow, nextMoveEl, skillsEl, history, footer);
 }
 
 function emptyOnboardingCard() {
@@ -183,12 +229,22 @@ function render(data) {
     main.append(emptyOnboardingCard());
     return;
   }
-  for (const plan of data.plans) {
-    main.append(el('section', { class: 'plan' },
-      el('h2', {}, plan.plan_goal ? `${plan.plan_goal} ` : '', el('span', { class: 'id', text: plan.plan_id || '(no plan)' })),
-      el('div', { class: 'kv', text: `${plan.open} open · ${plan.handoffs.length} in window` }),
-      ...plan.handoffs.map(handoffNode)));
+
+  // Distribute plans into columns by highest-priority open status
+  const colCards = {};
+  for (const c of KANBAN_COLS) colCards[c.key] = [];
+  for (const plan of data.plans) colCards[planColumnKey(plan)].push(plan);
+
+  const board = el('div', { class: 'kanban-board' });
+  for (const col of KANBAN_COLS) {
+    const cards = colCards[col.key];
+    board.append(el('div', { class: `kanban-col col-${col.key}` },
+      el('div', { class: 'kanban-col-header' },
+        col.label,
+        el('span', { class: 'col-count', text: String(cards.length) })),
+      ...cards.map(planCardNode)));
   }
+  main.append(board);
 }
 
 async function load() {
