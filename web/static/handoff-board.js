@@ -11,6 +11,7 @@ let paused = false;
 let timer = null;
 let lastOk = null;
 let cachedRoots = [];
+let cachedProfiles = [];
 
 function el(tag, attrs, ...children) {
   const node = document.createElement(tag);
@@ -200,11 +201,52 @@ function planCardNode(plan) {
     }
     if (hasRetry && hasCancel) break;
   }
+  // Inline domain + skills editor for existing cards
+  let tagEditorEl = null;
+  if (plan.plan_id) {
+    const domInput = el('input', { type: 'text', value: plan.domain || '', placeholder: 'Domain (e.g. Handoff Board)' });
+    const skInput = el('input', { type: 'text', value: (plan.skills || []).join(', '), placeholder: 'Skills (comma-separated)' });
+    const saveTagBtn = el('button', { type: 'button', class: 'btn-primary', text: 'Save tags' });
+    const cancelTagBtn = el('button', { type: 'button', text: 'Cancel' });
+    tagEditorEl = el('div', { class: 'tag-editor hidden' },
+      domInput,
+      skInput,
+      el('div', { class: 'row' }, saveTagBtn, cancelTagBtn));
+    const editTagBtn = el('button', { type: 'button', class: 'btn-subtle', text: 'Edit tags' });
+    editTagBtn.addEventListener('click', () => {
+      tagEditorEl.classList.toggle('hidden');
+      if (!tagEditorEl.classList.contains('hidden')) domInput.focus();
+    });
+    cancelTagBtn.addEventListener('click', () => tagEditorEl.classList.add('hidden'));
+    saveTagBtn.addEventListener('click', async () => {
+      saveTagBtn.disabled = true;
+      try {
+        const r = await fetch(`/api/handoffs/plans/${encodeURIComponent(plan.plan_id)}/metadata`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Campy-Board': '1' },
+          body: JSON.stringify({ domain: domInput.value.trim(), skills: skInput.value.trim() }),
+        });
+        if (!r.ok) {
+          setMessage(`Could not update tags (${r.status})`, true);
+          return;
+        }
+        tagEditorEl.classList.add('hidden');
+        setMessage('Updated card domain & skills.');
+        load();
+      } catch (err) {
+        setMessage(`Could not update tags: ${err}`, true);
+      } finally {
+        saveTagBtn.disabled = false;
+      }
+    });
+    actionKids.push(editTagBtn);
+  }
+
   const footer = el('div', { class: 'plan-card-footer' },
     el('span', { class: 'muted', text: `${plan.open} open · ${handoffs.length} total` }),
     el('span', { class: 'row' }, ...actionKids));
 
-  return el('div', { class: 'plan-card' }, header, stateRow, nextMoveEl, skillsEl, history, footer);
+  return el('div', { class: 'plan-card' }, header, stateRow, nextMoveEl, skillsEl, tagEditorEl, history, footer);
 }
 
 function emptyOnboardingCard() {
@@ -315,7 +357,7 @@ const PERM_OPTIONS = {
 const DEFAULT_CLAUDE_TOOLS =
   'Bash,Read,Edit,Write,MultiEdit,Glob,Grep,WebFetch,WebSearch,NotebookEdit,Agent,TodoWrite,mcp__campy';
 const DEFAULT_TURBO_ROUNDS = 10;
-const DEFAULT_TURBO_MINUTES = 120;
+const DEFAULT_TURBO_MINUTES = 0; // 0 = Unlimited (no watchdog kill switch)
 
 function selectedRuntime() {
   const checked = document.querySelector('input[name="runtime"]:checked');
@@ -479,7 +521,10 @@ function openProfileForm(prefill) {
   }
   document.getElementById('pf-tools').value = toolsText;
   document.getElementById('pf-rounds').value = (prefill && prefill.max_rounds) || DEFAULT_TURBO_ROUNDS;
-  document.getElementById('pf-minutes').value = (prefill && prefill.max_run_minutes) || DEFAULT_TURBO_MINUTES;
+  document.getElementById('pf-minutes').value =
+    (prefill && prefill.max_run_minutes !== null && prefill.max_run_minutes !== undefined)
+      ? prefill.max_run_minutes
+      : DEFAULT_TURBO_MINUTES;
   document.getElementById('pf-model').value = (prefill && prefill.default_model) || '';
   document.getElementById('pf-name').focus();
 }
@@ -495,9 +540,31 @@ async function copyConnectPrompt(p) {
   }
 }
 
+function populateHandoffAgentSelects(profiles) {
+  const fromSel = document.getElementById('nh-from');
+  const toSel = document.getElementById('nh-to');
+  if (!fromSel || !toSel) return;
+  const prevFrom = fromSel.value;
+  const prevTo = toSel.value;
+  fromSel.replaceChildren(el('option', { value: 'human:board', text: 'You (Handoff Board)' }));
+  toSel.replaceChildren();
+  for (const p of profiles) {
+    const label = `${p.agent_id} (${runtimeLabel(p.runtime)})`;
+    fromSel.append(el('option', { value: p.agent_id, text: label }));
+    toSel.append(el('option', { value: p.agent_id, text: label }));
+  }
+  if (!profiles.length) {
+    toSel.append(el('option', { value: '', text: 'Register an agent profile first…' }));
+  }
+  if (prevFrom && [...fromSel.options].some(o => o.value === prevFrom)) fromSel.value = prevFrom;
+  if (prevTo && [...toSel.options].some(o => o.value === prevTo)) toSel.value = prevTo;
+}
+
 function renderProfiles(data) {
   const profiles = (data && data.profiles) || [];
+  cachedProfiles = profiles;
   cachedRoots = (data && data.allowed_roots) || [];
+  populateHandoffAgentSelects(profiles);
   document.getElementById('profiles-count').textContent = profiles.length
     ? `${profiles.length} agent${profiles.length === 1 ? '' : 's'} ready for handoffs`
     : 'Register your Claude Code, Codex, Antigravity, or Microsoft Copilot agents here to enable handoffs.';
@@ -538,6 +605,7 @@ function renderProfiles(data) {
       el('div', { class: 'row' },
         kv('access', p.permission_mode),
         kv('rounds', p.max_rounds),
+        kv('timeout', p.max_run_minutes === 0 ? 'unlimited' : (p.max_run_minutes ? `${p.max_run_minutes}m` : null)),
         kv('model', p.default_model))));
   }
 }
@@ -688,6 +756,64 @@ document.getElementById('profile-form').addEventListener('submit', async (e) => 
     setMessage(`Could not save profile: ${err}`, true);
   } finally {
     saveBtn.disabled = false;
+  }
+});
+
+document.getElementById('toggle-new-handoff').addEventListener('click', () => {
+  const panel = document.getElementById('new-handoff-panel');
+  const btn = document.getElementById('toggle-new-handoff');
+  const opening = panel.classList.contains('hidden');
+  panel.classList.toggle('hidden', !opening);
+  btn.setAttribute('aria-expanded', opening ? 'true' : 'false');
+  if (opening) {
+    populateHandoffAgentSelects(cachedProfiles);
+    document.getElementById('nh-goal').focus();
+  }
+});
+document.getElementById('nh-cancel').addEventListener('click', () => {
+  document.getElementById('new-handoff-panel').classList.add('hidden');
+  document.getElementById('toggle-new-handoff').setAttribute('aria-expanded', 'false');
+});
+document.getElementById('new-handoff-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const toAgent = document.getElementById('nh-to').value.trim();
+  const goal = document.getElementById('nh-goal').value.trim();
+  const summary = document.getElementById('nh-summary').value.trim();
+  if (!toAgent || !goal || !summary) {
+    setMessage('Title, assignee, and brief are required.', true);
+    return;
+  }
+  const btn = document.getElementById('nh-submit');
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/handoffs/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Campy-Board': '1' },
+      body: JSON.stringify({
+        goal,
+        domain: document.getElementById('nh-domain').value.trim(),
+        skills: document.getElementById('nh-skills').value.trim(),
+        from_agent: document.getElementById('nh-from').value.trim() || 'human:board',
+        to_agent: toAgent,
+        summary,
+        expected_action: document.getElementById('nh-action').value.trim(),
+      }),
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const err = (body && body.error) || {};
+      setMessage(`Could not create handoff: ${err.message || body.detail || r.status}`, true);
+      return;
+    }
+    e.target.reset();
+    document.getElementById('new-handoff-panel').classList.add('hidden');
+    document.getElementById('toggle-new-handoff').setAttribute('aria-expanded', 'false');
+    setMessage(`Sent ${body.handoff_id} to ${toAgent} (${body.status}).`);
+    load();
+  } catch (err) {
+    setMessage(`Could not create handoff: ${err}`, true);
+  } finally {
+    btn.disabled = false;
   }
 });
 

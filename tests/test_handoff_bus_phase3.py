@@ -834,3 +834,52 @@ async def test_phase2_plan_domain_skills_and_pull_claim(db, root):
     )
     assert "error" not in done, done
     assert done["status"] == "COMPLETED"
+
+
+@pytest.mark.asyncio
+async def test_unlimited_max_run_minutes_and_board_create(db, root):
+    """max_run_minutes=0 means unlimited; POST /api/handoffs/create creates Plan + Handoff."""
+    from campy.brain.thalamus.handoff_bus import HandoffBus, HandoffBusError
+    from web.routes.handoff_board import register_handoff_board_routes
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+
+    bus = HandoffBus(db)
+    await bus.set_profile(agent_id="agent:longrun", runtime="claude", cwd=str(root), max_run_minutes=0)
+    prof = await bus.get_profile("agent:longrun")
+    assert prof["max_run_minutes"] == 0
+
+    with pytest.raises(HandoffBusError) as exc_info:
+        await bus.set_profile(agent_id="agent:bad", runtime="claude", cwd=str(root), max_run_minutes=-1)
+    assert exc_info.value.code == "invalid_limit"
+
+    app = FastAPI()
+    register_handoff_board_routes(app, db, config={}, bind_host="127.0.0.1")
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:7799") as client:
+        # CSRF guard
+        r_nohdr = await client.post("/api/handoffs/create", json={
+            "goal": "No header", "to_agent": "agent:longrun", "summary": "test",
+        })
+        assert r_nohdr.status_code == 403
+
+        r_ok = await client.post("/api/handoffs/create", headers={"X-Campy-Board": "1"}, json={
+            "goal": "Multi-day research effort",
+            "domain": "Paper 3",
+            "skills": "tdd, campy-graph",
+            "from_agent": "human:board",
+            "to_agent": "agent:longrun",
+            "summary": "Run overnight evaluation",
+            "expected_action": "Kick off gate script and report results",
+        })
+        assert r_ok.status_code == 200, r_ok.text
+        body = r_ok.json()
+        assert body["status"] == "PENDING"
+        assert body["domain"] == "Paper 3"
+        assert body["skills"] == ["tdd", "campy-graph"]
+
+        r_board = await client.get("/api/handoffs/board")
+        assert r_board.status_code == 200
+        plan = next(p for p in r_board.json()["plans"] if p["plan_id"] == body["plan_id"])
+        assert plan["domain"] == "Paper 3"
+        assert plan["skills"] == ["tdd", "campy-graph"]
+        assert plan["handoffs"][0]["to_agent"] == "agent:longrun"
