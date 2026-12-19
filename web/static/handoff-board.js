@@ -112,10 +112,10 @@ function planColumnKey(plan) {
 }
 
 function activeHandoff(plan) {
-  let best = null, bestP = -1;
+  let best = null, bestP = -2;
   for (const h of plan.handoffs || []) {
     const p = (_STATUS_PRIORITY[h.status] !== undefined) ? _STATUS_PRIORITY[h.status] : -1;
-    if (p > bestP) { bestP = p; best = h; }
+    if (p >= bestP) { bestP = p; best = h; }
   }
   return best;
 }
