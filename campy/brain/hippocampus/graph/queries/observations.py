@@ -995,6 +995,39 @@ OBSERVATION_QUERIES: tuple[NamedQuery, ...] = (
     ),
     # #610 (B582): human-in-the-loop certification & certified-conflict tracking.
     NamedQuery(
+        name="observations.find_live_by_query",
+        cypher=(
+            "MATCH (n:Observation) WHERE n.superseded_by IS NULL "
+            "AND (toLower(n.object_text) CONTAINS toLower($term) "
+            "OR toLower(n.predicate) CONTAINS toLower($term) "
+            "OR toLower(n.evidence_text) CONTAINS toLower($term)) "
+            "RETURN n.observation_id AS observation_id, n.subject_text AS subject_text, "
+            "n.predicate AS predicate, n.object_text AS object_text, n.created_at AS created_at "
+            "ORDER BY n.created_at DESC LIMIT 10"
+        ),
+        params=("term",),
+        mutating=False,
+        description="#610 (B582): find live non-superseded Observations matching a query substring",
+        sparql="""
+            SELECT ?observation_id ?subject_text ?predicate ?object_text ?created_at WHERE {
+                ?n a campy:Observation ; campy:observation_id ?observation_id .
+                FILTER NOT EXISTS { ?n campy:superseded_by ?_sup }
+                OPTIONAL { ?n campy:subject_text ?subject_text }
+                OPTIONAL { ?n campy:predicate ?predicate }
+                OPTIONAL { ?n campy:object_text ?object_text }
+                OPTIONAL { ?n campy:evidence_text ?evidence_text }
+                OPTIONAL { ?n campy:created_at ?created_at }
+                FILTER(
+                    (BOUND(?object_text) && CONTAINS(LCASE(STR(?object_text)), LCASE(STR(?term))))
+                    || (BOUND(?predicate) && CONTAINS(LCASE(STR(?predicate)), LCASE(STR(?term))))
+                    || (BOUND(?evidence_text) && CONTAINS(LCASE(STR(?evidence_text)), LCASE(STR(?term))))
+                )
+            }
+            ORDER BY DESC(?created_at)
+            LIMIT 10
+            """,
+    ),
+    NamedQuery(
         name="observations.certify_observation",
         cypher="MATCH (n:Observation {observation_id: $oid}) SET n.certified_by = $by, n.certified_at = $at",
         params=("oid", "by", "at"),

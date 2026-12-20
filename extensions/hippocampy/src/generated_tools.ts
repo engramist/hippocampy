@@ -97,8 +97,9 @@ export const GENERATED_TOOL_DEFINITIONS: GeneratedToolDefinition[] = [
     label: "Certify Node (HippoCampy)",
     description: "Mark an Observation, Decision, or Constraint as human-certified so later automated capture preserves it and flags contradicting candidates for review (#610 / B582).",
     parameters: Type.Object({
-    node_type: Type.Union([Type.Literal("observation"), Type.Literal("decision"), Type.Literal("constraint")], { description: "Graph node type to certify." }),
-    node_id: Type.String({ description: "Primary key of the Observation, Decision, or Constraint." }),
+    node_type: Type.Union([Type.Literal("observation"), Type.Literal("decision"), Type.Literal("constraint")], { description: "Graph node type to certify (default: 'observation')." }),
+    node_id: Type.Optional(Type.String({ description: "Primary key of the Observation, Decision, or Constraint." })),
+    query: Type.Optional(Type.String({ description: "Optional query substring to resolve the latest live Observation when node_id is omitted." })),
     certified_by: Type.Optional(Type.String({ description: "Human/operator identifier (default: 'user')." })),
   }),
   },

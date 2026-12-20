@@ -55,7 +55,7 @@ async def test_certification_mcp_tools_end_to_end(tmp_path):
         oid1 = r1.observation_id
 
         cert = await certify_node_tool(
-            {"node_type": "observation", "node_id": oid1, "certified_by": "operator"},
+            {"node_type": "observation", "query": "production primary database", "certified_by": "operator"},
             db, {},
         )
         assert cert["write_ok"] is True

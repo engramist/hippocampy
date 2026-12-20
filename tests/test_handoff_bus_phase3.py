@@ -837,6 +837,45 @@ async def test_phase2_plan_domain_skills_and_pull_claim(db, root):
 
 
 @pytest.mark.asyncio
+async def test_pull_mode_claim_survives_dispatcher_reconcile(db, root):
+    """Desktop/MCP pull-mode claims (no daemon CLI pid) must not be killed by reconcile() on restart."""
+    from campy.brain.brainstem.handoff_dispatcher import DispatcherConfig, HandoffDispatcher
+    from campy.brain.thalamus.handoff_bus import HandoffBus
+    from campy.brain.thalamus.tools.handoff_bus import claim_handoff, complete_handoff
+
+    bus = HandoffBus(db)
+    db.write_node("Plan", {"plan_id": "plan-pull-rec", "goal": "Survive restart", "status": "active"})
+    await bus.set_profile(agent_id="agent:anti", runtime="antigravity", cwd=str(root))
+    await bus.set_profile(agent_id="agent:claude", runtime="claude", cwd=str(root))
+    ho = await bus.handoff_to({
+        "from_agent": "agent:claude",
+        "to_agent": "agent:anti",
+        "plan_id": "plan-pull-rec",
+        "summary": "Long task",
+        "expected_action": "Finish after restart",
+    })
+    claimed = await claim_handoff({"handoff_id": ho["handoff_id"], "agent_id": "agent:anti"}, db, {})
+    assert "error" not in claimed, claimed
+
+    # Simulate daemon restart -> dispatcher.reconcile()
+    disp = HandoffDispatcher(db, config={}, settings=DispatcherConfig(notify=False, notify_approved=False))
+    await disp.reconcile()
+
+    # Pull-mode attempt is still running and can still complete_handoff!
+    done = await complete_handoff(
+        {
+            "handoff_id": ho["handoff_id"],
+            "lease_token": claimed["lease_token"],
+            "outcome": "done",
+            "summary": "Completed cleanly after daemon restart",
+        },
+        db, {},
+    )
+    assert "error" not in done, done
+    assert done["status"] == "COMPLETED"
+
+
+@pytest.mark.asyncio
 async def test_unlimited_max_run_minutes_and_board_create(db, root):
     """max_run_minutes=0 means unlimited; POST /api/handoffs/create creates Plan + Handoff."""
     from campy.brain.thalamus.handoff_bus import HandoffBus, HandoffBusError
