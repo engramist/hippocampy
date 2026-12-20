@@ -80,6 +80,7 @@ from .capture import _maybe_create_passive_plan_from_turn, notify_turn
 from .context_tools import ask, check_answerable_tool, compile_card_context, compile_context, ingest_data, ingest_document, memory_decision
 from .route_task import route_task
 from .generate_handoff import generate_handoff
+from .certified import certify_node_tool, list_certified_conflicts_tool, resolve_certified_conflict_tool
 from .handoff_bus import claim_handoff, complete_handoff, handoff_status, handoff_to, register_agent
 from .lessons import (
     _create_plan_graph,
@@ -152,6 +153,10 @@ TOOL_HANDLERS = {
     "claim_handoff":    _with_phase("encoding", claim_handoff),
     "complete_handoff": _with_phase("encoding", complete_handoff),
     "handoff_status":   _with_phase("recalling", handoff_status),
+    # #610 (B582): human-in-the-loop certification & conflict review
+    "certify_node":               _with_phase("encoding", certify_node_tool),
+    "list_certified_conflicts":   _with_phase("recalling", list_certified_conflicts_tool),
+    "resolve_certified_conflict": _with_phase("encoding", resolve_certified_conflict_tool),
 
     # Lightweight metadata ops (no phase wrapping)
     "branch_quest":     branch_quest,

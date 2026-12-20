@@ -1203,6 +1203,50 @@ TOOLS: list[dict] = [
         },
     },
     {
+        "name": "certify_node",
+        "description": (
+            "Mark an Observation, Decision, or Constraint as human-certified so later automated "
+            "capture preserves it and flags contradicting candidates for review (#610 / B582)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "node_type":    {"type": "string", "enum": ["observation", "decision", "constraint"], "description": "Graph node type to certify."},
+                "node_id":      {"type": "string", "description": "Primary key of the Observation, Decision, or Constraint."},
+                "certified_by": {"type": "string", "description": "Human/operator identifier (default: 'user')."},
+            },
+            "required": ["node_type", "node_id"],
+        },
+    },
+    {
+        "name": "list_certified_conflicts",
+        "description": (
+            "List automated Observation candidates flagged via CONFLICTS_WITH against human-certified "
+            "Observations (#610 / B582)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "status": {"type": "string", "description": "Conflict status filter (default: 'pending_review')."},
+            },
+        },
+    },
+    {
+        "name": "resolve_certified_conflict",
+        "description": (
+            "Record human resolution of a certified-node conflict ('resolved_keep_certified' or "
+            "'resolved_accept_candidate') (#610 / B582)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "candidate_oid": {"type": "string", "description": "The conflicting candidate Observation id."},
+                "resolution":    {"type": "string", "enum": ["resolved_keep_certified", "resolved_accept_candidate"], "description": "Resolution decision."},
+            },
+            "required": ["candidate_oid", "resolution"],
+        },
+    },
+    {
         "name": "handoff_status",
         "description": (
             "Handoff Bus: read a plan's handoff chain (plan_id) or one handoff with its attempts "

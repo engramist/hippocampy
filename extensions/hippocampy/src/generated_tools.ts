@@ -93,6 +93,33 @@ export const GENERATED_TOOL_DEFINITIONS: GeneratedToolDefinition[] = [
   }),
   },
   {
+    name: "certify_node",
+    label: "Certify Node (HippoCampy)",
+    description: "Mark an Observation, Decision, or Constraint as human-certified so later automated capture preserves it and flags contradicting candidates for review (#610 / B582).",
+    parameters: Type.Object({
+    node_type: Type.Union([Type.Literal("observation"), Type.Literal("decision"), Type.Literal("constraint")], { description: "Graph node type to certify." }),
+    node_id: Type.String({ description: "Primary key of the Observation, Decision, or Constraint." }),
+    certified_by: Type.Optional(Type.String({ description: "Human/operator identifier (default: 'user')." })),
+  }),
+  },
+  {
+    name: "list_certified_conflicts",
+    label: "List Certified Conflicts (HippoCampy)",
+    description: "List automated Observation candidates flagged via CONFLICTS_WITH against human-certified Observations (#610 / B582).",
+    parameters: Type.Object({
+    status: Type.Optional(Type.String({ description: "Conflict status filter (default: 'pending_review')." })),
+  }),
+  },
+  {
+    name: "resolve_certified_conflict",
+    label: "Resolve Certified Conflict (HippoCampy)",
+    description: "Record human resolution of a certified-node conflict ('resolved_keep_certified' or 'resolved_accept_candidate') (#610 / B582).",
+    parameters: Type.Object({
+    candidate_oid: Type.String({ description: "The conflicting candidate Observation id." }),
+    resolution: Type.Union([Type.Literal("resolved_keep_certified"), Type.Literal("resolved_accept_candidate")], { description: "Resolution decision." }),
+  }),
+  },
+  {
     name: "handoff_status",
     label: "Handoff Status (HippoCampy)",
     description: "Handoff Bus: read a plan's handoff chain (plan_id) or one handoff with its attempts (handoff_id). Read-only; never returns lease tokens.",
