@@ -590,6 +590,8 @@ class HandoffDispatcher:
         for row in await self.bus.gw.run("handoff_bus.list_unspawned_attempts", {}) or []:
             if row.get("attempt_id") in self._children:
                 continue
+            if row.get("runtime") not in self.adapters:
+                continue  # Desktop/MCP pull runtime (no daemon-spawned CLI process)
             await self._end(row["lease_token"], row, attempt_status="failed_permanent",
                             handoff_status="NEEDS_HUMAN", reason="spawn_not_recorded",
                             exit_class="failed_permanent")

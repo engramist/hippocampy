@@ -432,6 +432,7 @@ class HandoffBus:
             hid,
             runtime=profile.get("runtime"),
             session_id=(session_id or "").strip() or None,
+            lease_seconds=86400,  # 24h lease for Desktop/MCP pull agents without a daemon heartbeat
         )
         if claim is None:
             raise HandoffBusError("claim_conflict", f"Could not claim {hid} (already claimed or busy).")
@@ -628,7 +629,8 @@ class HandoffBus:
         return drift, head
 
     async def claim(self, handoff_id: str, *, runtime: str | None = None,
-                    session_id: str | None = None) -> ClaimResult | None:
+                    session_id: str | None = None,
+                    lease_seconds: int | None = None) -> ClaimResult | None:
         """PENDING -> DISPATCHED with a fresh attempt and lease token, or None if lost.
 
         `session_id` is the session the attempt resumes; None starts a fresh one.
@@ -644,13 +646,14 @@ class HandoffBus:
         attempt_id = f"att_{generate_ulid()}"
         token = secrets.token_urlsafe(24)
         session_key = f"{runtime}|{session_id}" if session_id else f"new|{attempt_id}"
+        ttl = self.lease_seconds if lease_seconds is None else int(lease_seconds)
         await self._run(
             "handoff_bus.claim",
             h=mint_uri("Handoff", handoff_id), handoff_id=handoff_id,
             a=mint_uri("HandoffAttempt", attempt_id), attempt_id=attempt_id,
             lease_token=token, runtime=runtime, session_key=session_key,
             session_id_in=session_id, now=now,
-            lease_expires_at=now + timedelta(seconds=self.lease_seconds),
+            lease_expires_at=now + timedelta(seconds=ttl),
             basis_drift=drift, context_age_s=age, basis_head_seen=head,
         )
         mine = await self._attempt_by_token(token)

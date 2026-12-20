@@ -1211,11 +1211,12 @@ TOOLS: list[dict] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "node_type":    {"type": "string", "enum": ["observation", "decision", "constraint"], "description": "Graph node type to certify."},
+                "node_type":    {"type": "string", "enum": ["observation", "decision", "constraint"], "description": "Graph node type to certify (default: 'observation')."},
                 "node_id":      {"type": "string", "description": "Primary key of the Observation, Decision, or Constraint."},
+                "query":        {"type": "string", "description": "Optional query substring to resolve the latest live Observation when node_id is omitted."},
                 "certified_by": {"type": "string", "description": "Human/operator identifier (default: 'user')."},
             },
-            "required": ["node_type", "node_id"],
+            "required": ["node_type"],
         },
     },
     {
