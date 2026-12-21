@@ -32,6 +32,7 @@ DELIVERY_STATES = frozenset({
 EVENT_TYPES = frozenset({
     "envelope",
     "delivery_receipt",
+    "delivery_failed",
     "pickup",
     "ack",
     "completion",

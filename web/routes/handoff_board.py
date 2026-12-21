@@ -236,6 +236,7 @@ def register_handoff_board_routes(app: FastAPI, db: Any, config: dict | None = N
             "default_model": (body.get("default_model") or "").strip() or None,
             "require_linked_session": bool(body.get("require_linked_session")),
             "runtime_bin": (body.get("runtime_bin") or "").strip() or None,
+            "remote_exposed": bool(body.get("remote_exposed")),
         }
         result = await handle_admin_call(ADMIN_PREFIX + "profile_set", params, db, config=cfg)
         try:
