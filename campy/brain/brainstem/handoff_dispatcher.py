@@ -1180,6 +1180,48 @@ async def _admin(verb: str, params: dict, db: Any) -> dict:
             return out
         if verb == "cancel":
             return await bus.human_cancel(params.get("handoff_id") or "")
+        if verb == "stop":
+            hid = (params.get("handoff_id") or "").strip()
+            handoff = await bus.get_handoff(hid)
+            if handoff is None:
+                raise HandoffBusError("handoff_not_found", f"No handoff {hid!r}.")
+            if handoff.get("status") != "DISPATCHED":
+                raise HandoffBusError(
+                    "not_running",
+                    f"Only DISPATCHED handoffs can be stopped; this one is {handoff.get('status')}.",
+                    handoff_id=hid, status=handoff.get("status"),
+                )
+            live = await bus.gw.run("handoff_bus.list_live_processes", {}) or []
+            unspawned = await bus.gw.run("handoff_bus.list_unspawned_attempts", {}) or []
+            target = next(
+                (dict(r) for r in (*live, *unspawned) if r.get("handoff_id") == hid),
+                None,
+            )
+            killed_pid = None
+            if target is not None:
+                pgid_or_pid = target.get("pgid") or target.get("pid")
+                if pgid_or_pid:
+                    killed_pid = int(pgid_or_pid)
+                    try:
+                        await LocalProcessOps().kill_group(killed_pid, grace_seconds=5.0)
+                    except Exception:
+                        _logger.warning("stop kill_group failed for pid=%s", killed_pid, exc_info=True)
+                await bus.end_attempt(
+                    target["lease_token"],
+                    attempt_status="killed",
+                    handoff_status="CANCELLED",
+                    response_summary="Stopped by user from Handoff Board.",
+                    exit_class="killed",
+                )
+                await bus.gw.run(
+                    "handoff_bus.mark_process_ended",
+                    attempt_id=target["attempt_id"],
+                    now=bus.clock(),
+                )
+            else:
+                await bus.gw.run("handoff_bus.human_cancel", handoff_id=hid, now=bus.clock())
+            request_wake()
+            return {"handoff_id": hid, "status": "CANCELLED", "killed_pid": killed_pid}
     except HandoffBusError as exc:
         return exc.to_dict()
     return {"error": {"code": "unknown_method", "message": f"Unknown handoff admin method {verb!r}."}}

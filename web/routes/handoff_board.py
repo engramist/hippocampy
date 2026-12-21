@@ -166,6 +166,10 @@ def register_handoff_board_routes(app: FastAPI, db: Any, config: dict | None = N
     async def handoff_board_cancel(handoff_id: str, request: Request):
         return await _action(request, "cancel", handoff_id)
 
+    @app.post("/api/handoffs/{handoff_id}/stop")
+    async def handoff_board_stop(handoff_id: str, request: Request):
+        return await _action(request, "stop", handoff_id)
+
     _DEFAULT_APP_FOR_RUNTIME = {
         "claude": "claude-desktop",
         "codex": "codex-desktop",

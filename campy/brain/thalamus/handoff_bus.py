@@ -686,8 +686,8 @@ class HandoffBus:
         """
         if attempt_status not in ATTEMPT_END_STATES:
             raise HandoffBusError("invalid_status", f"attempt_status must be one of {sorted(ATTEMPT_END_STATES)}.")
-        if handoff_status not in ("PENDING", "NEEDS_HUMAN"):
-            raise HandoffBusError("invalid_status", "handoff_status must be PENDING or NEEDS_HUMAN.")
+        if handoff_status not in ("PENDING", "NEEDS_HUMAN", "CANCELLED"):
+            raise HandoffBusError("invalid_status", "handoff_status must be PENDING, NEEDS_HUMAN, or CANCELLED.")
         unreported = attempt_status == "exited_unreported"
         if unreported and handoff_status != "NEEDS_HUMAN":
             raise HandoffBusError("invalid_status", "An unreported exit goes to NEEDS_HUMAN.")

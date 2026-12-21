@@ -119,6 +119,7 @@ def _handoff_view(row: dict, attempts: list[dict], now: datetime, backstop: time
         "actions": {
             "retry": status == "NEEDS_HUMAN",
             "cancel": status in ("PENDING", "NEEDS_HUMAN"),
+            "stop": status == "DISPATCHED",
         },
     }
 
