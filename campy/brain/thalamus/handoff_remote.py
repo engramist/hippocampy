@@ -156,6 +156,130 @@ class RemoteHandoffCoordinator:
     def get_delivery(self, message_id: str) -> dict[str, Any] | None:
         return self._get_node("RemoteDelivery", "message_id", message_id)
 
+    def list_installations(self) -> list[dict[str, Any]]:
+        """Explicit SPARQL read of all Installation nodes (Principle 2)."""
+        rows = list(self.db.execute(
+            _PREFIX + """
+            SELECT ?installation_id ?display_name ?public_key_pem ?key_fingerprint
+                   ?previous_public_key_pem ?trusted ?is_local ?outbound_policy
+                   ?transport_name ?revoked_at ?last_seen_at ?updated_at WHERE {
+              ?i a campy:Installation ; campy:installation_id ?installation_id .
+              OPTIONAL { ?i campy:display_name ?display_name }
+              OPTIONAL { ?i campy:public_key_pem ?public_key_pem }
+              OPTIONAL { ?i campy:key_fingerprint ?key_fingerprint }
+              OPTIONAL { ?i campy:previous_public_key_pem ?previous_public_key_pem }
+              OPTIONAL { ?i campy:trusted ?trusted }
+              OPTIONAL { ?i campy:is_local ?is_local }
+              OPTIONAL { ?i campy:outbound_policy ?outbound_policy }
+              OPTIONAL { ?i campy:transport_name ?transport_name }
+              OPTIONAL { ?i campy:revoked_at ?revoked_at }
+              OPTIONAL { ?i campy:last_seen_at ?last_seen_at }
+              OPTIONAL { ?i campy:updated_at ?updated_at }
+            }
+            ORDER BY ?installation_id
+            """
+        ) or [])
+        cols = (
+            "installation_id", "display_name", "public_key_pem", "key_fingerprint",
+            "previous_public_key_pem", "trusted", "is_local", "outbound_policy",
+            "transport_name", "revoked_at", "last_seen_at", "updated_at",
+        )
+        return [{c: self._decode_term(r[idx]) for idx, c in enumerate(cols)} for r in rows]
+
+    def list_remote_agents(self) -> list[dict[str, Any]]:
+        """Explicit SPARQL read of RemoteAgent nodes anchored via HOSTED_ON -> Installation."""
+        rows = list(self.db.execute(
+            _PREFIX + """
+            SELECT ?global_agent_id ?installation_id ?agent_id ?display_name ?runtime
+                   ?delivery_mode ?capabilities_json ?availability ?last_seen_at ?trusted WHERE {
+              ?a a campy:RemoteAgent ; campy:global_agent_id ?global_agent_id ;
+                 campy:HOSTED_ON ?i .
+              ?i campy:installation_id ?installation_id .
+              OPTIONAL { ?i campy:trusted ?trusted }
+              OPTIONAL { ?a campy:agent_id ?agent_id }
+              OPTIONAL { ?a campy:display_name ?display_name }
+              OPTIONAL { ?a campy:runtime ?runtime }
+              OPTIONAL { ?a campy:delivery_mode ?delivery_mode }
+              OPTIONAL { ?a campy:capabilities_json ?capabilities_json }
+              OPTIONAL { ?a campy:availability ?availability }
+              OPTIONAL { ?a campy:last_seen_at ?last_seen_at }
+            }
+            ORDER BY ?global_agent_id
+            """
+        ) or [])
+        cols = (
+            "global_agent_id", "installation_id", "agent_id", "display_name", "runtime",
+            "delivery_mode", "capabilities_json", "availability", "last_seen_at", "trusted",
+        )
+        return [{c: self._decode_term(r[idx]) for idx, c in enumerate(cols)} for r in rows]
+
+    def list_deliveries(self, *, direction: str | None = None) -> list[dict[str, Any]]:
+        """Explicit SPARQL read of RemoteDelivery nodes (and optional DELIVERED_VIA link)."""
+        dir_filter = f'FILTER(?direction = "{_escape_sparql(direction)}")' if direction else ""
+        rows = list(self.db.execute(
+            _PREFIX + f"""
+            SELECT ?message_id ?handoff_id ?plan_id ?direction ?from_installation ?to_installation
+                   ?from_global_agent ?to_global_agent ?transport_name ?external_ref ?delivery_state
+                   ?signature_verified ?attempts ?next_retry_at ?published_at ?delivered_at
+                   ?receipt_published_at ?acknowledged_at ?last_error WHERE {{
+              ?d a campy:RemoteDelivery ; campy:message_id ?message_id .
+              OPTIONAL {{ ?h campy:DELIVERED_VIA ?d }}
+              OPTIONAL {{ ?d campy:handoff_id ?handoff_id }}
+              OPTIONAL {{ ?d campy:plan_id ?plan_id }}
+              OPTIONAL {{ ?d campy:direction ?direction }}
+              OPTIONAL {{ ?d campy:from_installation ?from_installation }}
+              OPTIONAL {{ ?d campy:to_installation ?to_installation }}
+              OPTIONAL {{ ?d campy:from_global_agent ?from_global_agent }}
+              OPTIONAL {{ ?d campy:to_global_agent ?to_global_agent }}
+              OPTIONAL {{ ?d campy:transport_name ?transport_name }}
+              OPTIONAL {{ ?d campy:external_ref ?external_ref }}
+              OPTIONAL {{ ?d campy:delivery_state ?delivery_state }}
+              OPTIONAL {{ ?d campy:signature_verified ?signature_verified }}
+              OPTIONAL {{ ?d campy:attempts ?attempts }}
+              OPTIONAL {{ ?d campy:next_retry_at ?next_retry_at }}
+              OPTIONAL {{ ?d campy:published_at ?published_at }}
+              OPTIONAL {{ ?d campy:delivered_at ?delivered_at }}
+              OPTIONAL {{ ?d campy:receipt_published_at ?receipt_published_at }}
+              OPTIONAL {{ ?d campy:acknowledged_at ?acknowledged_at }}
+              OPTIONAL {{ ?d campy:last_error ?last_error }}
+              {dir_filter}
+            }}
+            ORDER BY ?message_id
+            """
+        ) or [])
+        cols = (
+            "message_id", "handoff_id", "plan_id", "direction", "from_installation", "to_installation",
+            "from_global_agent", "to_global_agent", "transport_name", "external_ref", "delivery_state",
+            "signature_verified", "attempts", "next_retry_at", "published_at", "delivered_at",
+            "receipt_published_at", "acknowledged_at", "last_error",
+        )
+        return [{c: self._decode_term(r[idx]) for idx, c in enumerate(cols)} for r in rows]
+
+    def list_events(self, message_id: str | None = None) -> list[dict[str, Any]]:
+        """Explicit SPARQL read of processed RemoteEvent records."""
+        mid_filter = f'FILTER(?message_id = "{_escape_sparql(message_id)}")' if message_id else ""
+        rows = list(self.db.execute(
+            _PREFIX + f"""
+            SELECT ?event_id ?message_id ?event_type ?source_installation
+                   ?signature_verified ?payload_json ?processed_at WHERE {{
+              ?e a campy:RemoteEvent ; campy:event_id ?event_id .
+              OPTIONAL {{ ?e campy:message_id ?message_id }}
+              OPTIONAL {{ ?e campy:event_type ?event_type }}
+              OPTIONAL {{ ?e campy:source_installation ?source_installation }}
+              OPTIONAL {{ ?e campy:signature_verified ?signature_verified }}
+              OPTIONAL {{ ?e campy:payload_json ?payload_json }}
+              OPTIONAL {{ ?e campy:processed_at ?processed_at }}
+              {mid_filter}
+            }}
+            ORDER BY ?processed_at
+            """
+        ) or [])
+        cols = (
+            "event_id", "message_id", "event_type", "source_installation",
+            "signature_verified", "payload_json", "processed_at",
+        )
+        return [{c: self._decode_term(r[idx]) for idx, c in enumerate(cols)} for r in rows]
+
     def has_processed_event(self, event_id: str) -> bool:
         return self._get_node("RemoteEvent", "event_id", event_id) is not None
 

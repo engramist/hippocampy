@@ -152,6 +152,7 @@ _PROFILE_COLUMNS = """
               OPTIONAL { ?p campy:require_linked_session ?require_linked_session }
               OPTIONAL { ?p campy:session_state ?session_state }
               OPTIONAL { ?p campy:runtime_bin ?runtime_bin }
+              OPTIONAL { ?p campy:remote_exposed ?remote_exposed }
               OPTIONAL { ?p campy:updated_at ?updated_at }
 """
 
@@ -184,7 +185,7 @@ HANDOFF_BUS_QUERIES = [
         sparql="""
             SELECT ?agent_id ?runtime ?cwd ?permission_mode ?allowed_tools_json ?max_rounds
                    ?max_run_minutes ?default_model ?role_summary ?profile_source
-                   ?require_linked_session ?session_state ?runtime_bin ?updated_at ?worker_id
+                   ?require_linked_session ?session_state ?runtime_bin ?remote_exposed ?updated_at ?worker_id
             WHERE {
               ?p a campy:AgentProfile ; campy:agent_id ?agent_id .
 """ + _PROFILE_COLUMNS + """              OPTIONAL { ?p campy:PROFILE_OF ?w . ?w campy:worker_id ?worker_id }
@@ -211,7 +212,7 @@ HANDOFF_BUS_QUERIES = [
         sparql="""
             SELECT ?agent_id ?runtime ?cwd ?permission_mode ?allowed_tools_json ?max_rounds
                    ?max_run_minutes ?default_model ?role_summary ?profile_source
-                   ?require_linked_session ?session_state ?runtime_bin ?updated_at ?worker_id
+                   ?require_linked_session ?session_state ?runtime_bin ?remote_exposed ?updated_at ?worker_id
             WHERE {
               ?p a campy:AgentProfile ; campy:agent_id ?agent_id .
 """ + _PROFILE_COLUMNS + """              OPTIONAL { ?p campy:PROFILE_OF ?w . ?w campy:worker_id ?worker_id }

@@ -59,7 +59,6 @@ prop:context_window
 prop:cost_usd
 prop:created_step
 prop:detected_at
-prop:direction
 prop:direction_col
 prop:direction_row
 prop:dissonance_triggered
@@ -78,11 +77,9 @@ prop:hostname
 prop:input_data
 prop:is_background
 prop:is_interactive
-prop:is_local
 prop:is_mobile
 prop:label_type
 prop:language
-prop:last_seen_at
 prop:level
 prop:line_end
 prop:line_start
