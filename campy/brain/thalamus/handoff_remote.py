@@ -67,6 +67,7 @@ class RemoteHandoffCoordinator:
         key_pair: Ed25519KeyPair,
         clock: Callable[[], datetime] = _utcnow,
         bus: HandoffBus | None = None,
+        register_local: bool = True,
     ) -> None:
         self.db = db
         self.transport = transport
@@ -75,7 +76,8 @@ class RemoteHandoffCoordinator:
         self.key_pair = key_pair
         self.clock = clock
         self.bus = bus or HandoffBus(db, clock=clock)
-        self._ensure_local_installation()
+        if register_local:
+            self._ensure_local_installation()
 
     # ------------------------------------------------------------------
     # Graph helpers (Oxigraph single source of truth)

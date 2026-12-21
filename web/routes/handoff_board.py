@@ -36,9 +36,11 @@ from fastapi.responses import FileResponse, JSONResponse
 from campy.brain.brainstem.handoff_board import (
     DEFAULT_WINDOW_HOURS,
     active_for_agent,
+    attach_remote_deliveries,
     attach_session_bindings,
     board_snapshot,
     discover_local_sessions,
+    remote_snapshot,
 )
 from campy.brain.brainstem.handoff_dispatcher import (
     ADMIN_PREFIX,
@@ -125,7 +127,10 @@ def register_handoff_board_routes(app: FastAPI, db: Any, config: dict | None = N
         window = min(max(float(window_hours), 1.0), 24.0 * 30)
         snapshot = await board_snapshot(_bus(), window_hours=window,
                                         backstop_hours=settings.backstop_hours)
+        rem = remote_snapshot(db, config=cfg)
+        attach_remote_deliveries(snapshot, rem.get("deliveries") or [])
         snapshot["dispatcher_enabled"] = settings.enabled
+        snapshot["remote_transport"] = rem.get("transport")
         return JSONResponse(_json_safe(snapshot), headers=API_HEADERS)
 
     @app.get("/api/handoffs/active")
@@ -356,5 +361,93 @@ def register_handoff_board_routes(app: FastAPI, db: Any, config: dict | None = N
         request_wake()
         return JSONResponse(_json_safe({**result, "plan_id": plan_id, "domain": domain, "skills": skills}),
                             headers=API_HEADERS)
+
+    # ------------------------------------------------------------------
+    # Phase 4: Cross-machine board read & local administration endpoints
+    # ------------------------------------------------------------------
+
+    def _remote_coordinator():
+        from campy.brain.brainstem.handoff_crypto import Ed25519KeyPair
+        from campy.brain.brainstem.handoff_transport import InMemoryTransport
+        from campy.brain.thalamus.handoff_remote import RemoteHandoffCoordinator
+        snap = remote_snapshot(db, config=cfg)
+        local = next((i for i in snap["installations"] if i.get("is_local")), None)
+        local_id = (local or {}).get("installation_id") or "local-installation"
+        local_name = (local or {}).get("display_name") or "This Mac"
+        return RemoteHandoffCoordinator(
+            db,
+            InMemoryTransport(),
+            local_installation_id=local_id,
+            display_name=local_name,
+            key_pair=Ed25519KeyPair.generate(),
+            register_local=False,
+        )
+
+    @app.get("/api/handoffs/remote")
+    async def handoff_board_remote(request: Request):
+        """Return graph-backed cross-machine installations, remote agents, deliveries, and transport health."""
+        _check_request(request, write=False)
+        snap = remote_snapshot(db, config=cfg)
+        return JSONResponse(_json_safe(snap), headers=API_HEADERS)
+
+    @app.post("/api/handoffs/remote/installations/{installation_id}/trust")
+    async def handoff_board_remote_trust(installation_id: str, request: Request):
+        """Update trust state or outbound policy for a known remote Installation in Oxigraph."""
+        _check_request(request, write=True)
+        try:
+            body = await request.json()
+        except Exception:
+            raise HTTPException(status_code=400, detail="Expected JSON body.")
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=400, detail="Expected JSON object.")
+        action = str(body.get("action") or "trust").strip().lower()
+        coord = _remote_coordinator()
+        try:
+            if action == "revoke":
+                res = coord.revoke_installation(installation_id)
+            else:
+                expected_fp = str(body.get("expected_fingerprint") or "").strip()
+                if not expected_fp:
+                    inst = coord.get_installation(installation_id)
+                    expected_fp = str((inst or {}).get("key_fingerprint") or "").strip()
+                policy = str(body.get("outbound_policy") or "approve_each").strip()
+                res = coord.trust_installation(
+                    installation_id,
+                    expected_fingerprint=expected_fp,
+                    outbound_policy=policy,
+                )
+        except Exception as exc:
+            code = getattr(exc, "code", "trust_update_failed")
+            return JSONResponse({"error": {"code": code, "message": str(exc)}},
+                                status_code=400, headers=API_HEADERS)
+        return JSONResponse(_json_safe(res), headers=API_HEADERS)
+
+    @app.post("/api/handoffs/remote/deliveries/{message_id}/approve")
+    async def handoff_board_remote_approve(message_id: str, request: Request):
+        """Approve an AWAITING_APPROVAL outbound RemoteDelivery so the sync worker can publish it."""
+        _check_request(request, write=True)
+        coord = _remote_coordinator()
+        try:
+            res = coord.approve_outbound(message_id)
+        except Exception as exc:
+            code = getattr(exc, "code", "approve_failed")
+            status = 404 if code == "delivery_not_found" else 400
+            return JSONResponse({"error": {"code": code, "message": str(exc)}},
+                                status_code=status, headers=API_HEADERS)
+        return JSONResponse(_json_safe(res), headers=API_HEADERS)
+
+    @app.post("/api/handoffs/remote/deliveries/{message_id}/cancel")
+    async def handoff_board_remote_cancel(message_id: str, request: Request):
+        """Cancel an outbound RemoteDelivery locally in Oxigraph."""
+        _check_request(request, write=True)
+        coord = _remote_coordinator()
+        try:
+            res = await coord.cancel_outbound(message_id, reason="cancelled_from_board")
+        except Exception as exc:
+            code = getattr(exc, "code", "cancel_failed")
+            status = 404 if code == "delivery_not_found" else 400
+            return JSONResponse({"error": {"code": code, "message": str(exc)}},
+                                status_code=status, headers=API_HEADERS)
+        return JSONResponse(_json_safe(res), headers=API_HEADERS)
 
     return True
