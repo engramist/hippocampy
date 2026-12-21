@@ -378,3 +378,110 @@ async def test_github_pagination_etag_page2_update_and_503_recovery():
     gh_fresh = GitHubHybridTransport(cfg, token_provider=lambda: "test-token", http_transport=httpx.MockTransport(server.handler))
     evts_fresh, _ = await gh_fresh.poll_events(ref)
     assert [e["event_id"] for e in evts_fresh] == ["evt_1", "evt_2", "evt_3"]
+
+
+@pytest.mark.asyncio
+async def test_github_newly_appearing_page2_boundary_304_link_and_restart():
+    """P1 (GPT review):
+    1. Exactly 100 comments on Page 1 (cached with next_url=None), then comment 101 arrives on Page 2.
+    2. Mock returning HTTP 304 on unchanged Page 1 with an updated Link header advertising Page 2
+       (both comment events and issue envelopes).
+    3. Restart recovery with a supplied cursor and empty page cache.
+    4. Two-phase ETag commit: discard_poll_state() preserves pre-crash cache on failure.
+    5. Unconditional reconciliation ignores cached ETags.
+    """
+    # --- 1. Exact 100-item boundary (real GitHub per_page=100) ---
+    server_100 = _MockGitHubServer("owner/campy-handoffs")
+    server_100.page_size = 100
+    cfg = TransportConfig(name="gh-b100", host="github.com", repo="owner/campy-handoffs", auth_ref="env:UNUSED")
+    gh_100 = GitHubHybridTransport(cfg, token_provider=lambda: "test-token", http_transport=httpx.MockTransport(server_100.handler))
+    ref = await gh_100.publish_envelope({"message_id": "msg_b100", "to_installation": "personal-mac", "summary": "100 boundary"})
+    for i in range(1, 101):
+        await gh_100.publish_event(ref, {"event_id": f"evt_{i:03d}", "event_type": "note", "message_id": "msg_b100"})
+    evts_100, cur_100 = await gh_100.poll_events(ref)
+    assert len(evts_100) == 100
+
+    # Comment 101 arrives on newly created Page 2
+    await gh_100.publish_event(ref, {"event_id": "evt_101_ack", "event_type": "ack", "message_id": "msg_b100"})
+    evts_101, _ = await gh_100.poll_events(ref, since_cursor=cur_100)
+    assert len(evts_101) == 101
+    assert evts_101[-1]["event_id"] == "evt_101_ack"
+
+    # Restart with supplied cursor and empty page cache MUST also retrieve comment 101
+    gh_restart = GitHubHybridTransport(cfg, token_provider=lambda: "test-token", http_transport=httpx.MockTransport(server_100.handler))
+    evts_restart, _ = await gh_restart.poll_events(ref, since_cursor=cur_100)
+    assert len(evts_restart) == 101
+    assert evts_restart[-1]["event_id"] == "evt_101_ack"
+
+    # --- 2. Explicit 304 on Page 1 with updated Link header (both events and envelopes) ---
+    p2_events_added = {"on": False}
+    p2_issues_added = {"on": False}
+    env1 = {"message_id": "msg_e1", "to_installation": "personal-mac", "summary": "env1"}
+    env2 = {"message_id": "msg_e2", "to_installation": "personal-mac", "summary": "env2"}
+    ev1 = {"event_id": "evt_a1", "event_type": "delivery_receipt", "message_id": "msg_e1"}
+    ev2 = {"event_id": "evt_a2", "event_type": "ack", "message_id": "msg_e1"}
+
+    def _fenced(tag: str, obj: dict[str, Any]) -> str:
+        return f"```{tag}\n{json.dumps(obj)}\n```"
+
+    def _strict_304_link_handler(request: httpx.Request) -> httpx.Response:
+        q = dict(urllib.parse.parse_qsl(request.url.query.decode("utf-8")))
+        page = int(q.get("page", "1"))
+        inm = request.headers.get("If-None-Match")
+        if request.url.path.endswith("/comments"):
+            if page == 1:
+                hdrs = {"ETag": 'W/"c-p1"'}
+                if p2_events_added["on"]:
+                    hdrs["Link"] = '<https://api.github.com/repos/owner/campy-handoffs/issues/1/comments?per_page=100&page=2>; rel="next"'
+                if inm == 'W/"c-p1"':
+                    return httpx.Response(304, headers=hdrs)
+                return httpx.Response(200, json=[{"id": 1, "body": _fenced("campy-event", ev1)}], headers=hdrs)
+            return httpx.Response(200, json=[{"id": 2, "body": _fenced("campy-event", ev2)}], headers={"ETag": 'W/"c-p2"'})
+        if request.url.path.endswith("/issues"):
+            if page == 1:
+                hdrs = {"ETag": 'W/"i-p1"'}
+                if p2_issues_added["on"]:
+                    hdrs["Link"] = '<https://api.github.com/repos/owner/campy-handoffs/issues?state=open&per_page=100&page=2>; rel="next"'
+                if inm == 'W/"i-p1"':
+                    return httpx.Response(304, headers=hdrs)
+                return httpx.Response(200, json=[{"number": 1, "body": _fenced("campy-envelope", env1)}], headers=hdrs)
+            return httpx.Response(200, json=[{"number": 2, "body": _fenced("campy-envelope", env2)}], headers={"ETag": 'W/"i-p2"'})
+        return httpx.Response(404)
+
+    gh_304 = GitHubHybridTransport(cfg, token_provider=lambda: "test-token", http_transport=httpx.MockTransport(_strict_304_link_handler))
+    # First poll caches Page 1 with next_url=None
+    e_first, e_cur = await gh_304.poll_events("issue#1")
+    assert [e["event_id"] for e in e_first] == ["evt_a1"]
+    i_first, i_cur = await gh_304.poll_envelopes("personal-mac")
+    assert [e["envelope"]["message_id"] for e in i_first] == ["msg_e1"]
+
+    # Now Page 2 appears while Page 1 returns 304 + updated Link header!
+    p2_events_added["on"] = True
+    p2_issues_added["on"] = True
+    e_second, _ = await gh_304.poll_events("issue#1", since_cursor=e_cur)
+    assert [e["event_id"] for e in e_second] == ["evt_a1", "evt_a2"]
+    i_second, _ = await gh_304.poll_envelopes("personal-mac", since_cursor=i_cur)
+    assert [e["envelope"]["message_id"] for e in i_second] == ["msg_e1", "msg_e2"]
+
+    # --- 3. Two-phase ETag commit: discard_poll_state leaves _page_cache untouched ---
+    gh_twophase = GitHubHybridTransport(cfg, token_provider=lambda: "test-token", http_transport=httpx.MockTransport(_strict_304_link_handler))
+    gh_twophase.auto_commit = False
+    _evts, _ = await gh_twophase.poll_events("issue#1")
+    assert gh_twophase._page_cache == {}
+    gh_twophase.discard_poll_state()
+    assert gh_twophase._page_cache == {} and gh_twophase._pending_page_cache == {}
+    _evts2, _ = await gh_twophase.poll_events("issue#1")
+    gh_twophase.commit_poll_state()
+    assert len(gh_twophase._page_cache) == 1
+
+    # --- 4. Unconditional reconciliation forces full fetch without If-None-Match ---
+    inm_seen: list[str | None] = []
+    def _track_inm(request: httpx.Request) -> httpx.Response:
+        inm_seen.append(request.headers.get("If-None-Match"))
+        return _strict_304_link_handler(request)
+
+    gh_uncond = GitHubHybridTransport(cfg, token_provider=lambda: "test-token", http_transport=httpx.MockTransport(_track_inm))
+    await gh_uncond.poll_events("issue#1")
+    inm_seen.clear()
+    await gh_uncond.poll_events("issue#1", unconditional=True)
+    assert inm_seen and all(v is None for v in inm_seen)
