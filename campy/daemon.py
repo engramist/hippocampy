@@ -8,6 +8,7 @@ Console scripts:
 
 def main():
     """Start the HippoCampy daemon."""
+    import asyncio
     from campy import brain_daemon
 
-    brain_daemon.main()
+    asyncio.run(brain_daemon.main())

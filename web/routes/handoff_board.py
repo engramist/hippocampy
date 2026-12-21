@@ -226,6 +226,7 @@ def register_handoff_board_routes(app: FastAPI, db: Any, config: dict | None = N
             "max_rounds": int(body["max_rounds"]) if body.get("max_rounds") not in (None, "") else None,
             "max_run_minutes": int(body["max_run_minutes"]) if body.get("max_run_minutes") not in (None, "") else None,
             "default_model": (body.get("default_model") or "").strip() or None,
+            "require_linked_session": bool(body.get("require_linked_session")),
         }
         result = await handle_admin_call(ADMIN_PREFIX + "profile_set", params, db, config=cfg)
         try:

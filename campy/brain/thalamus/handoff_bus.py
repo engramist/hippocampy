@@ -50,6 +50,7 @@ DEFAULT_LEASE_SECONDS = 120
 HUMAN_ONLY_PROFILE_FIELDS = frozenset({
     "runtime", "cwd", "permission_mode", "allowed_tools", "allowed_tools_json",
     "max_rounds", "max_run_minutes", "default_model",
+    "require_linked_session", "session_state",
 })
 
 # §6.5 "No profile ships with permission prompts disabled globally". These two
@@ -288,6 +289,7 @@ class HandoffBus:
         max_rounds: int | None = None,
         max_run_minutes: int | None = None,
         default_model: str | None = None,
+        require_linked_session: bool = False,
     ) -> dict:
         """`campy handoff profile set`: the only writer of runtime, cwd, flags and limits."""
         agent_id = (agent_id or "").strip()
@@ -334,9 +336,19 @@ class HandoffBus:
             max_rounds=rounds,
             max_run_minutes=minutes,
             default_model=default_model,
+            require_linked_session=bool(require_linked_session),
             now=self.clock(),
         )
         return await self._require_profile(agent_id)
+
+    async def set_profile_session_state(self, *, agent_id: str, session_state: str) -> None:
+        """Set AgentProfile.session_state ('active' or 'relink_required')."""
+        await self._run(
+            "handoff_bus.set_profile_session_state",
+            agent_id=agent_id,
+            session_state=session_state,
+            now=self.clock(),
+        )
 
     async def register_agent(self, params: dict) -> dict:
         """Agents may set their own role text and default session, nothing else (§5)."""
@@ -375,6 +387,7 @@ class HandoffBus:
             agent_id=agent_id, plan_id=plan_id, runtime=runtime, session_id=session_id,
             app=app, now=self.clock(), cli_version_seen=cli_version_seen,
         )
+        await self.set_profile_session_state(agent_id=agent_id, session_state="active")
         return binding_id
 
     async def unbind_default_session(self, *, agent_id: str) -> None:

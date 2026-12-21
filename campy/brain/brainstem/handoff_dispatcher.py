@@ -682,14 +682,41 @@ class HandoffDispatcher:
         attempt = await self.bus._attempt_by_token(token) or {}
         status = attempt.get("attempt_status")
 
+        profile = await self.bus.get_profile(row.get("to_agent") or "") or {}
+        require_linked = bool(profile.get("require_linked_session"))
+        session_in = row.get("session_id_in")
+
         if session_out:
             await self.bus.gw.run("handoff_bus.record_session_out",
                                   {"attempt_id": row["attempt_id"], "session_id_out": session_out})
-            await self._persist_session(row, session_out)
+
+        # Phase 0A (#2): verify resumed session UUID when require_linked_session is enabled
+        # on a successful/completed resume (failures go through classify_exit first so
+        # failed_session_missing rotates the dead binding and marks relink_required).
+        if require_linked and session_in and session_out and session_out != session_in and (
+            status == "completed" or returncode == 0
+        ):
+            await self.bus.set_profile_session_state(
+                agent_id=row.get("to_agent") or "", session_state="relink_required"
+            )
+            if status == "running":
+                await self._end(
+                    token, row,
+                    attempt_status="failed_permanent",
+                    handoff_status="NEEDS_HUMAN",
+                    reason=f"session_id_mismatch (expected {session_in}, got {session_out})",
+                    exit_code=returncode, exit_class="session_id_mismatch",
+                    session_id_out=session_out, tail=tail,
+                )
+            self.activity("handoff_session_mismatch", self.config, _ids(row), "error")
+            await self._process_ended(row)
+            return
 
         if status == "completed":
+            if session_out:
+                await self._persist_session(row, session_out)
             follow = attempt.get("follow_up_handoff_id")
-            sender_session = session_out or row.get("session_id_in")
+            sender_session = session_out or session_in
             if follow and sender_session:
                 await self.bus.gw.run("handoff_bus.link_emitted_in",
                                       {"handoff_id": follow, "session_id": sender_session})
@@ -697,13 +724,16 @@ class HandoffDispatcher:
         elif status == "running":
             settings = self.settings.runtimes.get(runtime) or RuntimeSettings()
             klass = classify_exit(completed=False, returncode=returncode, output_tail=tail,
-                                  runtime=runtime, resumed=bool(row.get("session_id_in")),
+                                  runtime=runtime, resumed=bool(session_in),
                                   session_missing_patterns=settings.session_missing_patterns)
-            await self._apply_exit_class(row, klass, returncode, tail, session_out)
+            # Only persist a new/resumed session if the CLI exited cleanly (never on failed auth/crash).
+            if session_out and returncode == 0 and klass == "exited_unreported":
+                await self._persist_session(row, session_out)
+            await self._apply_exit_class(row, klass, returncode, tail, session_out, profile=profile)
         await self._process_ended(row)
 
     async def _apply_exit_class(self, row: dict, klass: str, rc: int | None, tail: str,
-                                session_out: str | None) -> None:
+                                session_out: str | None, *, profile: dict | None = None) -> None:
         token = row["lease_token"]
         hid = row.get("handoff_id")
         attempts = await self.bus.gw.run("handoff_bus.get_attempts_for_handoff", {"handoff_id": hid})
@@ -717,7 +747,14 @@ class HandoffDispatcher:
             self.activity("handoff_exited_unreported", self.config, {**_ids(row), "rc": rc}, "ok")
         elif klass == "failed_session_missing":
             await self._rotate_binding(row)
-            if prior.count("failed_session_missing") >= self.settings.max_session_missing_retries:
+            prof = profile if profile is not None else (await self.bus.get_profile(row.get("to_agent") or "") or {})
+            if prof.get("require_linked_session"):
+                await self.bus.set_profile_session_state(
+                    agent_id=row.get("to_agent") or "", session_state="relink_required"
+                )
+                await self._end(token, row, attempt_status="failed_session_missing",
+                                handoff_status="NEEDS_HUMAN", reason="relink_required", **common)
+            elif prior.count("failed_session_missing") >= self.settings.max_session_missing_retries:
                 await self._end(token, row, attempt_status="failed_session_missing",
                                 handoff_status="NEEDS_HUMAN", reason="session_missing_again", **common)
             else:
@@ -829,6 +866,14 @@ class HandoffDispatcher:
                 await self._refuse(hid, "cwd_not_allowed")    # §6.5: checked again at dispatch
                 continue
             session_id = row.get("session_id")
+            if profile.get("require_linked_session"):
+                if profile.get("session_state") == "relink_required" or not session_id:
+                    if profile.get("session_state") != "relink_required":
+                        await self.bus.set_profile_session_state(
+                            agent_id=profile["agent_id"], session_state="relink_required"
+                        )
+                    await self._refuse(hid, "relink_required")
+                    continue
             key = f"{runtime}|{session_id}" if session_id else None
             if key and key in keys_taken:
                 continue
@@ -1170,7 +1215,8 @@ async def _admin(verb: str, params: dict, db: Any, *, config: dict | None = None
                 cwd=params.get("cwd") or "", permission_mode=params.get("permission_mode"),
                 allowed_tools=list(params.get("allowed_tools") or []),
                 max_rounds=params.get("max_rounds"), max_run_minutes=params.get("max_run_minutes"),
-                default_model=params.get("default_model"))
+                default_model=params.get("default_model"),
+                require_linked_session=bool(params.get("require_linked_session")))
             return {"profile": profile}
         if verb == "list":
             return {"handoffs": await bus.list_handoffs(status=params.get("status"),
