@@ -1224,6 +1224,9 @@ def test_communication_only_preset_and_custom_runtime_bin():
     assert cmd_x[0] == "/Applications/Codex.app/Contents/Resources/codex"
     assert "--sandbox" in cmd_x and cmd_x[cmd_x.index("--sandbox") + 1] == "read-only"
     assert any("complete_handoff" in arg for arg in cmd_x)
+    assert any("handoff_status" in arg for arg in cmd_x)
+    assert not any("handoff_to" in arg for arg in cmd_x)
+    assert not any("register_agent" in arg for arg in cmd_x)
 
 
 def test_compaction_error_classified_separately_from_session_missing():
@@ -1289,8 +1292,12 @@ async def test_brief_distinguishes_authorized_vs_unverified_requests(db, root):
 
 
 @pytest.mark.asyncio
-async def test_repair_duplicate_handoff_properties_collapses_legacy_8x_rows(db, root):
-    """Phase 0C (#3): repair_duplicate_handoff_properties collapses pre-#643 duplicate RDF triples."""
+async def test_repair_duplicate_handoff_properties_collapses_legacy_8x_rows(db, root, tmp_path):
+    """Phase 0D (P0): exact work-Mac 8-row conflict fixture — lexicographically greater
+    stale values ('unreported' > 'done', 'ingTokens...' > 'CORD ACK...') must NOT beat
+    the authoritative MCP completion; supports dry_run, backup preservation, ambiguity
+    preservation, and idempotency."""
+    import json
     from datetime import timedelta
     from pyoxigraph import Literal, NamedNode, Quad
     from campy.brain.hippocampus.graph.oxigraph_client import mint_uri
@@ -1303,16 +1310,35 @@ async def test_repair_duplicate_handoff_properties_collapses_legacy_8x_rows(db, 
         "from_agent": "human:board",
         "to_agent": "agent:legacy",
         "plan_id": "plan-legacy-dup",
-        "summary": "Legacy duplicate test",
+        "summary": "Work-Mac 8-row conflict fixture",
     })
     hid = ho["handoff_id"]
+
+    # Attempt 1 failed, then retried; Attempt 2 completed cleanly via MCP
+    c1 = await bus.claim(hid, runtime="claude", session_id=None)
+    await bus.end_attempt(
+        c1.lease_token,
+        attempt_status="exited_unreported",
+        handoff_status="NEEDS_HUMAN",
+        needs_human_reason="exited_unreported",
+        response_summary='ingTokens":0,"outputTokens":42}',
+        exit_code=1,
+        exit_class="exited_unreported",
+    )
+    await bus.human_retry(hid)
+    c2 = await bus.claim(hid, runtime="claude", session_id=None)
+    await bus.complete_handoff({
+        "handoff_id": hid,
+        "lease_token": c2.lease_token,
+        "outcome": "done",
+        "summary": "CORD ACK W58L; returns B93K to GPTCORD",
+    })
+
+    # Inject the exact pre-#643 duplicate triples (2 x 2 x 2 = 8 rows)
     node = NamedNode(mint_uri("Handoff", hid))
-    # Deliberately inject duplicate RDF triples (2x2x2 = 8 Cartesian rows) simulating pre-#643 DB
-    db.store.add(Quad(node, NamedNode("https://campy.dev/ns#status"), Literal("COMPLETED")))
-    db.store.add(Quad(node, NamedNode("https://campy.dev/ns#response_summary"), Literal("Old failure")))
-    db.store.add(Quad(node, NamedNode("https://campy.dev/ns#response_summary"), Literal("New ACK")))
-    db.store.add(Quad(node, NamedNode("https://campy.dev/ns#outcome"), Literal("blocked")))
-    db.store.add(Quad(node, NamedNode("https://campy.dev/ns#outcome"), Literal("done")))
+    db.store.add(Quad(node, NamedNode("https://campy.dev/ns#outcome"), Literal("unreported")))
+    db.store.add(Quad(node, NamedNode("https://campy.dev/ns#completion_source"), Literal("dispatcher")))
+    db.store.add(Quad(node, NamedNode("https://campy.dev/ns#response_summary"), Literal('ingTokens":0,"outputTokens":42}')))
 
     before = [
         r for r in (await bus.gw.run("handoff_bus.board_handoffs", {"since": bus.clock() - timedelta(hours=1)}) or [])
@@ -1320,8 +1346,26 @@ async def test_repair_duplicate_handoff_properties_collapses_legacy_8x_rows(db, 
     ]
     assert len(before) == 8, f"Expected 8 Cartesian rows before repair, got {len(before)}"
 
-    repaired = await bus.repair_duplicate_handoff_properties()
-    assert repaired >= 3
+    # 1. Dry-run reports authoritative winners without mutating DB
+    dry = await bus.repair_duplicate_handoff_properties(dry_run=True, backup_dir=tmp_path)
+    assert dry["dry_run"] is True
+    assert len(dry["repaired"]) == 1
+    assert dry["repaired"][0]["properties"]["outcome"]["kept"] == "done"
+    assert dry["repaired"][0]["properties"]["completion_source"]["kept"] == "mcp"
+    assert dry["repaired"][0]["properties"]["response_summary"]["kept"] == "CORD ACK W58L; returns B93K to GPTCORD"
+    still_8 = [
+        r for r in (await bus.gw.run("handoff_bus.board_handoffs", {"since": bus.clock() - timedelta(hours=1)}) or [])
+        if r.get("handoff_id") == hid
+    ]
+    assert len(still_8) == 8
+
+    # 2. Live repair writes backup JSON and collapses to 1 authoritative row
+    res = await bus.repair_duplicate_handoff_properties(dry_run=False, backup_dir=tmp_path)
+    assert len(res["repaired"]) == 1
+    assert res["ambiguous"] == []
+    assert res["backup_path"] is not None
+    backup_data = json.loads(open(res["backup_path"], encoding="utf-8").read())
+    assert len(backup_data) == 3
 
     after = [
         r for r in (await bus.gw.run("handoff_bus.board_handoffs", {"since": bus.clock() - timedelta(hours=1)}) or [])
@@ -1329,6 +1373,125 @@ async def test_repair_duplicate_handoff_properties_collapses_legacy_8x_rows(db, 
     ]
     assert len(after) == 1, f"Expected 1 row after repair, got {len(after)}"
     assert after[0]["status"] == "COMPLETED"
+    assert after[0]["outcome"] == "done"
+    assert after[0]["completion_source"] == "mcp"
+    assert after[0]["response_summary"] == "CORD ACK W58L; returns B93K to GPTCORD"
+
+    # Both historical attempts preserved
+    attempts = await bus.gw.run("handoff_bus.get_attempts_for_handoff", {"handoff_id": hid})
+    assert len(attempts) == 2
+
+    # 3. Idempotent on second run
+    res2 = await bus.repair_duplicate_handoff_properties(dry_run=False, backup_dir=tmp_path)
+    assert res2["repaired"] == []
+    assert res2["ambiguous"] == []
+
+    # 4. Ambiguous record with no attempt evidence is left untouched for human review
+    ho_amb = await bus.handoff_to({
+        "from_agent": "human:board",
+        "to_agent": "agent:legacy",
+        "plan_id": "plan-legacy-dup",
+        "summary": "Ambiguous duplicate test",
+    })
+    amb_node = NamedNode(mint_uri("Handoff", ho_amb["handoff_id"]))
+    db.store.add(Quad(amb_node, NamedNode("https://campy.dev/ns#response_summary"), Literal("Summary A")))
+    db.store.add(Quad(amb_node, NamedNode("https://campy.dev/ns#response_summary"), Literal("Summary B")))
+    res_amb = await bus.repair_duplicate_handoff_properties(dry_run=False, backup_dir=tmp_path)
+    assert res_amb["repaired"] == []
+    assert len(res_amb["ambiguous"]) == 1
+    assert res_amb["ambiguous"][0]["handoff_id"] == ho_amb["handoff_id"]
+
+
+@pytest.mark.asyncio
+async def test_phase0d_post_completion_session_mismatch_demotes_and_quarantines(db, root, tmp_path):
+    """Phase 0D (P1): if an agent calls complete_handoff(next_agent=...) before exiting and
+    then exits with a mismatched session UUID, the original card is demoted to NEEDS_HUMAN
+    (preserving audit evidence), the follow-up is quarantined, and the profile requires relink."""
+    from campy.brain.brainstem.handoff_dispatcher import (
+        DispatcherConfig, HandoffDispatcher, Spawned,
+    )
+    from campy.brain.thalamus.handoff_bus import HandoffBus
+
+    bus = HandoffBus(db)
+    db.write_node("Plan", {"plan_id": "plan-post-comp", "goal": "Post completion mismatch", "status": "active"})
+    await bus.set_profile(
+        agent_id="agent:pinned-a",
+        runtime="claude",
+        cwd=str(root),
+        require_linked_session=True,
+    )
+    await bus.set_profile(agent_id="agent:target-b", runtime="claude", cwd=str(root))
+    await bus.bind_session(
+        agent_id="agent:pinned-a",
+        plan_id=None,
+        session_id="1111aaaa-1111-1111-1111-111111111111",
+        app="claude-desktop",
+        runtime="claude",
+    )
+
+    ho = await bus.handoff_to({
+        "from_agent": "human:board",
+        "to_agent": "agent:pinned-a",
+        "plan_id": "plan-post-comp",
+        "summary": "Pass to target-b",
+    })
+    hid = ho["handoff_id"]
+
+    captured = {"lease": None}
+
+    class _MismatchAfterCompleteProcs:
+        async def spawn(self, cmd, *, cwd, env, stdin_path, output_path):
+            import re
+            brief_text = stdin_path.read_text(encoding="utf-8")
+            m = re.search(r"lease_token[=:\s`\"']+([A-Za-z0-9_-]+)", brief_text)
+            assert m, f"lease_token not found in brief: {brief_text[:300]}"
+            captured["lease"] = m.group(1)
+            # CLI exits cleanly but reports a DIFFERENT session UUID
+            output_path.write_text('{"type":"result","session_id":"9999ffff-9999-9999-9999-999999999999"}\n')
+            async def _wait():
+                return 0
+            return Spawned(pid=33333, pgid=33333, started_at="2026-12-21T00:00:00Z",
+                           wait=_wait, returncode=lambda: 0)
+        def is_alive(self, pid, started_at):
+            return False
+        async def kill_group(self, pgid, grace_seconds):
+            return True
+
+    disp = HandoffDispatcher(
+        db,
+        settings=DispatcherConfig(output_dir=tmp_path / "handoffs", notify=False, notify_approved=False),
+        procs=_MismatchAfterCompleteProcs(),
+    )
+    await disp.tick()  # dispatches ho and records pid=33333
+    assert captured["lease"] is not None
+    # Agent calls complete_handoff(next_agent="agent:target-b") BEFORE process exits
+    await bus.complete_handoff({
+        "handoff_id": hid,
+        "lease_token": captured["lease"],
+        "outcome": "done",
+        "summary": "Completed via MCP before mismatch detected",
+        "next_agent": "agent:target-b",
+        "next_expected_action": "Follow up",
+    })
+    await disp.tick()  # watchdog reaps -> detects mismatch -> demotes ho + quarantines follow-up
+
+    ho_after = await bus.get_handoff(hid)
+    assert ho_after["status"] == "NEEDS_HUMAN", f"Original card must be demoted, got {ho_after['status']}"
+    assert "session_id_mismatch" in (ho_after.get("needs_human_reason") or "")
+    # Audit evidence preserved
+    assert ho_after["response_summary"] == "Completed via MCP before mismatch detected"
+    assert ho_after["outcome"] == "done"
+
+    # Follow-up quarantined to NEEDS_HUMAN
+    fu_id = ho_after.get("follow_up_handoff_id")
+    assert fu_id
+    fu_after = await bus.get_handoff(fu_id)
+    assert fu_after["status"] == "NEEDS_HUMAN"
+    assert "session_id_mismatch" in (fu_after.get("needs_human_reason") or "")
+
+    # Profile requires explicit relinking
+    prof = await bus.get_profile("agent:pinned-a")
+    assert prof["session_state"] == "relink_required"
 
 
 @pytest.mark.asyncio

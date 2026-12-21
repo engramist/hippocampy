@@ -1004,6 +1004,25 @@ HANDOFF_BUS_QUERIES = [
         """,
     ),
     NamedQuery(
+        name="handoff_bus.demote_completed_to_needs_human",
+        cypher="""
+        MATCH (h:Handoff {handoff_id: $handoff_id, status: 'COMPLETED'})
+        SET h.status = 'NEEDS_HUMAN', h.needs_human_reason = $reason
+        """,
+        params=("handoff_id", "reason"),
+        mutating=True,
+        description=("Phase 0D (P1): demote a COMPLETED handoff to NEEDS_HUMAN when post-exit "
+                     "session verification fails, preserving completion fields as audit evidence"),
+        sparql="""
+            DELETE { ?h campy:status "COMPLETED" ; campy:needs_human_reason ?old_reason }
+            INSERT { ?h campy:status "NEEDS_HUMAN" ; campy:needs_human_reason ?reason }
+            WHERE {
+              ?h a campy:Handoff ; campy:handoff_id ?handoff_id ; campy:status "COMPLETED" .
+              OPTIONAL { ?h campy:needs_human_reason ?old_reason }
+            }
+        """,
+    ),
+    NamedQuery(
         name="handoff_bus.human_cancel",
         cypher="""
         MATCH (h:Handoff {handoff_id: $handoff_id}) WHERE h.status IN ['PENDING', 'NEEDS_HUMAN']

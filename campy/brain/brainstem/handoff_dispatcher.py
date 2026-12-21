@@ -312,11 +312,17 @@ class CodexAdapter:
     def command(self, profile: dict, session_id: str | None, prompt: str | None) -> list[str]:
         binary = (profile.get("runtime_bin") or "").strip() or self.bin
         cmd = [binary, "exec", "--json"]
-        # Headless codex exec uses approval_policy=never; explicitly approve Campy's
-        # Handoff Bus MCP tools so Codex can call complete_handoff / handoff_status.
-        for tool in ("handoff_status", "complete_handoff", "handoff_to", "register_agent"):
-            cmd += ["-c", f'mcp_servers.campy.tools.{tool}.approval_mode="approve"']
         mode = (profile.get("permission_mode") or "").strip()
+        # Headless codex exec uses approval_policy=never; explicitly approve Campy's
+        # Handoff Bus MCP tools. In communication_only mode, restrict to the same two
+        # tools as Claude (handoff_status + complete_handoff) inside --sandbox read-only.
+        tools = (
+            ("handoff_status", "complete_handoff")
+            if mode == "communication_only"
+            else ("handoff_status", "complete_handoff", "handoff_to", "register_agent")
+        )
+        for tool in tools:
+            cmd += ["-c", f'mcp_servers.campy.tools.{tool}.approval_mode="approve"']
         if mode == "communication_only":
             cmd += ["--sandbox", "read-only"]
         elif mode:
@@ -679,9 +685,14 @@ class HandoffDispatcher:
         classify dead ones, and settle any attempt the last daemon claimed without a process."""
         self._reconciled = True
         try:
-            repaired = await self.bus.repair_duplicate_handoff_properties()
-            if repaired:
-                self.activity("handoff_duplicates_repaired", self.config, {"repaired": repaired}, "ok")
+            rep = await self.bus.repair_duplicate_handoff_properties()
+            if rep.get("repaired") or rep.get("ambiguous"):
+                self.activity(
+                    "handoff_duplicates_repaired",
+                    self.config,
+                    {"repaired": len(rep.get("repaired") or []), "ambiguous": len(rep.get("ambiguous") or [])},
+                    "ok" if not rep.get("ambiguous") else "warning",
+                )
         except Exception:
             _logger.warning("repair_duplicate_handoff_properties failed during reconcile", exc_info=True)
         for row in await self.bus.gw.run("handoff_bus.list_unspawned_attempts", {}) or []:
@@ -799,10 +810,20 @@ class HandoffDispatcher:
                 await self.bus.set_profile_session_state(
                     agent_id=row.get("to_agent") or "", session_state="relink_required"
                 )
-                follow = attempt.get("follow_up_handoff_id")
+                follow = attempt.get("follow_up_handoff_id") or (
+                    (await self.bus.get_handoff(row["handoff_id"]) or {}).get("follow_up_handoff_id")
+                )
                 if follow:
                     await self._refuse(follow, mismatch_reason)
-                if status == "running":
+                if status == "completed":
+                    # Phase 0D (P1): demote the completed card to NEEDS_HUMAN so an unverified/mismatched
+                    # session can never remain an authoritative successful completion, while preserving
+                    # response_summary / outcome / completion_source / completed_at as audit evidence.
+                    await self.bus.gw.run(
+                        "handoff_bus.demote_completed_to_needs_human",
+                        {"handoff_id": row["handoff_id"], "reason": mismatch_reason},
+                    )
+                elif status == "running":
                     await self._end(
                         token, row,
                         attempt_status="failed_permanent",
@@ -949,10 +970,16 @@ class HandoffDispatcher:
         now = self.clock()
         backstop = timedelta(hours=self.settings.backstop_hours)
         rows = await self.bus.gw.run("handoff_bus.list_dispatchable", {"now": now})
+        live_rows = await self.bus.gw.run("handoff_bus.list_live_processes", {}) or []
+        live_handoffs = {r.get("handoff_id") for r in live_rows if r.get("handoff_id")}
         keys_taken: set[str] = set()
         roots: list[str] | None = None
         for row in rows or []:
             hid = row["handoff_id"]
+            # Phase 0D (P1): never dispatch a follow-up handoff before its parent attempt's
+            # process exits and completes post-exit session verification.
+            if row.get("reply_to_handoff_id") and row["reply_to_handoff_id"] in live_handoffs:
+                continue
             since = row.get("pending_since") or row.get("created_at")
             if isinstance(since, datetime) and now - since > backstop:
                 await self.bus.gw.run("handoff_bus.expire_pending",
