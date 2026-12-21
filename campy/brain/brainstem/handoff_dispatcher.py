@@ -429,7 +429,48 @@ def default_adapters(cfg: DispatcherConfig) -> dict[str, RuntimeAdapter]:
     }
 
 
-def discover_runtime_binaries(runtime: str, *, path: str = DEFAULT_PATH) -> list[dict[str, str | None]]:
+_AGY_REQUIRED_FLAGS = ("--settings", "--output-format", "--conversation", "--sandbox", "--mode", "--print")
+
+
+def probe_antigravity_capabilities(binary: str, *, path: str = DEFAULT_PATH) -> dict[str, Any]:
+    """Probe an `agy` binary's `--help` output to verify required auto-wake flags.
+
+    Older Homebrew `agy` releases (e.g. 1.1.9) reject `--settings`, which is required
+    for least-privilege session-only MCP tool approvals. Fail closed rather than
+    silently dropping permission restrictions.
+    """
+    import subprocess
+
+    home = os.path.expanduser("~")
+    help_text = ""
+    try:
+        res = subprocess.run(
+            [binary, "--help"],
+            capture_output=True, text=True, timeout=5,
+            env={"PATH": path or DEFAULT_PATH, "HOME": home},
+        )
+        help_text = (res.stdout or "") + "\n" + (res.stderr or "")
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {
+            "auto_wake_supported": False,
+            "missing_flags": list(_AGY_REQUIRED_FLAGS),
+            "upgrade_hint": f"Could not execute {binary!r} --help ({exc}); install or upgrade agy CLI.",
+        }
+    missing = [f for f in _AGY_REQUIRED_FLAGS if f not in help_text]
+    if missing:
+        return {
+            "auto_wake_supported": False,
+            "missing_flags": missing,
+            "upgrade_hint": (
+                f"Installed agy ({binary}) is missing required flags {', '.join(missing)} "
+                "(older Homebrew agy 1.1.9 lacks --settings). Run `agy update` or set runtime_bin "
+                "to a newer agy executable."
+            ),
+        }
+    return {"auto_wake_supported": True, "missing_flags": [], "upgrade_hint": None}
+
+
+def discover_runtime_binaries(runtime: str, *, path: str = DEFAULT_PATH) -> list[dict[str, Any]]:
     """Discover installed CLI executables for `runtime` ('claude', 'codex', or 'antigravity') with versions."""
     import subprocess
     if runtime not in ("claude", "codex", "antigravity"):
@@ -473,7 +514,13 @@ def discover_runtime_binaries(runtime: str, *, path: str = DEFAULT_PATH) -> list
             ver = _last_line((res.stdout or res.stderr or "").strip(), 80) or None
         except (OSError, subprocess.SubprocessError):
             ver = None
-        out.append({"path": p, "real_path": real, "version": ver})
+        entry: dict[str, Any] = {"path": p, "real_path": real, "version": ver}
+        if runtime == "antigravity":
+            caps = probe_antigravity_capabilities(p, path=path)
+            entry["auto_wake_supported"] = caps["auto_wake_supported"]
+            entry["missing_flags"] = caps["missing_flags"]
+            entry["upgrade_hint"] = caps["upgrade_hint"]
+        out.append(entry)
     return out
 
 
@@ -1083,6 +1130,15 @@ class HandoffDispatcher:
             if not is_under_root(cwd, roots) or not os.path.isdir(cwd):
                 await self._refuse(hid, "cwd_not_allowed")    # §6.5: checked again at dispatch
                 continue
+            if runtime == "antigravity":
+                agy_bin = (profile.get("runtime_bin") or "").strip() or getattr(adapter, "bin", "agy")
+                caps = probe_antigravity_capabilities(agy_bin, path=self.settings.path)
+                if not caps.get("auto_wake_supported"):
+                    await self._refuse(
+                        hid,
+                        f"antigravity_cli_incompatible: {caps.get('upgrade_hint') or 'missing required flags'}",
+                    )
+                    continue
             session_id = row.get("session_id")
             if profile.get("require_linked_session"):
                 if profile.get("session_state") == "relink_required" or not session_id:

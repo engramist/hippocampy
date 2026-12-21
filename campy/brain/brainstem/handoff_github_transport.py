@@ -160,7 +160,9 @@ class GitHubHybridTransport(HandoffTransport):
             lambda: resolve_github_token(config.auth_ref, host=config.host)
         )
         self._http_transport = http_transport
-        self._etags: dict[str, str] = {}
+        # Pagination-aware ETag cache: cache_key -> list of {"etag": str|None, "items": list, "next_url": str|None}
+        # Committed atomically ONLY after the entire paginated walk succeeds.
+        self._page_cache: dict[str, list[dict[str, Any]]] = {}
         self.last_rate_limit_remaining: int | None = None
         self.last_retry_after: float | None = None
 
@@ -242,35 +244,75 @@ class GitHubHybridTransport(HandoffTransport):
         cache_key: str | None = None,
         etag_override: str | None = None,
     ) -> tuple[list[dict[str, Any]], str | None, bool]:
-        """GET a paginated GitHub list endpoint with ETag conditional request support.
-        Returns `(items, etag, not_modified)`.
+        """GET a paginated GitHub list endpoint with pagination-aware per-page ETag caching.
+
+        Guarantees:
+        1. Each page is validated independently with its own `If-None-Match` ETag: an unchanged
+           Page 1 (`304 Not Modified`) still walks Page 2+ so new items on later pages are never
+           missed.
+        2. Page cache / ETags are committed atomically ONLY after all pages succeed: a transient
+           failure (e.g. HTTP 503 on Page 2) never poisons Page 1's ETag or suppresses retry.
+        Returns `(items, combined_cursor, all_not_modified)`.
         """
-        etag = etag_override if etag_override is not None else (self._etags.get(cache_key) if cache_key else None)
-        items: list[dict[str, Any]] = []
-        next_etag: str | None = etag
+        prior_pages = list(self._page_cache.get(cache_key) or []) if cache_key else []
+        new_pages: list[dict[str, Any]] = []
+        all_items: list[dict[str, Any]] = []
+        any_modified = False
+
         async with self._client() as client:
             url: str | None = path
             cur_params = dict(params or {})
-            first = True
+            page_idx = 0
             while url:
-                hdrs = self._headers(etag=etag if first else None)
-                resp = await client.get(url, params=cur_params if first else None, headers=hdrs)
+                prior = prior_pages[page_idx] if page_idx < len(prior_pages) else None
+                page_etag = (
+                    etag_override
+                    if (page_idx == 0 and etag_override is not None and prior is None)
+                    else (prior.get("etag") if prior else None)
+                )
+                hdrs = self._headers(etag=page_etag)
+                resp = await client.get(url, params=cur_params if page_idx == 0 else None, headers=hdrs)
                 self._record_rate_headers(resp)
-                if first and resp.status_code == 304:
-                    return [], next_etag, True
+
+                if resp.status_code == 304 and prior is not None:
+                    cached_items = list(prior.get("items") or [])
+                    cached_next = prior.get("next_url")
+                    new_pages.append({
+                        "etag": prior.get("etag"),
+                        "items": cached_items,
+                        "next_url": cached_next,
+                    })
+                    all_items.extend(cached_items)
+                    url = cached_next
+                    page_idx += 1
+                    continue
+                if resp.status_code == 304 and prior is None:
+                    # Caller supplied an external etag_override for page 1 with no local page cache
+                    return [], etag_override, True
+
                 self._raise_for_status(resp, f"GET {url}")
-                if first and resp.headers.get("ETag"):
-                    next_etag = resp.headers["ETag"]
-                    if cache_key:
-                        self._etags[cache_key] = next_etag
+                any_modified = True
                 data = resp.json()
-                if isinstance(data, list):
-                    items.extend(data)
+                page_items = list(data) if isinstance(data, list) else []
                 link = resp.headers.get("Link") or ""
                 m = _LINK_NEXT_RE.search(link)
-                url = m.group(1) if m else None
-                first = False
-        return items, next_etag, False
+                next_url = m.group(1) if m else None
+                new_pages.append({
+                    "etag": resp.headers.get("ETag"),
+                    "items": page_items,
+                    "next_url": next_url,
+                })
+                all_items.extend(page_items)
+                url = next_url
+                page_idx += 1
+
+        # Atomic commit only after the entire paginated walk succeeded
+        if cache_key:
+            self._page_cache[cache_key] = new_pages
+        cursor = "|".join(p.get("etag") or "" for p in new_pages) or None
+        if not any_modified and new_pages:
+            return [], cursor, True
+        return all_items, cursor, False
 
     # ------------------------------------------------------------------
     # Directory (Contents API with sha optimistic locking + 409 retry)
