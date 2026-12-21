@@ -103,8 +103,8 @@ def derive_schema() -> tuple[dict[str, dict[str, str]], dict[str, dict[str, Any]
             rel_schemas[table]["columns"][col] = col_type
 
     # Sanity checks against schema.py
-    assert len(node_schemas) == 65, f"Expected 65 node tables, got {len(node_schemas)}"
-    assert len(rel_schemas) == 135, f"Expected 135 rel tables, got {len(rel_schemas)}"
+    assert len(node_schemas) == 69, f"Expected 69 node tables, got {len(node_schemas)}"
+    assert len(rel_schemas) == 137, f"Expected 137 rel tables, got {len(rel_schemas)}"
 
     return node_schemas, rel_schemas
 
@@ -255,7 +255,7 @@ def verify_conformance(
     assert covered_nodes == set(node_schemas.keys()), (
         f"Missing node tables in fixture: {set(node_schemas.keys()) - covered_nodes}"
     )
-    assert len(covered_nodes) == 65
+    assert len(covered_nodes) == 69
 
     # 2. Every node row has all declared properties populated
     for r in node_rows:

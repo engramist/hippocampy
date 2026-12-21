@@ -42,8 +42,8 @@ def test_schema_coverage_derivation():
     """Verify that schema derivation extracts all 65 node tables and 135 rel tables from schema.py."""
     node_schemas, rel_schemas = derive_schema()
 
-    assert len(node_schemas) == 65, f"Expected 65 node tables, got {len(node_schemas)}"
-    assert len(rel_schemas) == 135, f"Expected 135 rel tables, got {len(rel_schemas)}"
+    assert len(node_schemas) == 69, f"Expected 69 node tables, got {len(node_schemas)}"
+    assert len(rel_schemas) == 137, f"Expected 137 rel tables, got {len(rel_schemas)}"
 
     all_props = get_all_table_properties()
     for t, cols in node_schemas.items():
@@ -82,7 +82,7 @@ def test_reification_classification_partition():
 
     assert occ_count == 15, f"Expected 15 occurrence tables, got {occ_count}"
     assert star_count == 30, f"Expected 30 star tables, got {star_count}"
-    assert plain_count == 77, f"Expected 77 plain tables, got {plain_count}"
+    assert plain_count == 79, f"Expected 79 plain tables, got {plain_count}"
 
 
 def test_exhaustive_migration_fixture_file_conformance():

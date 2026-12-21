@@ -151,7 +151,7 @@ def test_edges_are_declared_and_classified_plain():
     assert props["OBSERVATION_ABOUT"] == set() and props["EVIDENCED_BY"] == set()
     assert classify_edge("OBSERVATION_ABOUT") == "plain"
     assert classify_edge("EVIDENCED_BY") == "plain"
-    assert Counter(EDGE_REIFICATION.values())["plain"] == 77   # item 3: +RELATION_OF; Handoff Bus Phase 1: +7; Phase 2: +EMITTED_IN; #610: +CONFLICTS_WITH
+    assert Counter(EDGE_REIFICATION.values())["plain"] == 79   # item 3: +RELATION_OF; Handoff Bus Phase 1: +7; Phase 2: +EMITTED_IN; #610: +CONFLICTS_WITH; Cross-Machine Phase 1: +DELIVERED_VIA, +HOSTED_ON
     assert "FROM Observation TO Observation" in ddl["DEPRECATED_BY"]
 
 
