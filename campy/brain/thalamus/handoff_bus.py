@@ -904,61 +904,262 @@ class HandoffBus:
         return {"handoff_id": handoff_id, "status": (await self.get_handoff(handoff_id) or {}).get("status"),
                 "rounds_reset": bool(reset_rounds)}
 
-    async def repair_duplicate_handoff_properties(self) -> int:
-        """Phase 0C (#3): collapse any multi-valued single-value Handoff properties
-        left behind by pre-#643 retries so every Handoff has 1 authoritative row."""
+    async def repair_duplicate_handoff_properties(
+        self,
+        *,
+        dry_run: bool = False,
+        backup_dir: Any = None,
+    ) -> dict:
+        """Phase 0D (P0): evidence-based repair for multi-valued single-value Handoff properties
+        left behind by pre-#643 retries.
+
+        Reconstructs authoritative values from HandoffAttempt history, completion_hash,
+        follow-up handoff summaries, and failed-attempt output tails. Never guesses
+        alphabetically: ambiguous records are left untouched for human review.
+        Preserves all removed quads in a JSON backup before mutating the store.
+        """
+        from pathlib import Path
+        report: dict[str, Any] = {
+            "dry_run": bool(dry_run),
+            "repaired": [],
+            "ambiguous": [],
+            "backup_path": None,
+        }
         if not hasattr(self.db, "store") or not hasattr(self.db, "execute"):
-            return 0
+            return report
+
+        from pyoxigraph import NamedNode
+
         single_props = (
             "status", "response_summary", "outcome", "completion_source",
             "completed_at", "needs_human_reason", "pending_since",
             "dispatch_after", "notified_at", "follow_up_handoff_id",
         )
-        status_rank = {"COMPLETED": 5, "CANCELLED": 4, "NEEDS_HUMAN": 3, "DISPATCHED": 2, "PENDING": 1}
         prefix = "PREFIX campy: <https://campy.dev/ns#>\n"
-        repaired = 0
-        for prop in single_props:
-            rows = list(self.db.execute(
-                prefix + f"""
-                SELECT ?h ?val WHERE {{
-                  ?h a campy:Handoff ; campy:{prop} ?val .
-                }}
-                """
-            ) or [])
-            by_node: dict[str, list[Any]] = {}
-            for r in rows:
-                uri = str(r[0]) if not isinstance(r, dict) else str(r["h"])
-                val = r[1] if not isinstance(r, dict) else r["val"]
-                by_node.setdefault(uri, []).append(val)
-            for uri, vals in by_node.items():
-                if len(vals) <= 1:
-                    continue
-                if prop == "status":
-                    keep = max(vals, key=lambda v: status_rank.get(str(v).strip('"'), 0))
-                else:
-                    keep = sorted(vals, key=lambda v: str(v))[-1]
-                # Delete all values for this predicate on ?h, then re-insert the single winner
-                # using RDF term serialization if pyoxigraph term, else literal.
-                from pyoxigraph import NamedNode, Quad
-                node = NamedNode(uri.strip("<>"))
+        # Find every Handoff URI + handoff_id
+        h_rows = list(self.db.execute(
+            prefix + "SELECT DISTINCT ?h ?hid WHERE { ?h a campy:Handoff ; campy:handoff_id ?hid . }"
+        ) or [])
+        all_removed_records: list[dict[str, Any]] = []
+
+        for hr in h_rows:
+            uri = str(hr[0]) if not isinstance(hr, dict) else str(hr["h"])
+            hid = str(hr[1]).strip('"') if not isinstance(hr, dict) else str(hr["hid"])
+            node = NamedNode(uri.strip("<>"))
+
+            # Collect multi-valued single properties on this Handoff
+            dups: dict[str, list[Any]] = {}
+            for prop in single_props:
                 pred = NamedNode(f"https://campy.dev/ns#{prop}")
-                to_remove = [q for q in self.db.store.quads_for_pattern(node, pred, None, None)]
-                if len(to_remove) <= 1:
-                    continue
-                # Pick authoritative quad matching `keep`
-                winner = None
-                keep_str = str(keep).strip('"')
-                for q in to_remove:
-                    if getattr(q.object, "value", str(q.object)) == keep_str:
-                        winner = q
-                        break
-                if winner is None:
-                    winner = to_remove[-1]
-                for q in to_remove:
-                    if q != winner:
+                quads = list(self.db.store.quads_for_pattern(node, pred, None, None))
+                if len(quads) > 1:
+                    dups[prop] = quads
+            if not dups:
+                continue
+
+            # Gather attempt + follow-up evidence for this handoff
+            attempts = await self._run("handoff_bus.get_attempts_for_handoff", handoff_id=hid) or []
+            attempts_sorted = sorted(
+                attempts,
+                key=lambda a: (int(a.get("attempt_no") or 0), str(a.get("started_at") or "")),
+            )
+            latest_attempt = attempts_sorted[-1] if attempts_sorted else None
+            completed_attempts = [a for a in attempts_sorted if a.get("attempt_status") == "completed"]
+            latest_completed = completed_attempts[-1] if completed_attempts else None
+
+            # Follow-up handoff summary (if complete_handoff emitted one, its summary IS the exact MCP response_summary)
+            follow_up_summary: str | None = None
+            follow_up_ids = [
+                getattr(q.object, "value", str(q.object))
+                for q in self.db.store.quads_for_pattern(
+                    node, NamedNode("https://campy.dev/ns#follow_up_handoff_id"), None, None
+                )
+            ]
+            follow_up_next_agent: str | None = None
+            follow_up_expected_action: str | None = None
+            if follow_up_ids:
+                fu_node = await self.get_handoff(follow_up_ids[-1])
+                if fu_node:
+                    follow_up_summary = fu_node.get("summary")
+                    follow_up_next_agent = fu_node.get("to_agent")
+                    follow_up_expected_action = fu_node.get("expected_action")
+
+            # Collect known failure tails from non-completed attempts' output_path files
+            failed_tails: list[str] = []
+            for a in attempts_sorted:
+                if a.get("attempt_status") != "completed" and a.get("output_path"):
+                    try:
+                        p = Path(str(a["output_path"]))
+                        if p.is_file():
+                            failed_tails.append(p.read_text(encoding="utf-8", errors="replace"))
+                    except OSError:
+                        pass
+
+            # Determine authoritative winner for each duplicate property
+            winners: dict[str, Any] = {}
+            ambiguous_props: list[str] = []
+
+            def _val(q: Any) -> str:
+                return str(getattr(q.object, "value", str(q.object)))
+
+            # First resolve outcome + response_summary jointly via completion_hash if a completed attempt exists
+            hash_matched_outcome: str | None = None
+            hash_matched_summary: str | None = None
+            if latest_completed and latest_completed.get("completion_hash"):
+                target_hash = str(latest_completed["completion_hash"])
+                cand_outcomes = (
+                    [_val(q) for q in dups["outcome"]]
+                    if "outcome" in dups
+                    else [
+                        _val(q)
+                        for q in self.db.store.quads_for_pattern(
+                            node, NamedNode("https://campy.dev/ns#outcome"), None, None
+                        )
+                    ]
+                )
+                cand_summaries = (
+                    [_val(q) for q in dups["response_summary"]]
+                    if "response_summary" in dups
+                    else [
+                        _val(q)
+                        for q in self.db.store.quads_for_pattern(
+                            node, NamedNode("https://campy.dev/ns#response_summary"), None, None
+                        )
+                    ]
+                )
+                reviewed_commits = [
+                    _val(q)
+                    for q in self.db.store.quads_for_pattern(
+                        node, NamedNode("https://campy.dev/ns#reviewed_commit"), None, None
+                    )
+                ] or [None]
+                matches: list[tuple[str, str]] = []
+                for out_c in cand_outcomes:
+                    for sum_c in cand_summaries:
+                        for rc_c in reviewed_commits:
+                            for refs_c in (None, []):
+                                h_try = self._completion_hash({
+                                    "handoff_id": hid,
+                                    "outcome": out_c,
+                                    "summary": sum_c,
+                                    "artifact_refs": refs_c,
+                                    "reviewed_commit": rc_c,
+                                    "next_agent": follow_up_next_agent,
+                                    "next_expected_action": follow_up_expected_action,
+                                })
+                                if h_try == target_hash:
+                                    matches.append((out_c, sum_c))
+                                    break
+                unique_matches = list(dict.fromkeys(matches))
+                if len(unique_matches) == 1:
+                    hash_matched_outcome, hash_matched_summary = unique_matches[0]
+
+            for prop, quads in dups.items():
+                vals = [_val(q) for q in quads]
+                chosen_quad = None
+
+                if prop == "status":
+                    if latest_completed is not None and "COMPLETED" in vals:
+                        chosen_quad = next(q for q in quads if _val(q) == "COMPLETED")
+                    elif latest_attempt and latest_attempt.get("attempt_status") == "killed" and "CANCELLED" in vals:
+                        chosen_quad = next(q for q in quads if _val(q) == "CANCELLED")
+                    elif latest_attempt and latest_attempt.get("attempt_status") != "completed" and "NEEDS_HUMAN" in vals:
+                        chosen_quad = next(q for q in quads if _val(q) == "NEEDS_HUMAN")
+                elif prop == "completion_source":
+                    if latest_completed is not None and "mcp" in vals:
+                        chosen_quad = next(q for q in quads if _val(q) == "mcp")
+                    elif latest_attempt and latest_attempt.get("attempt_status") != "completed" and "dispatcher" in vals:
+                        chosen_quad = next(q for q in quads if _val(q) == "dispatcher")
+                elif prop == "outcome":
+                    if hash_matched_outcome is not None:
+                        chosen_quad = next((q for q in quads if _val(q) == hash_matched_outcome), None)
+                    elif latest_completed is not None:
+                        valid = [q for q in quads if _val(q) in OUTCOMES]
+                        if len(valid) == 1:
+                            chosen_quad = valid[0]
+                elif prop == "response_summary":
+                    if hash_matched_summary is not None:
+                        chosen_quad = next((q for q in quads if _val(q) == hash_matched_summary), None)
+                    elif follow_up_summary is not None:
+                        matched = [q for q in quads if _val(q) == follow_up_summary]
+                        if len(matched) == 1:
+                            chosen_quad = matched[0]
+                    if chosen_quad is None and latest_completed is not None and failed_tails:
+                        non_tail = [q for q in quads if not any(_val(q) in t for t in failed_tails)]
+                        if len(non_tail) == 1:
+                            chosen_quad = non_tail[0]
+                elif prop in ("completed_at", "pending_since", "dispatch_after", "notified_at"):
+                    if prop == "completed_at" and latest_completed and latest_completed.get("ended_at"):
+                        ended_iso = (
+                            latest_completed["ended_at"].isoformat()
+                            if hasattr(latest_completed["ended_at"], "isoformat")
+                            else str(latest_completed["ended_at"])
+                        )
+                        matched = [q for q in quads if _val(q) == ended_iso]
+                        if len(matched) == 1:
+                            chosen_quad = matched[0]
+                    if chosen_quad is None:
+                        # Timestamps are monotonically ordered ISO strings: latest timestamp wins
+                        chosen_quad = max(quads, key=_val)
+                elif prop == "needs_human_reason":
+                    if latest_completed is not None:
+                        # A completed handoff shouldn't carry stale needs_human_reason from prior failure
+                        chosen_quad = "__DELETE_ALL__"
+
+                if chosen_quad is None:
+                    ambiguous_props.append(prop)
+                else:
+                    winners[prop] = chosen_quad
+
+            if ambiguous_props:
+                # Leave the handoff unresolved for human review rather than partially mutating
+                report["ambiguous"].append({
+                    "handoff_id": hid,
+                    "ambiguous_properties": ambiguous_props,
+                    "candidate_values": {p: [_val(q) for q in dups[p]] for p in ambiguous_props},
+                })
+                continue
+
+            # Record planned / executed changes for this handoff
+            repaired_entry = {"handoff_id": hid, "properties": {}}
+            for prop, quads in dups.items():
+                winner = winners[prop]
+                removed = quads if winner == "__DELETE_ALL__" else [q for q in quads if q != winner]
+                repaired_entry["properties"][prop] = {
+                    "kept": None if winner == "__DELETE_ALL__" else _val(winner),
+                    "removed": [_val(q) for q in removed],
+                }
+                for q in removed:
+                    all_removed_records.append({
+                        "handoff_id": hid,
+                        "subject": str(q.subject),
+                        "predicate": str(q.predicate),
+                        "object": str(q.object),
+                        "object_value": _val(q),
+                    })
+            report["repaired"].append(repaired_entry)
+
+            if not dry_run:
+                # Backup BEFORE deleting any quad
+                if all_removed_records and report["backup_path"] is None:
+                    bdir = Path(backup_dir) if backup_dir else (Path.home() / ".campy" / "handoff-repair-backups")
+                    bdir.mkdir(parents=True, exist_ok=True)
+                    ts = self.clock().strftime("%Y%m%dT%H%M%SZ")
+                    bpath = bdir / f"repair-{ts}-{hid}.json"
+                    bpath.write_text(json.dumps(all_removed_records, indent=2), encoding="utf-8")
+                    report["backup_path"] = str(bpath)
+                for prop, quads in dups.items():
+                    winner = winners[prop]
+                    removed = quads if winner == "__DELETE_ALL__" else [q for q in quads if q != winner]
+                    for q in removed:
                         self.db.store.remove(q)
-                repaired += 1
-        return repaired
+
+        # If backup was created mid-loop and more handoffs were repaired, rewrite complete backup
+        if not dry_run and report["backup_path"] and all_removed_records:
+            Path(report["backup_path"]).write_text(
+                json.dumps(all_removed_records, indent=2), encoding="utf-8"
+            )
+        return report
 
     async def human_cancel(self, handoff_id: str) -> dict:
         """§4: a person cancels a PENDING or NEEDS_HUMAN handoff (`campy handoff cancel`)."""
