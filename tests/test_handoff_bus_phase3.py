@@ -966,3 +966,70 @@ async def test_board_stop_running_handoff(db, root):
         # Second stop returns 409 (not_running)
         r_again = await client.post(f"/api/handoffs/{hid}/stop", headers={"X-Campy-Board": "1"})
         assert r_again.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_board_stop_refuses_cancel_when_kill_unconfirmed(db, root, monkeypatch):
+    """Stop must not mark CANCELLED or release the session if kill_group fails to confirm exit."""
+    from campy.brain.brainstem.handoff_dispatcher import ProcessOps
+    from campy.brain.thalamus.handoff_bus import HandoffBus
+    from web.routes.handoff_board import register_handoff_board_routes
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+
+    bus = HandoffBus(db)
+    db.write_node("Plan", {"plan_id": "plan-stop-unkilled", "goal": "Unconfirmed kill test", "status": "active"})
+    await bus.set_profile(agent_id="agent:runner2", runtime="claude", cwd=str(root), max_run_minutes=15)
+    ho = await bus.handoff_to({
+        "from_agent": "human:board",
+        "to_agent": "agent:runner2",
+        "plan_id": "plan-stop-unkilled",
+        "summary": "Stubborn process",
+    })
+    hid = ho["handoff_id"]
+    claim = await bus.claim(hid, runtime="claude", session_id=None)
+    assert claim is not None
+    await bus.gw.run("handoff_bus.record_spawn", {
+        "lease_token": claim.lease_token,
+        "pid": 999999,
+        "pid_started_at": None,
+        "pgid": 999999,
+        "output_path": "/tmp/fake.jsonl",
+        "cli_version": "test",
+        "brief_compiled_at": bus.clock(),
+    })
+
+    async def _fake_kill_group(self, pgid, grace_seconds=10.0):
+        return False
+
+    monkeypatch.setattr(ProcessOps, "kill_group", _fake_kill_group)
+
+    app = FastAPI()
+    register_handoff_board_routes(app, db, config={}, bind_host="127.0.0.1")
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:7799") as client:
+        r_stop = await client.post(f"/api/handoffs/{hid}/stop", headers={"X-Campy-Board": "1"})
+        assert r_stop.status_code == 409, r_stop.text
+        assert r_stop.json()["error"]["code"] == "kill_unconfirmed"
+
+    # Handoff stays DISPATCHED and process remains live
+    ho_after = await bus.get_handoff(hid)
+    assert ho_after["status"] == "DISPATCHED"
+    live = await bus.gw.run("handoff_bus.list_live_processes", {}) or []
+    assert any(r.get("handoff_id") == hid for r in live)
+
+    # Now confirm kill -> transitions to CANCELLED and releases live process
+    async def _fake_kill_group_ok(self, pgid, grace_seconds=10.0):
+        return True
+
+    monkeypatch.setattr(ProcessOps, "kill_group", _fake_kill_group_ok)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:7799") as client:
+        r_stop_ok = await client.post(f"/api/handoffs/{hid}/stop", headers={"X-Campy-Board": "1"})
+        assert r_stop_ok.status_code == 200, r_stop_ok.text
+        assert r_stop_ok.json()["status"] == "CANCELLED"
+        assert r_stop_ok.json()["killed_pid"] == 999999
+
+    ho_done = await bus.get_handoff(hid)
+    assert ho_done["status"] == "CANCELLED"
+    live_after = await bus.gw.run("handoff_bus.list_live_processes", {}) or []
+    assert not any(r.get("handoff_id") == hid for r in live_after)
+

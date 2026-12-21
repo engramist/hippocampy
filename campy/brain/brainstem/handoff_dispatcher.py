@@ -1150,7 +1150,7 @@ async def defer_while_attempts_run(
 # ---------------------------------------------------------------------------
 
 ADMIN_PREFIX = "handoff_admin."
-ADMIN_METHODS = ("profile_set", "list", "status", "retry", "cancel")
+ADMIN_METHODS = ("profile_set", "list", "status", "retry", "cancel", "stop")
 
 
 async def handle_admin_call(method: str, params: dict, db: Any, *, config: dict | None = None) -> dict:
@@ -1158,10 +1158,10 @@ async def handle_admin_call(method: str, params: dict, db: Any, *, config: dict 
     writer lock. Socket-only: not MCP tools, not in TOOL_HANDLERS, so neither
     tools/list nor the HTTP /mcp transport offers them to agents. The result
     is JSON-safe (datetimes as ISO text): the socket writer has no encoder."""
-    return _json_safe(await _admin(method.removeprefix(ADMIN_PREFIX), dict(params or {}), db))
+    return _json_safe(await _admin(method.removeprefix(ADMIN_PREFIX), dict(params or {}), db, config=config))
 
 
-async def _admin(verb: str, params: dict, db: Any) -> dict:
+async def _admin(verb: str, params: dict, db: Any, *, config: dict | None = None) -> dict:
     bus = HandoffBus(db)
     try:
         if verb == "profile_set":
@@ -1206,10 +1206,22 @@ async def _admin(verb: str, params: dict, db: Any) -> dict:
                 pgid_or_pid = target.get("pgid") or target.get("pid")
                 if pgid_or_pid:
                     killed_pid = int(pgid_or_pid)
+                    grace = DispatcherConfig.from_config(config).kill_grace_seconds
                     try:
-                        await LocalProcessOps().kill_group(killed_pid, grace_seconds=5.0)
-                    except Exception:
+                        confirmed = await ProcessOps().kill_group(killed_pid, grace_seconds=grace)
+                    except Exception as exc:
                         _logger.warning("stop kill_group failed for pid=%s", killed_pid, exc_info=True)
+                        raise HandoffBusError(
+                            "kill_unconfirmed",
+                            f"Could not confirm process group {killed_pid} exited: {exc}",
+                            handoff_id=hid, pid=killed_pid,
+                        ) from exc
+                    if not confirmed:
+                        raise HandoffBusError(
+                            "kill_unconfirmed",
+                            f"Process group {killed_pid} did not exit after SIGTERM/SIGKILL; keeping handoff DISPATCHED.",
+                            handoff_id=hid, pid=killed_pid,
+                        )
                 await bus.end_attempt(
                     target["lease_token"],
                     attempt_status="killed",
