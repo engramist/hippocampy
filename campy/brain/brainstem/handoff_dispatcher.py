@@ -277,6 +277,10 @@ class CodexAdapter:
 
     def command(self, profile: dict, session_id: str | None, prompt: str | None) -> list[str]:
         cmd = [self.bin, "exec", "--json"]
+        # Headless codex exec uses approval_policy=never; explicitly approve Campy's
+        # Handoff Bus MCP tools so Codex can call complete_handoff / handoff_status.
+        for tool in ("handoff_status", "complete_handoff", "handoff_to", "register_agent"):
+            cmd += ["-c", f'mcp_servers.campy.tools.{tool}.approval_mode="approve"']
         if profile.get("permission_mode"):
             cmd += ["--sandbox", str(profile["permission_mode"])]
         if profile.get("default_model"):

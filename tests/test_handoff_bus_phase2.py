@@ -600,9 +600,15 @@ def test_adapter_argv_matches_gate0():
     assert claude.command(profile, None, "brief")[-2:] == ["--", "brief"]
     codex = CodexAdapter("/opt/homebrew/bin/codex")
     assert codex.command({"permission_mode": "workspace-write"}, "t1", "brief") == [
-        "/opt/homebrew/bin/codex", "exec", "--json", "--sandbox", "workspace-write",
+        "/opt/homebrew/bin/codex", "exec", "--json",
+        "-c", 'mcp_servers.campy.tools.handoff_status.approval_mode="approve"',
+        "-c", 'mcp_servers.campy.tools.complete_handoff.approval_mode="approve"',
+        "-c", 'mcp_servers.campy.tools.handoff_to.approval_mode="approve"',
+        "-c", 'mcp_servers.campy.tools.register_agent.approval_mode="approve"',
+        "--sandbox", "workspace-write",
         "resume", "t1", "brief"]
-    assert codex.command({}, None, None) == ["/opt/homebrew/bin/codex", "exec", "--json", "-"]
+    assert codex.command({}, None, None)[:3] == ["/opt/homebrew/bin/codex", "exec", "--json"]
+    assert codex.command({}, None, None)[-1] == "-"
     assert codex.parse_session_id('{"type":"thread.started","thread_id":"t9"}\n{"type":"x"}') == "t9"
     assert claude.parse_session_id('{"type":"result","session_id":"c9"}') == "c9"
 
