@@ -396,17 +396,17 @@ async def test_board_groups_plans_with_freshness_and_provenance(bus, db, clock, 
     assert pending["freshness"]["pending_age_s"] is not None and pending["freshness"]["backstop_in_s"] > 0
     assert pending["provenance"]["source"] and pending["provenance"]["app"] in (None, "cli")
     assert "identity_verified" in pending["provenance"]
-    assert pending["actions"] == {"retry": False, "cancel": True}
+    assert pending["actions"] == {"retry": False, "cancel": True, "stop": False}
 
     assert human["needs_human_reason"] == "exited_unreported"
-    assert human["actions"] == {"retry": True, "cancel": True}
+    assert human["actions"] == {"retry": True, "cancel": True, "stop": False}
     (attempt,) = human["attempts"]
     assert attempt["status"] == "exited_unreported" and attempt["basis_drift"] == "none"
     assert attempt["process_live"] is False
 
     assert approved["outcome"] == "approved" and approved["freshness"]["verdict_basis_current"] is True
     assert approved["freshness"]["reviewed_commit"] == SHA_A[:12]
-    assert approved["actions"] == {"retry": False, "cancel": False}
+    assert approved["actions"] == {"retry": False, "cancel": False, "stop": False}
     # Lease tokens never leave the daemon.
     for token in (ids["human_token"], ids["approved_token"]):
         assert token not in resp.text
@@ -922,3 +922,47 @@ async def test_unlimited_max_run_minutes_and_board_create(db, root):
         assert plan["domain"] == "Paper 3"
         assert plan["skills"] == ["tdd", "campy-graph"]
         assert plan["handoffs"][0]["to_agent"] == "agent:longrun"
+
+
+@pytest.mark.asyncio
+async def test_board_stop_running_handoff(db, root):
+    """POST /api/handoffs/{id}/stop stops a DISPATCHED handoff cleanly and marks it CANCELLED."""
+    from campy.brain.thalamus.handoff_bus import HandoffBus
+    from web.routes.handoff_board import register_handoff_board_routes
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+
+    bus = HandoffBus(db)
+    db.write_node("Plan", {"plan_id": "plan-stop", "goal": "Stop test", "status": "active"})
+    await bus.set_profile(agent_id="agent:runner", runtime="claude", cwd=str(root), max_run_minutes=0)
+    ho = await bus.handoff_to({
+        "from_agent": "human:board",
+        "to_agent": "agent:runner",
+        "plan_id": "plan-stop",
+        "summary": "Long unlimited run",
+    })
+    hid = ho["handoff_id"]
+    claim = await bus.claim(hid, runtime="claude", session_id=None)
+    assert claim is not None
+
+    app = FastAPI()
+    register_handoff_board_routes(app, db, config={}, bind_host="127.0.0.1")
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:7799") as client:
+        r_board = await client.get("/api/handoffs/board")
+        h_view = next(
+            h for p in r_board.json()["plans"] if p["plan_id"] == "plan-stop" for h in p["handoffs"]
+        )
+        assert h_view["actions"]["stop"] is True
+
+        # CSRF guard
+        r_nohdr = await client.post(f"/api/handoffs/{hid}/stop")
+        assert r_nohdr.status_code == 403
+
+        # Stop succeeds -> CANCELLED
+        r_stop = await client.post(f"/api/handoffs/{hid}/stop", headers={"X-Campy-Board": "1"})
+        assert r_stop.status_code == 200, r_stop.text
+        assert r_stop.json()["status"] == "CANCELLED"
+
+        # Second stop returns 409 (not_running)
+        r_again = await client.post(f"/api/handoffs/{hid}/stop", headers={"X-Campy-Board": "1"})
+        assert r_again.status_code == 409

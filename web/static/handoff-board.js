@@ -68,7 +68,9 @@ function repoShortLabel(path) {
 async function act(verb, h, resetRounds) {
   const question = verb === 'retry'
     ? `Send ${h.handoff_id} back to ${h.to_agent} (PENDING)?${resetRounds ? ' Rounds reset.' : ''}`
-    : `Cancel ${h.handoff_id}? This cannot be undone.`;
+    : verb === 'stop'
+      ? `Stop running handoff ${h.handoff_id} (${h.to_agent})? This kills its running process and marks it CANCELLED.`
+      : `Cancel ${h.handoff_id}? This cannot be undone.`;
   if (!window.confirm(question)) return;
   try {
     const r = await fetch(`/api/handoffs/${encodeURIComponent(h.handoff_id)}/${verb}`, {
@@ -182,9 +184,9 @@ function planCardNode(plan) {
     el('summary', { text: `History (${handoffs.length})` }),
     el('div', { class: 'timeline' }, ...timelineItems));
 
-  // Actions: pick first retry-eligible and first cancel-eligible handoff
+  // Actions: pick first retry-eligible, stop-eligible, and cancel-eligible handoff
   const actionKids = [];
-  let hasRetry = false, hasCancel = false;
+  let hasRetry = false, hasCancel = false, hasStop = false;
   for (const h of handoffs) {
     if (!hasRetry && h.actions && h.actions.retry) {
       const reset = el('input', { type: 'checkbox', id: `reset-${h.handoff_id}` });
@@ -193,13 +195,19 @@ function planCardNode(plan) {
       actionKids.push(btn, el('label', { class: 'kv' }, reset, ' reset rounds'));
       hasRetry = true;
     }
+    if (!hasStop && h.actions && h.actions.stop) {
+      const btn = el('button', { class: 'danger', type: 'button', text: 'Stop' });
+      btn.addEventListener('click', () => act('stop', h));
+      actionKids.push(btn);
+      hasStop = true;
+    }
     if (!hasCancel && h.actions && h.actions.cancel) {
       const btn = el('button', { class: 'danger', type: 'button', text: 'Cancel' });
       btn.addEventListener('click', () => act('cancel', h));
       actionKids.push(btn);
       hasCancel = true;
     }
-    if (hasRetry && hasCancel) break;
+    if (hasRetry && hasStop && hasCancel) break;
   }
   // Inline domain + skills editor for existing cards
   let tagEditorEl = null;

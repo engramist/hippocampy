@@ -11,7 +11,21 @@ cannot set them (§3.3, §9.1 #10). Refusals come back as
 
 from __future__ import annotations
 
+from datetime import datetime
+from typing import Any
+
 from campy.brain.thalamus.handoff_bus import HandoffBus, HandoffBusError
+
+
+def _json_safe(obj: Any) -> Any:
+    """Convert datetimes recursively to ISO strings (daemon socket writer has no custom encoder)."""
+    if isinstance(obj, datetime):
+        return obj.isoformat()
+    if isinstance(obj, dict):
+        return {k: _json_safe(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_json_safe(v) for v in obj]
+    return obj
 
 # The only params each tool reads; anything else in the request is ignored.
 _HANDOFF_TO_KEYS = ("to_agent", "plan_id", "summary", "expected_action", "artifact_refs",
@@ -36,7 +50,7 @@ async def register_agent(params: dict, db, config: dict, principal=None) -> dict
     """Set your own role_summary and default session. Runtime, cwd, permissions and
     limits are human-only (`campy handoff profile set`)."""
     try:
-        return await _bus(db, config).register_agent(dict(params or {}))
+        return _json_safe(await _bus(db, config).register_agent(dict(params or {})))
     except HandoffBusError as exc:
         return exc.to_dict()
 
@@ -50,18 +64,18 @@ async def handoff_to(params: dict, db, config: dict, principal=None) -> dict:
     except HandoffBusError as exc:
         return exc.to_dict()
     _wake_dispatcher()
-    return result
+    return _json_safe(result)
 
 
 async def claim_handoff(params: dict, db, config: dict, principal=None) -> dict:
     """Claim a PENDING handoff assigned to a Desktop/MCP pull agent (returns a lease_token)."""
     params = params or {}
     try:
-        return await _bus(db, config).claim_for_pull(
+        return _json_safe(await _bus(db, config).claim_for_pull(
             handoff_id=params.get("handoff_id") or "",
             agent_id=params.get("agent_id") or "",
             session_id=params.get("session_id"),
-        )
+        ))
     except HandoffBusError as exc:
         return exc.to_dict()
 
@@ -75,14 +89,14 @@ async def complete_handoff(params: dict, db, config: dict, principal=None) -> di
     except HandoffBusError as exc:
         return exc.to_dict()
     _wake_dispatcher()
-    return result
+    return _json_safe(result)
 
 
 async def handoff_status(params: dict, db, config: dict, principal=None) -> dict:
     """Read a plan's handoff chain or one handoff with its attempts (no lease tokens)."""
     params = params or {}
     try:
-        return await _bus(db, config).status(plan_id=params.get("plan_id"),
-                                             handoff_id=params.get("handoff_id"))
+        return _json_safe(await _bus(db, config).status(plan_id=params.get("plan_id"),
+                                                        handoff_id=params.get("handoff_id")))
     except HandoffBusError as exc:
         return exc.to_dict()
