@@ -1608,5 +1608,66 @@ def test_antigravity_adapter_command_parse_and_missing_conversation():
     ) == "failed_permanent"
 
 
+@pytest.mark.asyncio
+async def test_antigravity_cli_incompatible_1_1_9_fails_closed_without_spawning(db, root, tmp_path):
+    """P1 (GPT review): older Homebrew agy 1.1.9 lacking --settings must fail closed with
+    actionable upgrade guidance and NEVER drop permission restrictions or spawn."""
+    import stat
+    from campy.brain.brainstem.handoff_dispatcher import (
+        DispatcherConfig,
+        HandoffDispatcher,
+        probe_antigravity_capabilities,
+    )
+    from campy.brain.thalamus.handoff_bus import HandoffBus
+
+    fake_old_agy = tmp_path / "agy-old"
+    fake_old_agy.write_text("#!/bin/sh\necho 'Usage of agy: --conversation --print --sandbox --mode'\n", encoding="utf-8")
+    fake_old_agy.chmod(fake_old_agy.stat().st_mode | stat.S_IXUSR)
+
+    caps = probe_antigravity_capabilities(str(fake_old_agy))
+    assert caps["auto_wake_supported"] is False
+    assert "--settings" in caps["missing_flags"]
+    assert "agy update" in (caps["upgrade_hint"] or "")
+
+    bus = HandoffBus(db)
+    db.write_node("Plan", {"plan_id": "plan-old-agy", "goal": "Old agy test", "status": "active"})
+    await bus.set_profile(
+        agent_id="agent:old-agy",
+        runtime="antigravity",
+        cwd=str(root),
+        permission_mode="communication_only",
+        runtime_bin=str(fake_old_agy),
+    )
+    ho = await bus.handoff_to({
+        "from_agent": "human:board",
+        "to_agent": "agent:old-agy",
+        "plan_id": "plan-old-agy",
+        "summary": "Should refuse old agy",
+    })
+
+    class _NoSpawnProcs:
+        def __init__(self):
+            self.spawns = 0
+        async def spawn(self, *a, **kw):
+            self.spawns += 1
+            raise AssertionError("Must not spawn incompatible agy binary")
+        def is_alive(self, pid, started_at):
+            return False
+        async def kill_group(self, pgid, grace_seconds):
+            return True
+
+    procs = _NoSpawnProcs()
+    disp = HandoffDispatcher(
+        db,
+        settings=DispatcherConfig(output_dir=tmp_path / "handoffs", notify=False, notify_approved=False),
+        procs=procs,
+    )
+    await disp.tick()
+    assert procs.spawns == 0
+    ho_after = await bus.get_handoff(ho["handoff_id"])
+    assert ho_after["status"] == "NEEDS_HUMAN"
+    assert "antigravity_cli_incompatible" in (ho_after.get("needs_human_reason") or "")
+
+
 
 

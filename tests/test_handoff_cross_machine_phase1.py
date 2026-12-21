@@ -503,3 +503,82 @@ async def test_legacy_bf05b917_profile_upgrade_preserves_binding_and_defaults_sa
     await work.flush_outbound()
     in_post = await pers.poll_inbound()
     assert in_post["imported"] == [r_post["message_id"]]
+
+
+@pytest.mark.asyncio
+async def test_pinned_auto_wake_ack_requires_process_exit_and_verified_session_out(two_daemons):
+    """P0 (GPT review): pinned auto-wake attempt must NOT publish remote ack before process-exit
+    reconciliation completes and positively verifies session_id_out == pinned binding."""
+    work, pers, transport, _wr, pers_repo, _tp = two_daemons
+    pinned_sid = "4427e701-7218-44d4-933c-a46663385372"
+
+    await pers.bus.set_profile(
+        agent_id="agent:Anti-Cord", runtime="antigravity", cwd=str(pers_repo),
+        require_linked_session=True, remote_exposed=True,
+    )
+    await pers.bus.bind_session(
+        agent_id="agent:Anti-Cord", plan_id=None, session_id=pinned_sid,
+        app="antigravity", runtime="antigravity",
+    )
+    await work.publish_local_directory([{"agent_id": "agent:GPTCORD", "runtime": "codex"}])
+    await pers.publish_local_directory([{"agent_id": "agent:Anti-Cord", "runtime": "antigravity"}])
+    await work.sync_directories()
+    await pers.sync_directories()
+    work.trust_installation("personal-mac", expected_fingerprint=pers.key_pair.fingerprint, outbound_policy="auto")
+    pers.trust_installation("work-mac", expected_fingerprint=work.key_pair.fingerprint, outbound_policy="auto")
+
+    rec = await work.queue_outbound_handoff(
+        handoff_id="hof_pin1", plan_id="pln_pin1", from_agent="agent:GPTCORD",
+        to_global_agent="personal-mac/agent:Anti-Cord", summary="Pinned auto-wake check",
+    )
+    mid = rec["message_id"]
+    await work.flush_outbound()
+    await pers.poll_inbound()
+
+    # Simulate auto-wake spawn (pid recorded) + MCP completion BEFORE process exits
+    local_hid = pers.get_delivery(mid)["handoff_id"]
+    claim = await pers.bus.claim(local_hid, runtime="antigravity", session_id=pinned_sid)
+    await pers.bus.gw.run("handoff_bus.record_spawn", {
+        "lease_token": claim.lease_token,
+        "pid": 44444,
+        "pid_started_at": "2026-12-21T20:00:00Z",
+        "pgid": 44444,
+        "output_path": "/tmp/fake-agy.jsonl",
+        "cli_version": "agy 2.0",
+        "brief_compiled_at": pers.clock(),
+    })
+    await pers.bus.complete_handoff({
+        "handoff_id": local_hid,
+        "lease_token": claim.lease_token,
+        "outcome": "done",
+        "summary": "Completed while process still live",
+    })
+
+    # 1. Process still running -> MUST fail closed (process_still_running)
+    with pytest.raises(HandoffBusError) as exc_live:
+        await pers.publish_agent_ack(message_id=mid, agent_id="agent:Anti-Cord", attempt_id=claim.attempt_id)
+    assert exc_live.value.code == "process_still_running"
+
+    # 2. Process ended but NO session_id_out emitted -> MUST fail closed (session_id_unverified)
+    await pers.bus.gw.run("handoff_bus.mark_process_ended", {"attempt_id": claim.attempt_id, "now": pers.clock()})
+    with pytest.raises(HandoffBusError) as exc_missing:
+        await pers.publish_agent_ack(message_id=mid, agent_id="agent:Anti-Cord", attempt_id=claim.attempt_id)
+    assert exc_missing.value.code == "session_id_unverified"
+
+    # 3. Mismatched session_id_out recorded -> MUST fail closed (session_id_mismatch)
+    await pers.bus.gw.run("handoff_bus.record_session_out", {
+        "attempt_id": claim.attempt_id,
+        "session_id_out": "99999999-9999-9999-9999-999999999999",
+    })
+    with pytest.raises(HandoffBusError) as exc_mis:
+        await pers.publish_agent_ack(message_id=mid, agent_id="agent:Anti-Cord", attempt_id=claim.attempt_id)
+    assert exc_mis.value.code == "session_id_mismatch"
+
+    # 4. Positively verified matching session_id_out + process_ended_at -> SUCCEEDS!
+    await pers.bus.gw.run("handoff_bus.record_session_out", {
+        "attempt_id": claim.attempt_id,
+        "session_id_out": pinned_sid,
+    })
+    await pers.publish_agent_ack(message_id=mid, agent_id="agent:Anti-Cord", attempt_id=claim.attempt_id)
+    await work.poll_outbound_events()
+    assert work.get_delivery(mid)["delivery_state"] == "ACKNOWLEDGED"

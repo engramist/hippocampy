@@ -43,8 +43,10 @@ class _MockGitHubServer:
         self.force_409_once = False
         self.force_403_rate_limit = False
         self.force_404_repo = False
+        self.force_503_on_page2_once = False
         self.page_size = 100
         self.requests: list[tuple[str, str]] = []
+        self.pages_requested: list[int] = []
 
     def _etag(self, tag: str) -> str:
         return f'W/"{tag}-{self.seq}"'
@@ -126,17 +128,19 @@ class _MockGitHubServer:
                 q = dict(urllib.parse.parse_qsl(request.url.query.decode("utf-8")))
                 req_labels = {l.strip() for l in q.get("labels", "").split(",") if l.strip()}
                 page = int(q.get("page", "1"))
-                etag = self._etag("issues-" + ",".join(sorted(req_labels)))
-                if page == 1 and request.headers.get("If-None-Match") == etag:
-                    return httpx.Response(304, headers={**hdrs, "ETag": etag})
                 matched = [
                     i for i in self.issues
                     if req_labels <= {l["name"] for l in i["labels"]}
                 ]
                 start = (page - 1) * self.page_size
                 chunk = matched[start:start + self.page_size]
+                has_next = start + self.page_size < len(matched)
+                page_sig = ",".join(str(i["number"]) for i in chunk)
+                etag = f'W/"issues-{",".join(sorted(req_labels))}-p{page}-{page_sig}-n{int(has_next)}"'
+                if request.headers.get("If-None-Match") == etag:
+                    return httpx.Response(304, headers={**hdrs, "ETag": etag})
                 resp_hdrs = {**hdrs, "ETag": etag}
-                if start + self.page_size < len(matched):
+                if has_next:
                     next_url = str(request.url.copy_set_param("page", str(page + 1)))
                     resp_hdrs["Link"] = f'<{next_url}>; rel="next"'
                 return httpx.Response(200, json=chunk, headers=resp_hdrs)
@@ -153,10 +157,27 @@ class _MockGitHubServer:
                 self.comments[num].append(c)
                 return httpx.Response(201, json=c, headers=hdrs)
             if request.method == "GET":
-                etag = self._etag(f"comments-{num}")
+                q = dict(urllib.parse.parse_qsl(request.url.query.decode("utf-8")))
+                page = int(q.get("page", "1"))
+                self.pages_requested.append(page)
+                if page == 2 and self.force_503_on_page2_once:
+                    self.force_503_on_page2_once = False
+                    return httpx.Response(503, json={"message": "Service Unavailable"}, headers=hdrs)
+                all_c = self.comments[num]
+                start = (page - 1) * self.page_size
+                chunk = all_c[start:start + self.page_size]
+                has_next = start + self.page_size < len(all_c)
+                # Per-page ETag hashes that page's comments + Link presence (matches real GitHub:
+                # adding a comment on page 2 does NOT change page 1's ETag once page 2 exists).
+                page_sig = ",".join(str(c["id"]) for c in chunk)
+                etag = f'W/"comments-{num}-p{page}-{page_sig}-n{int(has_next)}"'
                 if request.headers.get("If-None-Match") == etag:
                     return httpx.Response(304, headers={**hdrs, "ETag": etag})
-                return httpx.Response(200, json=self.comments[num], headers={**hdrs, "ETag": etag})
+                resp_hdrs = {**hdrs, "ETag": etag}
+                if has_next:
+                    next_url = str(request.url.copy_set_param("page", str(page + 1)))
+                    resp_hdrs["Link"] = f'<{next_url}>; rel="next"'
+                return httpx.Response(200, json=chunk, headers=resp_hdrs)
 
         return httpx.Response(404, json={"message": f"Unhandled {request.method} {path}"}, headers=hdrs)
 
@@ -318,3 +339,42 @@ async def test_two_daemons_full_round_trip_over_mock_github_hybrid_transport(tmp
 
     await work.poll_outbound_events()
     assert work.get_delivery(mid)["delivery_state"] == "ACKNOWLEDGED"
+
+
+@pytest.mark.asyncio
+async def test_github_pagination_etag_page2_update_and_503_recovery():
+    """P0 (GPT review):
+    1. Page 1 unchanged (304) while Page 2 receives a new ack -> ack MUST be retrieved.
+    2. Page 2 temporarily returns HTTP 503 -> retry MUST NOT get stuck on Page 1 304.
+    3. Fresh transport instance (restart recovery) retrieves all pages cleanly.
+    """
+    server = _MockGitHubServer("owner/campy-handoffs")
+    server.page_size = 1
+    cfg = TransportConfig(name="gh-pag", host="github.com", repo="owner/campy-handoffs", auth_ref="env:UNUSED")
+    gh = GitHubHybridTransport(cfg, token_provider=lambda: "test-token", http_transport=httpx.MockTransport(server.handler))
+
+    ref = await gh.publish_envelope({"message_id": "msg_p", "to_installation": "personal-mac", "summary": "pag test"})
+    await gh.publish_event(ref, {"event_id": "evt_1", "event_type": "delivery_receipt", "message_id": "msg_p"})
+
+    # Scenario 2: Page 2 fails with 503 on first poll -> ETag cache must NOT be committed!
+    await gh.publish_event(ref, {"event_id": "evt_2", "event_type": "ack", "message_id": "msg_p"})
+    server.force_503_on_page2_once = True
+    with pytest.raises(GitHubTransportError) as err503:
+        await gh.poll_events(ref)
+    assert err503.value.status_code == 503
+
+    # Retry succeeds and retrieves BOTH page 1 and page 2
+    evts_retry, _cur = await gh.poll_events(ref)
+    assert [e["event_id"] for e in evts_retry] == ["evt_1", "evt_2"]
+
+    # Scenario 1: Page 1 unchanged (returns 304), new ack added on Page 3 (or Page 2 grows)
+    await gh.publish_event(ref, {"event_id": "evt_3", "event_type": "completion", "message_id": "msg_p"})
+    server.pages_requested.clear()
+    evts_p3, _cur3 = await gh.poll_events(ref)
+    assert [e["event_id"] for e in evts_p3] == ["evt_1", "evt_2", "evt_3"]
+    assert 3 in server.pages_requested
+
+    # Scenario 3: Fresh transport instance (restart recovery) sees all 3 events
+    gh_fresh = GitHubHybridTransport(cfg, token_provider=lambda: "test-token", http_transport=httpx.MockTransport(server.handler))
+    evts_fresh, _ = await gh_fresh.poll_events(ref)
+    assert [e["event_id"] for e in evts_fresh] == ["evt_1", "evt_2", "evt_3"]

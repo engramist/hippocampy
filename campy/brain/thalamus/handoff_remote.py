@@ -899,16 +899,45 @@ class RemoteHandoffCoordinator:
                 "attempt_not_completed",
                 f"Attempt {attempt_id!r} is {attempt.get('attempt_status')!r}, not completed.",
             )
-        recorded_sid = attempt.get("session_id_out") or attempt.get("session_id_in")
+        is_auto_wake = attempt.get("pid") is not None
         profile = await self.bus.get_profile(agent_id) or {}
         if profile.get("require_linked_session"):
             binding = await self.bus.session_binding(agent_id, handoff.get("plan_id") or "")
             expected_sid = (binding or {}).get("session_id")
-            if not recorded_sid or not expected_sid or recorded_sid != expected_sid:
-                raise HandoffBusError(
-                    "session_id_mismatch",
-                    f"Pinned profile {agent_id!r} requires verified session {expected_sid!r}; attempt recorded {recorded_sid!r}.",
-                )
+            if is_auto_wake:
+                # P0: For pinned auto-wake executions, NEVER fall back to session_id_in.
+                # Require process-exit reconciliation (process_ended_at) AND positively
+                # verified session_id_out matching the pinned binding before publishing ack.
+                if not attempt.get("process_ended_at"):
+                    raise HandoffBusError(
+                        "process_still_running",
+                        f"Cannot publish remote ack for pinned auto-wake attempt {attempt_id!r} "
+                        "before process-exit reconciliation completes.",
+                    )
+                actual_out = attempt.get("session_id_out")
+                if not actual_out:
+                    raise HandoffBusError(
+                        "session_id_unverified",
+                        f"Pinned auto-wake attempt {attempt_id!r} exited without emitting a verified session_id_out.",
+                    )
+                if not expected_sid or actual_out != expected_sid:
+                    raise HandoffBusError(
+                        "session_id_mismatch",
+                        f"Pinned profile {agent_id!r} requires verified session {expected_sid!r}; "
+                        f"attempt emitted {actual_out!r}.",
+                    )
+                recorded_sid = actual_out
+            else:
+                # Legitimate Desktop/MCP pull claim (no daemon-spawned CLI pid)
+                recorded_sid = attempt.get("session_id_out") or attempt.get("session_id_in")
+                if not recorded_sid or not expected_sid or recorded_sid != expected_sid:
+                    raise HandoffBusError(
+                        "session_id_mismatch",
+                        f"Pinned profile {agent_id!r} requires verified session {expected_sid!r}; "
+                        f"pull claim recorded {recorded_sid!r}.",
+                    )
+        else:
+            recorded_sid = attempt.get("session_id_out") or attempt.get("session_id_in")
         if session_id_out is not None and recorded_sid and session_id_out != recorded_sid:
             raise HandoffBusError(
                 "session_id_mismatch",
