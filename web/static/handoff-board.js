@@ -336,7 +336,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 const RUNTIME_META = {
   claude: { label: 'Claude Code', mode: 'Auto-wake', modeCls: 'push', app: 'claude-desktop' },
   codex: { label: 'Codex CLI', mode: 'Auto-wake', modeCls: 'push', app: 'codex-desktop' },
-  antigravity: { label: 'Antigravity', mode: 'Desktop / MCP', modeCls: 'pull', app: 'antigravity' },
+  antigravity: { label: 'Antigravity', mode: 'Auto-wake', modeCls: 'push', app: 'antigravity' },
   copilot_desktop: { label: 'Microsoft Copilot (Desktop)', mode: 'Desktop / MCP', modeCls: 'pull', app: 'copilot-desktop' },
 };
 let sessionFetchSeq = 0;
@@ -356,8 +356,9 @@ const PERM_OPTIONS = {
     ['read-only', 'Read-only Review', 'Inspects code & reviews without modifying files'],
   ],
   antigravity: [
-    ['workspace-write', 'Can edit files (recommended)', 'Works in the chosen repo when picking up handoffs'],
-    ['read-only', 'Read-only / Review', 'Reviews & advises without modifying files'],
+    ['workspace-write', 'Workspace Write (recommended)', 'Works in the chosen repo inside agy sandbox'],
+    ['communication_only', 'Communication Only', 'Receive, acknowledge & pass handoffs via Campy MCP only (plan + sandbox)'],
+    ['read-only', 'Read-only / Review', 'Reviews & advises without modifying files (plan + sandbox)'],
   ],
   copilot_desktop: [
     ['workspace-write', 'Can edit files (recommended)', 'Works in the chosen repo when picking up handoffs'],

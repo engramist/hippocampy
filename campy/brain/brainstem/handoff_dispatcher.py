@@ -60,6 +60,7 @@ DEFAULT_PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 SESSION_MISSING_PATTERNS: dict[str, tuple[str, ...]] = {
     "claude": ("No conversation found with session ID:",),
     "codex": ("no rollout found for thread id",),
+    "antigravity": ("not found",),
 }
 
 # §6.3 "rate limit, network, overloaded". Matched case-insensitively against the
@@ -130,6 +131,10 @@ class DispatcherConfig:
     runtimes: dict[str, RuntimeSettings] = field(default_factory=lambda: {
         "claude": RuntimeSettings(session_missing_patterns=SESSION_MISSING_PATTERNS["claude"]),
         "codex": RuntimeSettings(session_missing_patterns=SESSION_MISSING_PATTERNS["codex"]),
+        "antigravity": RuntimeSettings(
+            prompt_via="arg",
+            session_missing_patterns=SESSION_MISSING_PATTERNS["antigravity"],
+        ),
     })
 
     @classmethod
@@ -163,7 +168,7 @@ class DispatcherConfig:
             out.path = str(section["path"])
         if section.get("env_passthrough"):
             out.env_passthrough = tuple(str(x) for x in section["env_passthrough"])
-        for runtime in ("claude", "codex"):
+        for runtime in ("claude", "codex", "antigravity"):
             sub = section.get(runtime) or {}
             settings = out.runtimes[runtime]
             if sub.get("bin"):
@@ -341,6 +346,62 @@ class CodexAdapter:
         return None
 
 
+@dataclass
+class AntigravityAdapter:
+    """`agy --output-format json [--conversation <id>] <flags> --print=<prompt>` (Gate 0 verified).
+
+    Gate 0 verified:
+    - Exact conversation resume via `--conversation <id>`, returning `conversation_id` in JSON.
+    - Missing conversation fails fast (`exit=1`, `conversation "<id>" not found`).
+    - Session-only least-privilege MCP approvals via `--settings '{"permissions":{"allow":[...]}}'`
+      inside `--sandbox` (never uses `--dangerously-skip-permissions`).
+    - Prompt MUST be attached with `--print=<prompt>` so it does not consume adjacent flags.
+    """
+
+    bin: str
+    runtime: str = "antigravity"
+
+    def command(self, profile: dict, session_id: str | None, prompt: str | None) -> list[str]:
+        binary = (profile.get("runtime_bin") or "").strip() or self.bin
+        cmd = [binary, "--output-format", "json"]
+        if session_id:
+            cmd += ["--conversation", session_id]
+        if profile.get("default_model"):
+            cmd += ["--model", str(profile["default_model"])]
+        mode = (profile.get("permission_mode") or "").strip()
+        if mode == "communication_only":
+            agi_mode = "plan"
+            mcp_allow = ["mcp(campy/handoff_status)", "mcp(campy/complete_handoff)"]
+        elif mode in ("read-only", "plan"):
+            agi_mode = "plan"
+            mcp_allow = [
+                "mcp(campy/handoff_status)",
+                "mcp(campy/complete_handoff)",
+                "mcp(campy/handoff_to)",
+                "mcp(campy/register_agent)",
+            ]
+        else:
+            agi_mode = "accept-edits"
+            mcp_allow = [
+                "mcp(campy/handoff_status)",
+                "mcp(campy/complete_handoff)",
+                "mcp(campy/handoff_to)",
+                "mcp(campy/register_agent)",
+            ]
+        settings_json = json.dumps({"permissions": {"allow": mcp_allow}}, separators=(",", ":"))
+        cmd += ["--mode", agi_mode, "--sandbox", "--settings", settings_json]
+        if prompt is not None:
+            cmd.append(f"--print={prompt}")
+        return cmd
+
+    def parse_session_id(self, output: str) -> str | None:
+        found = None
+        for obj in _json_objects(output):
+            if isinstance(obj.get("conversation_id"), str) and obj["conversation_id"]:
+                found = obj["conversation_id"]
+        return found
+
+
 def _allowed_tools(profile: dict) -> list[str]:
     raw = profile.get("allowed_tools_json")
     try:
@@ -351,19 +412,29 @@ def _allowed_tools(profile: dict) -> list[str]:
 
 
 def default_adapters(cfg: DispatcherConfig) -> dict[str, RuntimeAdapter]:
-    def _bin(runtime: str) -> str:
+    def _bin(runtime: str, exe_name: str | None = None) -> str:
         configured = cfg.runtimes[runtime].bin
         if configured:
             return configured
-        return shutil.which(runtime, path=cfg.path) or f"/opt/homebrew/bin/{runtime}"
-    return {"claude": ClaudeAdapter(_bin("claude")), "codex": CodexAdapter(_bin("codex"))}
+        name = exe_name or runtime
+        search_path = cfg.path
+        home_local = os.path.join(os.path.expanduser("~"), ".local", "bin")
+        if home_local not in (search_path or ""):
+            search_path = f"{home_local}{os.pathsep}{search_path}" if search_path else home_local
+        return shutil.which(name, path=search_path) or f"/opt/homebrew/bin/{name}"
+    return {
+        "claude": ClaudeAdapter(_bin("claude")),
+        "codex": CodexAdapter(_bin("codex")),
+        "antigravity": AntigravityAdapter(_bin("antigravity", "agy")),
+    }
 
 
 def discover_runtime_binaries(runtime: str, *, path: str = DEFAULT_PATH) -> list[dict[str, str | None]]:
-    """Discover installed CLI executables for `runtime` ('claude' or 'codex') with version strings."""
+    """Discover installed CLI executables for `runtime` ('claude', 'codex', or 'antigravity') with versions."""
     import subprocess
-    if runtime not in ("claude", "codex"):
+    if runtime not in ("claude", "codex", "antigravity"):
         return []
+    exe_name = "agy" if runtime == "antigravity" else runtime
     candidates: list[str] = []
     # Check standard PATH dirs + macOS bundled app locations (e.g. ChatGPT/Codex desktop bundles)
     search_dirs = [d for d in (path or DEFAULT_PATH).split(os.pathsep) if d]
@@ -374,7 +445,7 @@ def discover_runtime_binaries(runtime: str, *, path: str = DEFAULT_PATH) -> list
         "/usr/local/bin",
     ]
     for d in search_dirs:
-        p = os.path.join(d, runtime)
+        p = os.path.join(d, exe_name)
         if os.path.isfile(p) and os.access(p, os.X_OK):
             candidates.append(p)
     if runtime == "codex":
@@ -418,8 +489,13 @@ def classify_exit(*, completed: bool, returncode: int | None, output_tail: str, 
         return "completed"
     tail = output_tail or ""
     lowered = tail.lower()
-    if resumed and any(p.lower() in lowered for p in session_missing_patterns):
-        return "failed_session_missing"
+    if resumed:
+        if runtime == "antigravity":
+            import re
+            if re.search(r'conversation\s+"[^"]+"\s+not found', lowered):
+                return "failed_session_missing"
+        elif any(p.lower() in lowered for p in session_missing_patterns):
+            return "failed_session_missing"
     if any(p in lowered for p in COMPACTION_PATTERNS):
         return "failed_compaction"
     if returncode == 0 or returncode is None and not lowered.strip():
@@ -700,6 +776,10 @@ class HandoffDispatcher:
                 continue
             if row.get("runtime") not in self.adapters:
                 continue  # Desktop/MCP pull runtime (no daemon-spawned CLI process)
+            started = row.get("started_at")
+            expires = row.get("lease_expires_at")
+            if isinstance(started, datetime) and isinstance(expires, datetime) and (expires - started) >= timedelta(hours=1):
+                continue  # Explicit pull-mode claim (claim_for_pull uses 24h lease) survives restart
             await self._end(row["lease_token"], row, attempt_status="failed_permanent",
                             handoff_status="NEEDS_HUMAN", reason="spawn_not_recorded",
                             exit_class="failed_permanent")

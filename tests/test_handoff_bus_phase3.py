@@ -1562,5 +1562,51 @@ async def test_phase0c_fail_closed_missing_session_out_and_pull_mismatch(db, roo
     assert prof["session_state"] == "relink_required"
 
 
+def test_antigravity_adapter_command_parse_and_missing_conversation():
+    """AntigravityAdapter (Gate 0 verified): command flags, communication_only least-privilege
+    MCP rules, JSON conversation_id parsing, and missing-conversation classification."""
+    import json
+    from campy.brain.brainstem.handoff_dispatcher import (
+        AntigravityAdapter,
+        SESSION_MISSING_PATTERNS,
+        classify_exit,
+    )
+
+    agy = AntigravityAdapter("/Users/test/.local/bin/agy")
+    cmd_comm = agy.command(
+        {"permission_mode": "communication_only", "runtime_bin": "/custom/agy"},
+        "383a14eb-3994-40b4-8b43-607bfb8a0317",
+        "Check handoff",
+    )
+    assert cmd_comm[0] == "/custom/agy"
+    assert "--output-format" in cmd_comm and cmd_comm[cmd_comm.index("--output-format") + 1] == "json"
+    assert "--conversation" in cmd_comm and cmd_comm[cmd_comm.index("--conversation") + 1] == "383a14eb-3994-40b4-8b43-607bfb8a0317"
+    assert "--mode" in cmd_comm and cmd_comm[cmd_comm.index("--mode") + 1] == "plan"
+    assert "--sandbox" in cmd_comm
+    assert "--dangerously-skip-permissions" not in cmd_comm
+    settings = json.loads(cmd_comm[cmd_comm.index("--settings") + 1])
+    assert settings["permissions"]["allow"] == ["mcp(campy/handoff_status)", "mcp(campy/complete_handoff)"]
+    assert cmd_comm[-1] == "--print=Check handoff"
+
+    # JSON output parsing
+    raw_out = 'warning: noise\n{"conversation_id":"383a14eb-3994-40b4-8b43-607bfb8a0317","status":"SUCCESS","response":"OK"}\n'
+    assert agy.parse_session_id(raw_out) == "383a14eb-3994-40b4-8b43-607bfb8a0317"
+
+    # Missing conversation classifies cleanly without false-matching "command not found"
+    assert classify_exit(
+        completed=False, returncode=1,
+        output_tail='error: conversation "00000000-0000-0000-0000-000000000000" not found',
+        runtime="antigravity", resumed=True,
+        session_missing_patterns=SESSION_MISSING_PATTERNS["antigravity"],
+    ) == "failed_session_missing"
+
+    assert classify_exit(
+        completed=False, returncode=127,
+        output_tail="zsh: command not found: agy",
+        runtime="antigravity", resumed=True,
+        session_missing_patterns=SESSION_MISSING_PATTERNS["antigravity"],
+    ) == "failed_permanent"
+
+
 
 
