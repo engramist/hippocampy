@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Campy · Handoff Board</title>
-<link rel="stylesheet" href="/static/handoff-board.css?v=20261221d">
+<link rel="stylesheet" href="/static/handoff-board.css?v=20261221e">
 </head>
 <body>
 <header class="topbar">
@@ -125,6 +125,10 @@
           <input id="pf-require-linked" name="require_linked_session" type="checkbox">
           <span>Require exact linked session (block handoffs instead of starting a fresh chat if the session goes missing)</span>
         </label>
+        <label class="checkbox-row" for="pf-remote-exposed">
+          <input id="pf-remote-exposed" name="remote_exposed" type="checkbox">
+          <span>Allow cross-machine handoffs to reach this agent (explicit opt-in; local-only by default)</span>
+        </label>
       </div>
 
       <fieldset class="choice-group">
@@ -169,6 +173,33 @@
         <button id="pf-cancel" type="button">Cancel</button>
       </div>
     </form>
+  </section>
+
+  <section id="remote-panel" class="card" aria-labelledby="remote-heading">
+    <div class="card-head">
+      <div>
+        <h2 id="remote-heading">Cross-Machine &amp; Transport</h2>
+        <p id="remote-summary" class="muted subtitle">Local-only mode — no external transport enabled.</p>
+      </div>
+      <div class="remote-filters">
+        <span id="remote-transport-badge" class="badge badge-local">Local-Only</span>
+        <select id="remote-filter-machine" aria-label="Filter by machine">
+          <option value="">All machines</option>
+        </select>
+        <select id="remote-filter-state" aria-label="Filter by delivery state">
+          <option value="">All delivery states</option>
+          <option value="AWAITING_APPROVAL">Awaiting approval</option>
+          <option value="QUEUED">Queued</option>
+          <option value="PUBLISHED">Published</option>
+          <option value="DELIVERED">Delivered</option>
+          <option value="ACKNOWLEDGED">Acknowledged</option>
+          <option value="FAILED">Failed</option>
+          <option value="CANCELLED">Cancelled</option>
+        </select>
+      </div>
+    </div>
+    <div id="remote-installations" class="remote-grid"></div>
+    <div id="remote-deliveries" class="delivery-list"></div>
   </section>
 
   <section id="new-handoff-panel" class="card hidden" aria-labelledby="new-handoff-heading">
@@ -221,6 +252,6 @@
   <main id="plans" class="plans-stack"></main>
 </div>
 
-<script src="/static/handoff-board.js?v=20261221d"></script>
+<script src="/static/handoff-board.js?v=20261221e"></script>
 </body>
 </html>

@@ -427,3 +427,240 @@ def attach_session_bindings(profiles: list[dict], bindings: list[dict], *,
             row["active_session"] = None
         enriched.append(row)
     return enriched
+
+
+# ---------------------------------------------------------------------------
+# Phase 4: Cross-machine board snapshot (Oxigraph-backed, zero shadow stores)
+# ---------------------------------------------------------------------------
+
+_CAMPY_PREFIX = "PREFIX campy: <https://campy.dev/ns#>\n"
+
+
+def _strip_lit(val: Any) -> Any:
+    if val is None:
+        return None
+    if hasattr(val, "datatype") and hasattr(val, "value"):
+        dt = str(getattr(val.datatype, "value", val.datatype))
+        raw = val.value
+        if dt.endswith("#boolean"):
+            return raw.lower() == "true"
+        if dt.endswith("#integer") or dt.endswith("#long") or dt.endswith("#int"):
+            try:
+                return int(raw)
+            except ValueError:
+                return raw
+        return raw
+    if isinstance(val, (bool, int, float, datetime)):
+        return val
+    s = str(val)
+    if s.startswith('"') and s.endswith('"'):
+        s = s[1:-1]
+    return s
+
+
+def _parse_iso_dt(raw: Any) -> datetime | None:
+    if isinstance(raw, datetime):
+        return raw if raw.tzinfo else raw.replace(tzinfo=UTC)
+    if not raw:
+        return None
+    s = str(raw).strip()
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(s)
+        return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+    except ValueError:
+        return None
+
+
+def _availability_from_seen(last_seen: Any, now: datetime, explicit: str | None = None) -> str:
+    if explicit and explicit.lower() in ("online", "offline", "degraded"):
+        dt = _parse_iso_dt(last_seen)
+        if dt is not None and (now - dt).total_seconds() > 900:
+            return "stale"
+        return explicit.lower()
+    dt = _parse_iso_dt(last_seen)
+    if dt is None:
+        return "offline"
+    age = (now - dt).total_seconds()
+    if age <= 300:
+        return "online"
+    if age <= 1800:
+        return "stale"
+    return "offline"
+
+
+def _query_graph_nodes(db: Any, node_type: str, fields: tuple[str, ...]) -> list[dict[str, Any]]:
+    """Read nodes of `node_type` from Oxigraph via explicit OPTIONAL SPARQL clauses."""
+    if db is None or not hasattr(db, "execute"):
+        return []
+    select_vars = " ".join(f"?{f}" for f in fields)
+    opts = "\n".join(f"  OPTIONAL {{ ?n campy:{f} ?{f} . }}" for f in fields)
+    sparql = f"{_CAMPY_PREFIX}SELECT {select_vars} WHERE {{\n  ?n a campy:{node_type} .\n{opts}\n}}"
+    try:
+        rows = list(db.execute(sparql) or [])
+    except Exception:
+        return []
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        item: dict[str, Any] = {}
+        if isinstance(r, dict):
+            for f in fields:
+                item[f] = _strip_lit(r.get(f))
+        else:
+            for idx, f in enumerate(fields):
+                item[f] = _strip_lit(r[idx]) if idx < len(r) else None
+        out.append(item)
+    return out
+
+
+def remote_snapshot(db: Any, *, now: datetime | None = None, config: dict | None = None) -> dict[str, Any]:
+    """Graph-backed cross-machine installations, remote agents, deliveries, and transport status."""
+    now = now or datetime.now(UTC)
+    inst_fields = (
+        "installation_id", "display_name", "is_local", "trusted",
+        "outbound_policy", "key_fingerprint", "transport_name",
+        "revoked_at", "last_seen_at", "updated_at",
+    )
+    agent_fields = (
+        "global_agent_id", "installation_id", "agent_id", "display_name",
+        "runtime", "delivery_mode", "availability",
+        "capabilities_json", "last_seen_at", "updated_at",
+    )
+    deliv_fields = (
+        "message_id", "handoff_id", "plan_id", "direction",
+        "from_installation", "to_installation", "from_global_agent", "to_global_agent",
+        "transport_name", "delivery_state", "external_ref", "last_error",
+        "attempts", "created_at", "published_at", "delivered_at", "acknowledged_at", "updated_at",
+    )
+
+    raw_insts = _query_graph_nodes(db, "Installation", inst_fields)
+    raw_agents = _query_graph_nodes(db, "RemoteAgent", agent_fields)
+    raw_delivs = _query_graph_nodes(db, "RemoteDelivery", deliv_fields)
+
+    inst_by_id: dict[str, dict[str, Any]] = {}
+    installations: list[dict[str, Any]] = []
+    for r in raw_insts:
+        iid = str(r.get("installation_id") or "").strip()
+        if not iid:
+            continue
+        is_local = bool(r.get("is_local")) if isinstance(r.get("is_local"), bool) else str(r.get("is_local")).lower() in ("true", "1")
+        trusted = bool(r.get("trusted")) if isinstance(r.get("trusted"), bool) else str(r.get("trusted")).lower() in ("true", "1")
+        revoked = bool(r.get("revoked_at"))
+        trust_state = "revoked" if revoked else ("trusted" if (trusted or is_local) else "untrusted")
+        seen = r.get("last_seen_at") or r.get("updated_at")
+        row = {
+            "installation_id": iid,
+            "display_name": str(r.get("display_name") or iid),
+            "is_local": is_local,
+            "trust_state": trust_state,
+            "outbound_policy": str(r.get("outbound_policy") or "approve_each"),
+            "key_fingerprint": str(r.get("key_fingerprint") or ""),
+            "transport_name": str(r.get("transport_name") or "local"),
+            "last_seen_at": seen,
+            "availability": "online" if is_local else _availability_from_seen(seen, now),
+        }
+        inst_by_id[iid] = row
+        installations.append(row)
+    installations.sort(key=lambda x: (0 if x["is_local"] else 1, x["display_name"].lower()))
+
+    remote_agents: list[dict[str, Any]] = []
+    for r in raw_agents:
+        gid = str(r.get("global_agent_id") or "").strip()
+        if not gid:
+            continue
+        iid = str(r.get("installation_id") or "").strip()
+        inst = inst_by_id.get(iid) or {}
+        caps = _parse_skills_json(r.get("capabilities_json"))
+        seen = r.get("last_seen_at") or r.get("updated_at") or inst.get("last_seen_at")
+        remote_agents.append({
+            "global_agent_id": gid,
+            "installation_id": iid,
+            "machine_name": inst.get("display_name") or iid or "Unknown",
+            "trust_state": inst.get("trust_state") or "untrusted",
+            "agent_id": str(r.get("agent_id") or gid.split("/", 1)[-1]),
+            "display_name": str(r.get("display_name") or r.get("agent_id") or gid),
+            "runtime": str(r.get("runtime") or "unknown"),
+            "delivery_mode": str(r.get("delivery_mode") or "desktop_mcp_pull"),
+            "transport_name": str(inst.get("transport_name") or "github"),
+            "availability": _availability_from_seen(seen, now, explicit=r.get("availability")),
+            "capabilities": caps,
+            "last_seen_at": seen,
+        })
+    remote_agents.sort(key=lambda x: (x["machine_name"].lower(), x["display_name"].lower()))
+
+    deliveries: list[dict[str, Any]] = []
+    delivery_counts: dict[str, int] = {}
+    for r in raw_delivs:
+        mid = str(r.get("message_id") or "").strip()
+        if not mid:
+            continue
+        state = str(r.get("delivery_state") or "QUEUED")
+        delivery_counts[state] = delivery_counts.get(state, 0) + 1
+        from_inst = str(r.get("from_installation") or "")
+        to_inst = str(r.get("to_installation") or "")
+        deliveries.append({
+            "message_id": mid,
+            "handoff_id": str(r.get("handoff_id") or ""),
+            "plan_id": str(r.get("plan_id") or ""),
+            "direction": str(r.get("direction") or "outbound"),
+            "from_installation": from_inst,
+            "to_installation": to_inst,
+            "from_machine": (inst_by_id.get(from_inst) or {}).get("display_name") or from_inst,
+            "to_machine": (inst_by_id.get(to_inst) or {}).get("display_name") or to_inst,
+            "from_global_agent": str(r.get("from_global_agent") or ""),
+            "to_global_agent": str(r.get("to_global_agent") or ""),
+            "transport_name": str(r.get("transport_name") or "github"),
+            "delivery_state": state,
+            "external_ref": str(r.get("external_ref") or ""),
+            "last_error": str(r.get("last_error") or ""),
+            "attempts": r.get("attempts"),
+            "created_at": r.get("created_at"),
+            "published_at": r.get("published_at"),
+            "delivered_at": r.get("delivered_at"),
+            "acknowledged_at": r.get("acknowledged_at"),
+            "updated_at": r.get("updated_at"),
+        })
+    deliveries.sort(key=lambda x: str(x.get("updated_at") or x.get("created_at") or ""), reverse=True)
+
+    remote_cfg = (config or {}).get("handoff_remote") or {}
+    enabled = bool(remote_cfg.get("enabled"))
+    transport_info = {
+        "enabled": enabled,
+        "mode": "configured" if enabled else "local_only",
+        "host": str(remote_cfg.get("host") or ""),
+        "repo": str(remote_cfg.get("repo") or ""),
+        "health": "ready" if enabled else "local_only",
+    }
+
+    return {
+        "generated_at": now,
+        "transport": transport_info,
+        "installations": installations,
+        "remote_agents": remote_agents,
+        "deliveries": deliveries,
+        "delivery_counts": delivery_counts,
+    }
+
+
+def attach_remote_deliveries(snapshot: dict[str, Any], deliveries: Iterable[dict[str, Any]]) -> dict[str, Any]:
+    """Attach matching RemoteDelivery summary onto handoff views in a board snapshot by handoff_id."""
+    by_hid: dict[str, dict[str, Any]] = {}
+    for d in deliveries:
+        hid = str(d.get("handoff_id") or "").strip()
+        if hid and hid not in by_hid:
+            by_hid[hid] = {
+                "message_id": d.get("message_id"),
+                "direction": d.get("direction"),
+                "delivery_state": d.get("delivery_state"),
+                "from_machine": d.get("from_machine"),
+                "to_machine": d.get("to_machine"),
+                "external_ref": d.get("external_ref"),
+                "last_error": d.get("last_error"),
+            }
+    for plan in snapshot.get("plans") or []:
+        for h in plan.get("handoffs") or []:
+            hid = str(h.get("handoff_id") or "")
+            if hid in by_hid:
+                h["remote_delivery"] = by_hid[hid]
+    return snapshot

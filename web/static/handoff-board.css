@@ -598,6 +598,87 @@ details.plan-card-history[open] > summary::before { transform: rotate(90deg); }
 .timeline-time    { font-size: .75rem; color: var(--muted); }
 .timeline-outcome { font-size: .75rem; color: var(--ok); }
 .tl-CANCELLED   .timeline-outcome { color: var(--muted); }
+
+/* Phase 4: Cross-Machine & Transport panel */
+.remote-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.remote-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.remote-card {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.remote-agent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.remote-agent-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: .82rem;
+}
+.delivery-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+.delivery-row {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: .84rem;
+}
+.delivery-error {
+  font-size: .79rem;
+  color: var(--bad);
+}
+.badge-remote {
+  background: rgba(163, 113, 247, .15);
+  border-color: rgba(163, 113, 247, .45);
+  color: #d2a8ff;
+}
+.badge-local {
+  background: rgba(88, 166, 255, .12);
+  border-color: rgba(88, 166, 255, .35);
+  color: var(--accent);
+}
+.badge-trusted { color: var(--ok); border-color: rgba(63, 185, 80, .45); }
+.badge-untrusted { color: var(--warn); border-color: rgba(224, 168, 46, .45); }
+.badge-revoked { color: var(--bad); border-color: rgba(248, 81, 73, .45); }
+.rd-ACKNOWLEDGED { color: var(--ok); border-color: rgba(63, 185, 80, .45); }
+.rd-DELIVERED { color: var(--info); border-color: rgba(88, 166, 255, .45); }
+.rd-PUBLISHED, .rd-QUEUED, .rd-AWAITING_APPROVAL { color: var(--warn); border-color: rgba(224, 168, 46, .45); }
+.rd-FAILED { color: var(--bad); border-color: rgba(248, 81, 73, .45); }
+.rd-CANCELLED { color: var(--muted); }
+.dot.online { background: var(--ok); }
+.dot.stale { background: var(--warn); }
+.dot.offline { background: var(--muted); }
+.btn-chip.danger { border-color: rgba(248, 81, 73, .45); color: var(--bad); }
+.btn-sm { padding: 3px 9px; font-size: .78rem; }
 .tl-NEEDS_HUMAN .timeline-outcome { color: var(--bad); }
 .tl-CANCELLED   .timeline-icon { color: var(--muted); }
 .tl-NEEDS_HUMAN .timeline-icon { color: var(--bad); }

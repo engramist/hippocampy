@@ -135,9 +135,17 @@ function planCardNode(plan) {
   if (plan.plan_id) headerKids.push(el('span', { class: 'plan-card-id', text: plan.plan_id.slice(-14) }));
   const header = el('div', { class: 'plan-card-header' }, ...headerKids);
 
-  // State: badge + assigned agent + round counter
+  // State: badge + assigned agent + round counter + optional remote delivery badge
   const stateKids = [el('span', { class: `badge s-${status}`, text: status })];
   if (active && active.to_agent) stateKids.push(el('span', { class: 'plan-card-agent', text: `→ ${active.to_agent}` }));
+  if (active && active.remote_delivery) {
+    const rd = active.remote_delivery;
+    stateKids.push(el('span', {
+      class: `badge badge-remote rd-${rd.delivery_state || 'QUEUED'}`,
+      text: `Remote · ${rd.delivery_state || 'QUEUED'}`,
+      title: [rd.from_machine, rd.to_machine, rd.external_ref, rd.last_error].filter(Boolean).join(' · '),
+    }));
+  }
   if (active && active.round_num != null) stateKids.push(kv('round', `${active.round_num} / ${active.round_limit ?? '?'}`));
   const stateRow = el('div', { class: 'plan-card-state' }, ...stateKids);
 
@@ -328,7 +336,7 @@ document.getElementById('pause').addEventListener('click', (e) => {
   e.target.textContent = paused ? 'Resume' : 'Pause';
   tickUpdated();
 });
-document.getElementById('refresh').addEventListener('click', () => { load(); loadProfiles(); });
+document.getElementById('refresh').addEventListener('click', () => { load(); loadProfiles(); loadRemote(); });
 document.getElementById('window').addEventListener('change', load);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !paused) load(); });
 
@@ -526,6 +534,8 @@ function openProfileForm(prefill) {
   loadSessionOptions(rt, preferredRepo, boundSid);
   const reqChk = document.getElementById('pf-require-linked');
   if (reqChk) reqChk.checked = Boolean(prefill && prefill.require_linked_session);
+  const remChk = document.getElementById('pf-remote-exposed');
+  if (remChk) remChk.checked = Boolean(prefill && prefill.remote_exposed);
   let toolsText = '';
   if (prefill && prefill.allowed_tools_json) {
     try { toolsText = JSON.parse(prefill.allowed_tools_json).join(', '); } catch (_) { toolsText = ''; }
@@ -620,7 +630,10 @@ function renderProfiles(data) {
           el('span', { class: 'badge', text: meta.label }),
           meta.mode ? el('span', { class: `mode-pill ${meta.modeCls}`, text: meta.mode }) : null,
           needsRelink ? el('span', { class: 'badge NEEDS_HUMAN', text: 'Relink Required' }) : null,
-          p.require_linked_session ? el('span', { class: 'badge', text: 'Exact Session' }) : null),
+          p.require_linked_session ? el('span', { class: 'badge', text: 'Exact Session' }) : null,
+          p.remote_exposed
+            ? el('span', { class: 'badge badge-remote', text: 'Remote-Exposed' })
+            : el('span', { class: 'badge badge-local', text: 'Local-Only' })),
         el('div', { class: 'card-actions' }, copyBtn, editBtn)),
       bindingNode,
       el('div', { class: 'profile-meta', text: p.cwd || '—' }),
@@ -754,6 +767,7 @@ document.getElementById('profile-form').addEventListener('submit', async (e) => 
     cwd,
     session_id: sessionId,
     require_linked_session: Boolean(document.getElementById('pf-require-linked') && document.getElementById('pf-require-linked').checked),
+    remote_exposed: Boolean(document.getElementById('pf-remote-exposed') && document.getElementById('pf-remote-exposed').checked),
     allowed_tools: document.getElementById('pf-tools').value.trim(),
     max_rounds: document.getElementById('pf-rounds').value,
     max_run_minutes: document.getElementById('pf-minutes').value,
@@ -842,7 +856,209 @@ document.getElementById('new-handoff-form').addEventListener('submit', async (e)
   }
 });
 
+// --- Phase 4: Cross-Machine & Transport panel ---
+let cachedRemote = null;
+
+async function remoteTrustAction(inst, action, outboundPolicy) {
+  const msg = action === 'revoke'
+    ? `Revoke trust for ${inst.display_name} (${inst.installation_id})? Inbound messages from it will be rejected.`
+    : `Set ${inst.display_name} (${inst.installation_id}) to trusted with outbound policy "${outboundPolicy}"?`;
+  if (!window.confirm(msg)) return;
+  try {
+    const r = await fetch(`/api/handoffs/remote/installations/${encodeURIComponent(inst.installation_id)}/trust`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Campy-Board': '1' },
+      body: JSON.stringify({
+        action,
+        outbound_policy: outboundPolicy,
+        expected_fingerprint: inst.key_fingerprint || '',
+      }),
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const err = (body && body.error) || {};
+      setMessage(`Trust update failed: ${err.message || body.detail || r.status}`, true);
+    } else {
+      setMessage(`Updated ${inst.display_name} (${action === 'revoke' ? 'revoked' : outboundPolicy}).`);
+    }
+  } catch (e) {
+    setMessage(`Trust update failed: ${e}`, true);
+  }
+  loadRemote();
+}
+
+async function remoteDeliveryAction(d, verb) {
+  const msg = verb === 'approve'
+    ? `Approve outbound delivery ${d.message_id} to ${d.to_global_agent}?`
+    : `Cancel outbound delivery ${d.message_id}?`;
+  if (!window.confirm(msg)) return;
+  try {
+    const r = await fetch(`/api/handoffs/remote/deliveries/${encodeURIComponent(d.message_id)}/${verb}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Campy-Board': '1' },
+      body: JSON.stringify({}),
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const err = (body && body.error) || {};
+      setMessage(`Delivery ${verb} failed: ${err.message || body.detail || r.status}`, true);
+    } else {
+      setMessage(`${d.message_id}: now ${body.delivery_state || verb}`);
+    }
+  } catch (e) {
+    setMessage(`Delivery ${verb} failed: ${e}`, true);
+  }
+  loadRemote();
+  load();
+}
+
+function renderRemote(data) {
+  cachedRemote = data;
+  const transport = (data && data.transport) || { enabled: false, mode: 'local_only' };
+  const installations = (data && data.installations) || [];
+  const agents = (data && data.remote_agents) || [];
+  const deliveries = (data && data.deliveries) || [];
+  const counts = (data && data.delivery_counts) || {};
+
+  const badge = document.getElementById('remote-transport-badge');
+  if (badge) {
+    badge.textContent = transport.enabled ? `Transport: ${transport.repo || 'Configured'}` : 'Local-Only';
+    badge.className = transport.enabled ? 'badge badge-remote' : 'badge badge-local';
+  }
+
+  const summaryEl = document.getElementById('remote-summary');
+  if (summaryEl) {
+    const parts = [
+      `${installations.length} machine${installations.length === 1 ? '' : 's'}`,
+      `${agents.length} remote agent${agents.length === 1 ? '' : 's'}`,
+      `${deliveries.length} cross-machine deliver${deliveries.length === 1 ? 'y' : 'ies'}`,
+    ];
+    if (counts.AWAITING_APPROVAL) parts.push(`${counts.AWAITING_APPROVAL} awaiting approval`);
+    if (counts.FAILED) parts.push(`${counts.FAILED} failed`);
+    summaryEl.textContent = installations.length || deliveries.length
+      ? parts.join(' · ')
+      : 'Local-only mode — no remote installations or cross-machine deliveries recorded yet.';
+  }
+
+  // Populate machine filter without losing user selection
+  const machineSel = document.getElementById('remote-filter-machine');
+  const prevMachine = machineSel ? machineSel.value : '';
+  if (machineSel) {
+    machineSel.replaceChildren(el('option', { value: '', text: 'All machines' }));
+    for (const inst of installations) {
+      machineSel.append(el('option', {
+        value: inst.installation_id,
+        text: `${inst.display_name}${inst.is_local ? ' (This Mac)' : ''}`,
+      }));
+    }
+    if (prevMachine && [...machineSel.options].some(o => o.value === prevMachine)) {
+      machineSel.value = prevMachine;
+    }
+  }
+
+  const filterMachine = machineSel ? machineSel.value : '';
+  const stateSel = document.getElementById('remote-filter-state');
+  const filterState = stateSel ? stateSel.value : '';
+
+  const instBox = document.getElementById('remote-installations');
+  if (instBox) {
+    instBox.replaceChildren();
+    const visibleInsts = installations.filter(i => !filterMachine || i.installation_id === filterMachine);
+    for (const inst of visibleInsts) {
+      const instAgents = agents.filter(a => a.installation_id === inst.installation_id);
+      const actions = [];
+      if (!inst.is_local) {
+        if (inst.trust_state !== 'trusted' || inst.outbound_policy !== 'auto') {
+          const autoBtn = el('button', { type: 'button', class: 'btn-chip', text: 'Trust (Auto)' });
+          autoBtn.addEventListener('click', () => remoteTrustAction(inst, 'trust', 'auto'));
+          actions.push(autoBtn);
+        }
+        if (inst.trust_state !== 'trusted' || inst.outbound_policy !== 'approve_each') {
+          const apprBtn = el('button', { type: 'button', class: 'btn-chip', text: 'Approve Each' });
+          apprBtn.addEventListener('click', () => remoteTrustAction(inst, 'trust', 'approve_each'));
+          actions.push(apprBtn);
+        }
+        if (inst.trust_state !== 'revoked') {
+          const revBtn = el('button', { type: 'button', class: 'btn-chip danger', text: 'Revoke' });
+          revBtn.addEventListener('click', () => remoteTrustAction(inst, 'revoke', 'deny'));
+          actions.push(revBtn);
+        }
+      }
+      const agentNodes = instAgents.map(a => el('div', { class: 'remote-agent-row' },
+        el('span', { class: `dot ${a.availability || 'offline'}`, 'aria-hidden': 'true' }),
+        el('strong', { text: a.display_name }),
+        el('span', { class: 'badge', text: a.runtime }),
+        el('span', { class: 'badge badge-remote', text: a.delivery_mode }),
+        a.last_seen_at ? el('span', { class: 'muted', text: isoAgo(a.last_seen_at) }) : null));
+
+      instBox.append(el('div', { class: 'remote-card' },
+        el('div', { class: 'profile-card-head' },
+          el('div', { class: 'row' },
+            el('span', { class: `dot ${inst.availability || 'offline'}`, 'aria-hidden': 'true' }),
+            el('span', { class: 'profile-name', text: inst.display_name }),
+            inst.is_local
+              ? el('span', { class: 'badge badge-local', text: 'Local' })
+              : el('span', { class: 'badge badge-remote', text: inst.transport_name || 'Remote' }),
+            el('span', { class: `badge badge-${inst.trust_state}`, text: inst.trust_state }),
+            !inst.is_local ? el('span', { class: 'badge', text: `policy: ${inst.outbound_policy}` }) : null),
+          el('div', { class: 'card-actions' }, ...actions)),
+        el('div', { class: 'profile-meta', text: [
+          inst.installation_id,
+          inst.key_fingerprint ? `key ${inst.key_fingerprint.slice(0, 12)}` : '',
+          inst.last_seen_at ? `seen ${isoAgo(inst.last_seen_at)}` : '',
+        ].filter(Boolean).join(' · ') }),
+        agentNodes.length ? el('div', { class: 'remote-agent-list' }, ...agentNodes) : null));
+    }
+  }
+
+  const delivBox = document.getElementById('remote-deliveries');
+  if (delivBox) {
+    delivBox.replaceChildren();
+    const visibleDelivs = deliveries.filter(d => {
+      if (filterMachine && d.from_installation !== filterMachine && d.to_installation !== filterMachine) return false;
+      if (filterState && d.delivery_state !== filterState) return false;
+      return true;
+    });
+    for (const d of visibleDelivs) {
+      const dActions = [];
+      if (d.direction === 'outbound' && d.delivery_state === 'AWAITING_APPROVAL') {
+        const approveBtn = el('button', { type: 'button', class: 'btn-primary btn-sm', text: 'Approve & Queue' });
+        approveBtn.addEventListener('click', () => remoteDeliveryAction(d, 'approve'));
+        dActions.push(approveBtn);
+      }
+      if (d.direction === 'outbound' && (d.delivery_state === 'AWAITING_APPROVAL' || d.delivery_state === 'QUEUED' || d.delivery_state === 'PUBLISHED')) {
+        const cancelBtn = el('button', { type: 'button', class: 'btn-chip danger', text: 'Cancel' });
+        cancelBtn.addEventListener('click', () => remoteDeliveryAction(d, 'cancel'));
+        dActions.push(cancelBtn);
+      }
+      delivBox.append(el('div', { class: 'delivery-row' },
+        el('div', { class: 'row' },
+          el('span', { class: `badge rd-${d.delivery_state}`, text: d.delivery_state }),
+          el('span', { class: 'badge', text: d.direction }),
+          el('strong', { text: `${d.from_global_agent || d.from_machine} → ${d.to_global_agent || d.to_machine}` }),
+          d.external_ref ? el('span', { class: 'plan-card-id', text: d.external_ref }) : null,
+          el('span', { class: 'muted', text: d.updated_at ? when(d.updated_at) : '' }),
+          ...dActions),
+        d.last_error ? el('div', { class: 'delivery-error', text: `Error: ${d.last_error}` }) : null));
+    }
+  }
+}
+
+async function loadRemote() {
+  try {
+    const r = await fetch('/api/handoffs/remote', { cache: 'no-store' });
+    if (!r.ok) return;
+    renderRemote(await r.json());
+  } catch (_) {}
+}
+
+const _rfm = document.getElementById('remote-filter-machine');
+if (_rfm) _rfm.addEventListener('change', () => cachedRemote && renderRemote(cachedRemote));
+const _rfs = document.getElementById('remote-filter-state');
+if (_rfs) _rfs.addEventListener('change', () => cachedRemote && renderRemote(cachedRemote));
+
 renderPermRadios('claude', null);
 loadProfiles();
+loadRemote();
 load();
 schedule();
