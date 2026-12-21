@@ -50,7 +50,7 @@ DEFAULT_LEASE_SECONDS = 120
 HUMAN_ONLY_PROFILE_FIELDS = frozenset({
     "runtime", "cwd", "permission_mode", "allowed_tools", "allowed_tools_json",
     "max_rounds", "max_run_minutes", "default_model",
-    "require_linked_session", "session_state",
+    "require_linked_session", "session_state", "runtime_bin",
 })
 
 # §6.5 "No profile ships with permission prompts disabled globally". These two
@@ -83,8 +83,8 @@ def permission_mode_problem(value: str | None) -> str | None:
 # Attempt end states a dispatcher may record (§3.1 HandoffAttempt.status, §6.3).
 # "completed" is written only by complete_handoff; "running" only by claim.
 ATTEMPT_END_STATES = frozenset({
-    "exited_unreported", "failed_transient", "failed_session_missing", "failed_permanent",
-    "killed", "superseded",
+    "exited_unreported", "failed_transient", "failed_session_missing", "failed_compaction",
+    "failed_permanent", "killed", "superseded",
 })
 
 
@@ -290,6 +290,7 @@ class HandoffBus:
         max_run_minutes: int | None = None,
         default_model: str | None = None,
         require_linked_session: bool = False,
+        runtime_bin: str | None = None,
     ) -> dict:
         """`campy handoff profile set`: the only writer of runtime, cwd, flags and limits."""
         agent_id = (agent_id or "").strip()
@@ -324,6 +325,10 @@ class HandoffBus:
         minutes = DEFAULT_MAX_RUN_MINUTES if max_run_minutes is None else int(max_run_minutes)
         if rounds < 1 or minutes < 0:
             raise HandoffBusError("invalid_limit", "max_rounds must be at least 1 and max_run_minutes at least 0 (0 = unlimited).")
+        clean_bin = (str(runtime_bin).strip() or None) if runtime_bin is not None else None
+        if clean_bin is not None:
+            if not os.path.isabs(clean_bin) or any(ch in clean_bin for ch in "\r\n\0"):
+                raise HandoffBusError("invalid_runtime_bin", "runtime_bin must be an absolute executable path.")
         await self._run(
             "handoff_bus.upsert_agent_profile",
             p=mint_uri("AgentProfile", agent_id),
@@ -337,6 +342,7 @@ class HandoffBus:
             max_run_minutes=minutes,
             default_model=default_model,
             require_linked_session=bool(require_linked_session),
+            runtime_bin=clean_bin,
             now=self.clock(),
         )
         return await self._require_profile(agent_id)

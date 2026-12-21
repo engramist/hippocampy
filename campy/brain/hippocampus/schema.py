@@ -1436,6 +1436,7 @@ NODE_TABLES = {
         profile_source       STRING,
         require_linked_session BOOLEAN,
         session_state        STRING,
+        runtime_bin          STRING,
         updated_at           TIMESTAMP,
         PRIMARY KEY (agent_id)
     """,
@@ -2270,9 +2271,10 @@ SCHEMA_MIGRATIONS: list[tuple[str, str, str]] = [
     # Kanban Handoff Board Phase 2: domain tag and recommended skills list on Plan cards.
     ("Plan", "domain", "STRING"),
     ("Plan", "skills_json", "STRING"),
-    # Handoff Bus Phase 0A: persistent identity protection (require_linked_session + relink_required).
+    # Handoff Bus Phase 0A/0B: persistent identity protection + explicit runtime binary.
     ("AgentProfile", "require_linked_session", "BOOLEAN"),
     ("AgentProfile", "session_state", "STRING"),
+    ("AgentProfile", "runtime_bin", "STRING"),
 ]
 
 # Alias for backwards compatibility with module-level references

@@ -177,6 +177,14 @@ def register_handoff_board_routes(app: FastAPI, db: Any, config: dict | None = N
         "copilot_desktop": "copilot-desktop",
     }
 
+    @app.get("/api/handoffs/runtimes")
+    async def handoff_board_runtimes(request: Request, runtime: str = "codex"):
+        """Discover installed CLI binaries and their versions for explicit runtime selection."""
+        _check_request(request, write=False)
+        from campy.brain.brainstem.handoff_dispatcher import discover_runtime_binaries
+        bins = discover_runtime_binaries(runtime, path=settings.path)
+        return JSONResponse(_json_safe({"runtime": runtime, "binaries": bins}), headers=API_HEADERS)
+
     @app.get("/api/handoffs/sessions")
     async def handoff_board_sessions(request: Request, runtime: str = "claude", cwd: str | None = None):
         """Discover recent local Claude Code / Codex sessions for the board's session picker."""
@@ -227,6 +235,7 @@ def register_handoff_board_routes(app: FastAPI, db: Any, config: dict | None = N
             "max_run_minutes": int(body["max_run_minutes"]) if body.get("max_run_minutes") not in (None, "") else None,
             "default_model": (body.get("default_model") or "").strip() or None,
             "require_linked_session": bool(body.get("require_linked_session")),
+            "runtime_bin": (body.get("runtime_bin") or "").strip() or None,
         }
         result = await handle_admin_call(ADMIN_PREFIX + "profile_set", params, db, config=cfg)
         try:
