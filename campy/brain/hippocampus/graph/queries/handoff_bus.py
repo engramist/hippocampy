@@ -1137,13 +1137,15 @@ HANDOFF_BUS_QUERIES = [
                      "stopped between claim and spawn). Internal to the daemon: returns the "
                      "lease token"),
         sparql="""
-            SELECT ?attempt_id ?handoff_id ?attempt_no ?lease_token ?runtime WHERE {
+            SELECT ?attempt_id ?handoff_id ?attempt_no ?lease_token ?runtime ?started_at ?lease_expires_at WHERE {
               ?a a campy:HandoffAttempt ; campy:status "running" ; campy:attempt_id ?attempt_id ;
                  campy:lease_token ?lease_token .
               FILTER NOT EXISTS { ?a campy:pid ?pid }
               OPTIONAL { ?a campy:handoff_id ?handoff_id }
               OPTIONAL { ?a campy:attempt_no ?attempt_no }
               OPTIONAL { ?a campy:runtime ?runtime }
+              OPTIONAL { ?a campy:started_at ?started_at }
+              OPTIONAL { ?a campy:lease_expires_at ?lease_expires_at }
             }
         """,
     ),
