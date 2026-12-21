@@ -161,8 +161,11 @@ class GitHubHybridTransport(HandoffTransport):
         )
         self._http_transport = http_transport
         # Pagination-aware ETag cache: cache_key -> list of {"etag": str|None, "items": list, "next_url": str|None}
-        # Committed atomically ONLY after the entire paginated walk succeeds.
+        # Staged in _pending_page_cache and promoted to _page_cache ONLY after durable import
+        # (via commit_poll_state) or immediately when auto_commit=True.
         self._page_cache: dict[str, list[dict[str, Any]]] = {}
+        self._pending_page_cache: dict[str, list[dict[str, Any]]] = {}
+        self.auto_commit: bool = True
         self.last_rate_limit_remaining: int | None = None
         self.last_retry_after: float | None = None
 
@@ -236,6 +239,16 @@ class GitHubHybridTransport(HandoffTransport):
             timeout=self.timeout_seconds,
         )
 
+    def commit_poll_state(self) -> None:
+        """Promote staged per-page ETag caches after caller durably persists imported records."""
+        if self._pending_page_cache:
+            self._page_cache.update(self._pending_page_cache)
+            self._pending_page_cache.clear()
+
+    def discard_poll_state(self) -> None:
+        """Drop staged per-page ETag caches if caller failed before durable persistence."""
+        self._pending_page_cache.clear()
+
     async def _get_paginated(
         self,
         path: str,
@@ -243,6 +256,7 @@ class GitHubHybridTransport(HandoffTransport):
         params: dict[str, Any] | None = None,
         cache_key: str | None = None,
         etag_override: str | None = None,
+        unconditional: bool = False,
     ) -> tuple[list[dict[str, Any]], str | None, bool]:
         """GET a paginated GitHub list endpoint with pagination-aware per-page ETag caching.
 
@@ -250,11 +264,23 @@ class GitHubHybridTransport(HandoffTransport):
         1. Each page is validated independently with its own `If-None-Match` ETag: an unchanged
            Page 1 (`304 Not Modified`) still walks Page 2+ so new items on later pages are never
            missed.
-        2. Page cache / ETags are committed atomically ONLY after all pages succeed: a transient
-           failure (e.g. HTTP 503 on Page 2) never poisons Page 1's ETag or suppresses retry.
-        Returns `(items, combined_cursor, all_not_modified)`.
+        2. On `304 Not Modified`, checks `resp.headers.get("Link")` FIRST so a newly appearing
+           next page advertised on a `304` response is immediately followed instead of relying
+           on stale `cached_next=None`.
+        3. On a full terminal page (`len(items) >= per_page` with `next_url is None`), skips
+           `If-None-Match` so a newly created page at the pagination boundary (e.g. comment 101)
+           is always discovered even if the server omits `Link` on `304`.
+        4. After a daemon restart (empty `_page_cache`), ignores bare `etag_override` and does
+           an unconditional full walk so restart recovery with a cursor never misses new pages.
+        5. Stages new page cache in `_pending_page_cache` (committed immediately when
+           `self.auto_commit=True`, or explicitly via `commit_poll_state()` after durable
+           Oxigraph persistence when `self.auto_commit=False`).
         """
-        prior_pages = list(self._page_cache.get(cache_key) or []) if cache_key else []
+        prior_pages = (
+            []
+            if (unconditional or not cache_key)
+            else list(self._page_cache.get(cache_key) or [])
+        )
         new_pages: list[dict[str, Any]] = []
         all_items: list[dict[str, Any]] = []
         any_modified = False
@@ -262,33 +288,42 @@ class GitHubHybridTransport(HandoffTransport):
         async with self._client() as client:
             url: str | None = path
             cur_params = dict(params or {})
+            per_page = int(cur_params.get("per_page") or 100)
             page_idx = 0
             while url:
                 prior = prior_pages[page_idx] if page_idx < len(prior_pages) else None
-                page_etag = (
-                    etag_override
-                    if (page_idx == 0 and etag_override is not None and prior is None)
-                    else (prior.get("etag") if prior else None)
+                # Only use a cached ETag when we have local page state AND either:
+                # - this page already has a next_url, OR
+                # - this terminal page is strictly below per_page (cannot have overflowed to page+1).
+                # When prior is None (fresh instance / restart), always walk unconditionally even if
+                # a cursor was supplied, so newly appearing pages are never missed after restart.
+                can_use_etag = (
+                    not unconditional
+                    and prior is not None
+                    and (prior.get("next_url") is not None or len(prior.get("items") or []) < per_page)
                 )
+                page_etag = prior.get("etag") if can_use_etag else None
                 hdrs = self._headers(etag=page_etag)
                 resp = await client.get(url, params=cur_params if page_idx == 0 else None, headers=hdrs)
                 self._record_rate_headers(resp)
 
                 if resp.status_code == 304 and prior is not None:
                     cached_items = list(prior.get("items") or [])
-                    cached_next = prior.get("next_url")
+                    # Check Link header on 304 FIRST in case a new next page just appeared!
+                    link_304 = resp.headers.get("Link") or ""
+                    m_304 = _LINK_NEXT_RE.search(link_304)
+                    next_url = m_304.group(1) if m_304 else prior.get("next_url")
+                    if m_304 and next_url != prior.get("next_url"):
+                        any_modified = True
                     new_pages.append({
-                        "etag": prior.get("etag"),
+                        "etag": resp.headers.get("ETag") or prior.get("etag"),
                         "items": cached_items,
-                        "next_url": cached_next,
+                        "next_url": next_url,
                     })
                     all_items.extend(cached_items)
-                    url = cached_next
+                    url = next_url
                     page_idx += 1
                     continue
-                if resp.status_code == 304 and prior is None:
-                    # Caller supplied an external etag_override for page 1 with no local page cache
-                    return [], etag_override, True
 
                 self._raise_for_status(resp, f"GET {url}")
                 any_modified = True
@@ -306,9 +341,11 @@ class GitHubHybridTransport(HandoffTransport):
                 url = next_url
                 page_idx += 1
 
-        # Atomic commit only after the entire paginated walk succeeded
+        # Stage cache ONLY after the entire paginated walk succeeded
         if cache_key:
-            self._page_cache[cache_key] = new_pages
+            self._pending_page_cache[cache_key] = new_pages
+            if self.auto_commit:
+                self.commit_poll_state()
         cursor = "|".join(p.get("etag") or "" for p in new_pages) or None
         if not any_modified and new_pages:
             return [], cursor, True
@@ -429,7 +466,7 @@ class GitHubHybridTransport(HandoffTransport):
         return None
 
     async def poll_envelopes(
-        self, to_installation: str, *, since_cursor: str | None = None
+        self, to_installation: str, *, since_cursor: str | None = None, unconditional: bool = False
     ) -> tuple[list[dict[str, Any]], str | None]:
         cache_key = f"envelopes:{to_installation}"
         items, next_etag, not_modified = await self._get_paginated(
@@ -437,6 +474,7 @@ class GitHubHybridTransport(HandoffTransport):
             params={"labels": f"campy-handoff,to:{to_installation}", "state": "all", "per_page": 100},
             cache_key=cache_key,
             etag_override=since_cursor,
+            unconditional=unconditional,
         )
         if not_modified:
             return [], next_etag
@@ -475,7 +513,7 @@ class GitHubHybridTransport(HandoffTransport):
             return f"issue#{num}:comment#{cid}"
 
     async def poll_events(
-        self, external_ref: str, *, since_cursor: str | None = None
+        self, external_ref: str, *, since_cursor: str | None = None, unconditional: bool = False
     ) -> tuple[list[dict[str, Any]], str | None]:
         num = self._parse_issue_number(external_ref)
         cache_key = f"events:{num}"
@@ -484,6 +522,7 @@ class GitHubHybridTransport(HandoffTransport):
             params={"per_page": 100},
             cache_key=cache_key,
             etag_override=since_cursor,
+            unconditional=unconditional,
         )
         if not_modified:
             return [], next_etag

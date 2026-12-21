@@ -136,6 +136,12 @@ class HandoffTransport(ABC):
     async def health_check(self) -> dict[str, Any]:
         """Return transport health metadata (ok, name, latency/errors)."""
 
+    def commit_poll_state(self) -> None:
+        """Promote staged conditional-poll cursors/ETags ONLY after durable Oxigraph import."""
+
+    def discard_poll_state(self) -> None:
+        """Discard staged conditional-poll cursors/ETags on failure before durable import."""
+
 
 class InMemoryTransport(HandoffTransport):
     """Deterministic in-memory transport for local multi-daemon Phase 1 testing.

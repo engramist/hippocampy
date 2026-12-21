@@ -672,57 +672,125 @@ class RemoteHandoffCoordinator:
     # Inbound import, replay/tamper rejection & delivery receipt recovery
     # ------------------------------------------------------------------
 
-    async def poll_inbound(self) -> dict[str, Any]:
+    async def _poll_envelopes_raw(self, *, unconditional: bool = False) -> tuple[list[dict[str, Any]], str | None]:
+        import inspect
+        sig = inspect.signature(self.transport.poll_envelopes)
+        if "unconditional" in sig.parameters:
+            return await self.transport.poll_envelopes(self.installation_id, unconditional=unconditional)
+        return await self.transport.poll_envelopes(self.installation_id)
+
+    async def _poll_events_raw(self, external_ref: str, *, unconditional: bool = False) -> tuple[list[dict[str, Any]], str | None]:
+        import inspect
+        sig = inspect.signature(self.transport.poll_events)
+        if "unconditional" in sig.parameters:
+            return await self.transport.poll_events(external_ref, unconditional=unconditional)
+        return await self.transport.poll_events(external_ref)
+
+    async def poll_inbound(self, *, unconditional: bool = False) -> dict[str, Any]:
         """Poll transport for envelopes addressed to this installation, verify Ed25519 signatures,
-        deduplicate by message_id, import into Oxigraph, and publish signed delivery receipts."""
-        items, _cursor = await self.transport.poll_envelopes(self.installation_id)
-        imported: list[str] = []
-        skipped_duplicates: list[str] = []
-        rejected: list[dict[str, str]] = []
-        now = self.clock()
+        deduplicate by message_id, import into Oxigraph, and publish signed delivery receipts.
 
-        for item in items:
-            ext_ref = str(item["external_ref"])
-            env = item["envelope"]
-            mid = str(env.get("message_id") or "")
-            from_inst = str(env.get("from_installation") or "")
-            if not mid or not from_inst:
-                rejected.append({"message_id": mid, "reason": "missing_fields"})
-                continue
+        Uses two-phase ETag commit: transport poll state is committed ONLY after durable Oxigraph
+        writes succeed, so a crash after HTTP fetch cannot suppress unprocessed messages.
+        """
+        prev_auto = getattr(self.transport, "auto_commit", None)
+        if prev_auto is not None:
+            self.transport.auto_commit = False
+        try:
+            items, _cursor = await self._poll_envelopes_raw(unconditional=unconditional)
+            imported: list[str] = []
+            skipped_duplicates: list[str] = []
+            rejected: list[dict[str, str]] = []
+            now = self.clock()
 
-            if not self._verify_from_installation(from_inst, env):
-                rejected.append({"message_id": mid, "reason": "untrusted_or_invalid_signature"})
-                continue
+            for item in items:
+                ext_ref = str(item["external_ref"])
+                env = item["envelope"]
+                mid = str(env.get("message_id") or "")
+                from_inst = str(env.get("from_installation") or "")
+                if not mid or not from_inst:
+                    rejected.append({"message_id": mid, "reason": "missing_fields"})
+                    continue
 
-            existing = self.get_delivery(mid)
-            if existing is not None:
-                # Crash-after-import-before-receipt recovery
-                if not existing.get("receipt_published_at"):
-                    await self._publish_delivery_receipt(existing)
-                skipped_duplicates.append(mid)
-                continue
+                if not self._verify_from_installation(from_inst, env):
+                    rejected.append({"message_id": mid, "reason": "untrusted_or_invalid_signature"})
+                    continue
 
-            _to_inst, local_to_agent = parse_global_agent_id(str(env["to_agent"]))
-            profile = await self.bus.get_profile(local_to_agent)
-            plan_id = str(env.get("plan_id") or f"pln_{generate_ulid()}")
+                existing = self.get_delivery(mid)
+                if existing is not None:
+                    # Crash-after-import-before-receipt recovery
+                    if not existing.get("receipt_published_at"):
+                        await self._publish_delivery_receipt(existing)
+                    skipped_duplicates.append(mid)
+                    continue
 
-            # P0: Validate destination profile exists, is explicitly remote_exposed, and
-            # (if require_linked_session) has an active, non-relink_required session binding.
-            # Never emit a positive delivery_receipt unless an executable local Handoff is created.
-            routing_error: str | None = None
-            if profile is None:
-                routing_error = f"destination_agent_not_found: {local_to_agent}"
-            elif not profile.get("remote_exposed"):
-                routing_error = f"destination_agent_not_remote_exposed: {local_to_agent}"
-            elif profile.get("require_linked_session"):
-                binding = await self.bus.session_binding(local_to_agent, plan_id)
-                if profile.get("session_state") == "relink_required" or not binding or not binding.get("session_id"):
-                    routing_error = f"destination_agent_relink_required: {local_to_agent}"
+                _to_inst, local_to_agent = parse_global_agent_id(str(env["to_agent"]))
+                profile = await self.bus.get_profile(local_to_agent)
+                plan_id = str(env.get("plan_id") or f"pln_{generate_ulid()}")
 
-            if routing_error is not None:
-                self._upsert_node("RemoteDelivery", "message_id", {
+                # P0: Validate destination profile exists, is explicitly remote_exposed, and
+                # (if require_linked_session) has an active, non-relink_required session binding.
+                # Never emit a positive delivery_receipt unless an executable local Handoff is created.
+                routing_error: str | None = None
+                if profile is None:
+                    routing_error = f"destination_agent_not_found: {local_to_agent}"
+                elif not profile.get("remote_exposed"):
+                    routing_error = f"destination_agent_not_remote_exposed: {local_to_agent}"
+                elif profile.get("require_linked_session"):
+                    binding = await self.bus.session_binding(local_to_agent, plan_id)
+                    if profile.get("session_state") == "relink_required" or not binding or not binding.get("session_id"):
+                        routing_error = f"destination_agent_relink_required: {local_to_agent}"
+
+                if routing_error is not None:
+                    self._upsert_node("RemoteDelivery", "message_id", {
+                        "message_id": mid,
+                        "handoff_id": "",
+                        "plan_id": plan_id,
+                        "direction": "inbound",
+                        "from_installation": from_inst,
+                        "to_installation": self.installation_id,
+                        "from_global_agent": str(env.get("from_agent") or ""),
+                        "to_global_agent": str(env.get("to_agent") or ""),
+                        "transport_name": self.transport.name,
+                        "external_ref": ext_ref,
+                        "delivery_state": "FAILED",
+                        "envelope_json": json.dumps(env, sort_keys=True),
+                        "signature_b64": str(env.get("signature") or ""),
+                        "signature_verified": True,
+                        "attempts": 1,
+                        "last_error": routing_error,
+                        "created_at": now,
+                        "updated_at": now,
+                    })
+                    rec = self.get_delivery(mid)
+                    if rec:
+                        await self._publish_delivery_failed(rec, routing_error)
+                    rejected.append({"message_id": mid, "reason": routing_error})
+                    continue
+
+                # Ensure local Plan exists and create the executable local Handoff
+                if await self.bus.get_plan(plan_id) is None:
+                    self.db.write_node("Plan", {
+                        "plan_id": plan_id,
+                        "goal": str(env.get("summary") or "Remote handoff")[:120],
+                        "status": "active",
+                        "source": f"remote:{from_inst}",
+                        "created_at": now,
+                    })
+
+                ho = await self.bus.handoff_to({
+                    "from_agent": str(env["from_agent"]),
+                    "to_agent": local_to_agent,
+                    "plan_id": plan_id,
+                    "summary": str(env.get("summary") or ""),
+                    "expected_action": env.get("expected_action"),
+                    "idempotency_key": mid,
+                })
+                local_handoff_id = ho["handoff_id"]
+
+                rd_uri = self._upsert_node("RemoteDelivery", "message_id", {
                     "message_id": mid,
-                    "handoff_id": "",
+                    "handoff_id": local_handoff_id,
                     "plan_id": plan_id,
                     "direction": "inbound",
                     "from_installation": from_inst,
@@ -731,88 +799,50 @@ class RemoteHandoffCoordinator:
                     "to_global_agent": str(env.get("to_agent") or ""),
                     "transport_name": self.transport.name,
                     "external_ref": ext_ref,
-                    "delivery_state": "FAILED",
+                    "delivery_state": "DELIVERED",
                     "envelope_json": json.dumps(env, sort_keys=True),
                     "signature_b64": str(env.get("signature") or ""),
                     "signature_verified": True,
                     "attempts": 1,
-                    "last_error": routing_error,
+                    "delivered_at": now,
                     "created_at": now,
                     "updated_at": now,
                 })
+                if local_handoff_id:
+                    self.db.write_edge("DELIVERED_VIA", mint_uri("Handoff", local_handoff_id), rd_uri)
+
                 rec = self.get_delivery(mid)
                 if rec:
-                    await self._publish_delivery_failed(rec, routing_error)
-                rejected.append({"message_id": mid, "reason": routing_error})
-                continue
+                    await self._publish_delivery_receipt(rec)
+                imported.append(mid)
 
-            # Ensure local Plan exists and create the executable local Handoff
-            if await self.bus.get_plan(plan_id) is None:
-                self.db.write_node("Plan", {
-                    "plan_id": plan_id,
-                    "goal": str(env.get("summary") or "Remote handoff")[:120],
-                    "status": "active",
-                    "source": f"remote:{from_inst}",
-                    "created_at": now,
-                })
+            # Reconcile any previously imported DELIVERED inbound deliveries missing receipt_published_at
+            unacked_rows = list(self.db.execute(
+                _PREFIX + """
+                SELECT ?mid WHERE {
+                  ?d a campy:RemoteDelivery ;
+                     campy:message_id ?mid ;
+                     campy:direction "inbound" ;
+                     campy:delivery_state "DELIVERED" .
+                  FILTER NOT EXISTS { ?d campy:receipt_published_at ?rp }
+                }
+                """
+            ) or [])
+            for r in unacked_rows:
+                mid = str(r[0]).strip('"') if not isinstance(r, dict) else str(r["mid"])
+                rec = self.get_delivery(mid)
+                if rec and not rec.get("receipt_published_at"):
+                    await self._publish_delivery_receipt(rec)
 
-            ho = await self.bus.handoff_to({
-                "from_agent": str(env["from_agent"]),
-                "to_agent": local_to_agent,
-                "plan_id": plan_id,
-                "summary": str(env.get("summary") or ""),
-                "expected_action": env.get("expected_action"),
-                "idempotency_key": mid,
-            })
-            local_handoff_id = ho["handoff_id"]
-
-            rd_uri = self._upsert_node("RemoteDelivery", "message_id", {
-                "message_id": mid,
-                "handoff_id": local_handoff_id,
-                "plan_id": plan_id,
-                "direction": "inbound",
-                "from_installation": from_inst,
-                "to_installation": self.installation_id,
-                "from_global_agent": str(env.get("from_agent") or ""),
-                "to_global_agent": str(env.get("to_agent") or ""),
-                "transport_name": self.transport.name,
-                "external_ref": ext_ref,
-                "delivery_state": "DELIVERED",
-                "envelope_json": json.dumps(env, sort_keys=True),
-                "signature_b64": str(env.get("signature") or ""),
-                "signature_verified": True,
-                "attempts": 1,
-                "delivered_at": now,
-                "created_at": now,
-                "updated_at": now,
-            })
-            if local_handoff_id:
-                self.db.write_edge("DELIVERED_VIA", mint_uri("Handoff", local_handoff_id), rd_uri)
-
-            rec = self.get_delivery(mid)
-            if rec:
-                await self._publish_delivery_receipt(rec)
-            imported.append(mid)
-
-        # Also reconcile any previously imported DELIVERED inbound deliveries missing receipt_published_at
-        unacked_rows = list(self.db.execute(
-            _PREFIX + """
-            SELECT ?mid WHERE {
-              ?d a campy:RemoteDelivery ;
-                 campy:message_id ?mid ;
-                 campy:direction "inbound" ;
-                 campy:delivery_state "DELIVERED" .
-              FILTER NOT EXISTS { ?d campy:receipt_published_at ?rp }
-            }
-            """
-        ) or [])
-        for r in unacked_rows:
-            mid = str(r[0]).strip('"') if not isinstance(r, dict) else str(r["mid"])
-            rec = self.get_delivery(mid)
-            if rec and not rec.get("receipt_published_at"):
-                await self._publish_delivery_receipt(rec)
-
-        return {"imported": imported, "skipped_duplicates": skipped_duplicates, "rejected": rejected}
+            # Commit staged transport poll state ONLY after all durable Oxigraph writes succeeded
+            self.transport.commit_poll_state()
+            return {"imported": imported, "skipped_duplicates": skipped_duplicates, "rejected": rejected}
+        except Exception:
+            self.transport.discard_poll_state()
+            raise
+        finally:
+            if prev_auto is not None:
+                self.transport.auto_commit = prev_auto
 
     async def _publish_delivery_receipt(self, rec: dict[str, Any]) -> str:
         """Publish a signed daemon-level `delivery_receipt` (NEVER an agent ack!)."""
@@ -971,73 +1001,250 @@ class RemoteHandoffCoordinator:
         })
         return ref
 
-    async def poll_outbound_events(self) -> dict[str, Any]:
-        """Poll transport events for published outbound deliveries; idempotent by event_id."""
+    async def poll_outbound_events(self, *, unconditional: bool = False) -> dict[str, Any]:
+        """Poll transport events for published outbound deliveries; idempotent by event_id
+        with two-phase ETag commit after durable Oxigraph persistence."""
+        prev_auto = getattr(self.transport, "auto_commit", None)
+        if prev_auto is not None:
+            self.transport.auto_commit = False
+        try:
+            rows = list(self.db.execute(
+                _PREFIX + """
+                SELECT ?mid WHERE {
+                  ?d a campy:RemoteDelivery ;
+                     campy:message_id ?mid ;
+                     campy:direction "outbound" ;
+                     campy:external_ref ?ref .
+                }
+                """
+            ) or [])
+            processed: list[str] = []
+            skipped_replays: list[str] = []
+            rejected: list[dict[str, str]] = []
+
+            # Delivery state precedence so out-of-order events never downgrade ACKNOWLEDGED -> DELIVERED
+            state_rank = {"QUEUED": 1, "PUBLISHED": 2, "DELIVERED": 3, "ACKNOWLEDGED": 4, "CANCELLED": 5}
+
+            for r in rows:
+                mid = str(r[0]).strip('"') if not isinstance(r, dict) else str(r["mid"])
+                rec = self.get_delivery(mid)
+                if not rec or not rec.get("external_ref"):
+                    continue
+                events, _cursor = await self._poll_events_raw(str(rec["external_ref"]), unconditional=unconditional)
+                for ev in events:
+                    eid = str(ev.get("event_id") or "")
+                    src_inst = str(ev.get("source_installation") or "")
+                    etype = str(ev.get("event_type") or "")
+                    if not eid or not src_inst or ev.get("message_id") != mid:
+                        rejected.append({"event_id": eid, "reason": "malformed_or_mismatched_event"})
+                        continue
+                    if self.has_processed_event(eid):
+                        skipped_replays.append(eid)
+                        continue
+                    if src_inst != rec.get("to_installation") or not self._verify_from_installation(src_inst, ev):
+                        rejected.append({"event_id": eid, "reason": "untrusted_or_tampered_event"})
+                        continue
+
+                    now = self.clock()
+                    cur_state = str(rec.get("delivery_state") or "PUBLISHED")
+                    updates = dict(rec)
+                    if etype == "delivery_receipt":
+                        if state_rank.get("DELIVERED", 0) > state_rank.get(cur_state, 0):
+                            updates["delivery_state"] = "DELIVERED"
+                        updates["delivered_at"] = now
+                    elif etype == "delivery_failed":
+                        if cur_state not in ("ACKNOWLEDGED", "CANCELLED"):
+                            updates["delivery_state"] = "FAILED"
+                            updates["last_error"] = str(ev.get("reason") or "delivery_failed")[:240]
+                    elif etype in ("ack", "completion"):
+                        if state_rank.get("ACKNOWLEDGED", 0) > state_rank.get(cur_state, 0):
+                            updates["delivery_state"] = "ACKNOWLEDGED"
+                        updates["acknowledged_at"] = now
+                    elif etype == "cancel":
+                        updates["delivery_state"] = "CANCELLED"
+                    updates["updated_at"] = now
+                    self._upsert_node("RemoteDelivery", "message_id", updates)
+                    rec = self.get_delivery(mid) or updates
+                    self._record_event(
+                        event_id=eid,
+                        message_id=mid,
+                        event_type=etype,
+                        source_installation=src_inst,
+                        signature_verified=True,
+                        payload=ev,
+                    )
+                    processed.append(eid)
+
+            self.transport.commit_poll_state()
+            return {"processed": processed, "skipped_replays": skipped_replays, "rejected": rejected}
+        except Exception:
+            self.transport.discard_poll_state()
+            raise
+        finally:
+            if prev_auto is not None:
+                self.transport.auto_commit = prev_auto
+
+    # ------------------------------------------------------------------
+    # Phase 3: Bidirectional replies, cross-machine cancellation & auto-ack
+    # ------------------------------------------------------------------
+
+    async def queue_remote_reply(
+        self,
+        *,
+        original_message_id: str,
+        from_agent: str,
+        summary: str,
+        expected_action: str | None = None,
+        local_handoff_id: str = "",
+        requested_capability: str = "communication_only",
+    ) -> dict[str, Any]:
+        """Queue a cross-machine reply back to the sender of `original_message_id` on the shared plan."""
+        orig = self.get_delivery(original_message_id)
+        if orig is None or orig.get("direction") != "inbound":
+            raise HandoffBusError("delivery_not_found", f"No inbound RemoteDelivery {original_message_id!r}.")
+        return await self.queue_outbound_handoff(
+            handoff_id=local_handoff_id,
+            plan_id=str(orig.get("plan_id") or f"pln_{generate_ulid()}"),
+            from_agent=from_agent,
+            to_global_agent=str(orig["from_global_agent"]),
+            summary=summary,
+            expected_action=expected_action,
+            requested_capability=requested_capability,
+            reply_to=original_message_id,
+        )
+
+    async def cancel_outbound(self, message_id: str, *, reason: str = "cancelled_by_sender") -> dict[str, Any]:
+        """Cancel an outbound RemoteDelivery locally and publish a signed cancel event if already published."""
+        rec = self.get_delivery(message_id)
+        if rec is None or rec.get("direction") != "outbound":
+            raise HandoffBusError("delivery_not_found", f"No outbound RemoteDelivery {message_id!r}.")
+        now = self.clock()
+        if rec.get("external_ref"):
+            ev: dict[str, Any] = {
+                "schema_version": SCHEMA_VERSION,
+                "event_id": f"evt_{generate_ulid()}",
+                "event_type": "cancel",
+                "message_id": message_id,
+                "source_installation": self.installation_id,
+                "reason": reason,
+                "cancelled_at": _iso(now),
+            }
+            ev["signature"] = self.key_pair.sign_payload(ev)
+            await self.transport.publish_event(str(rec["external_ref"]), ev)
+        self._upsert_node("RemoteDelivery", "message_id", {
+            **rec,
+            "delivery_state": "CANCELLED",
+            "last_error": reason,
+            "updated_at": now,
+        })
+        return self.get_delivery(message_id) or {}
+
+    async def poll_inbound_cancellations(self, *, unconditional: bool = False) -> dict[str, Any]:
+        """Check active inbound deliveries for signed `cancel` events from the originating installation."""
+        prev_auto = getattr(self.transport, "auto_commit", None)
+        if prev_auto is not None:
+            self.transport.auto_commit = False
+        try:
+            rows = list(self.db.execute(
+                _PREFIX + """
+                SELECT ?mid WHERE {
+                  ?d a campy:RemoteDelivery ;
+                     campy:message_id ?mid ;
+                     campy:direction "inbound" ;
+                     campy:delivery_state "DELIVERED" ;
+                     campy:external_ref ?ref .
+                }
+                """
+            ) or [])
+            cancelled: list[str] = []
+            late_conflicts: list[str] = []
+            for r in rows:
+                mid = str(r[0]).strip('"') if not isinstance(r, dict) else str(r["mid"])
+                rec = self.get_delivery(mid)
+                if not rec or not rec.get("external_ref"):
+                    continue
+                events, _cursor = await self._poll_events_raw(str(rec["external_ref"]), unconditional=unconditional)
+                for ev in events:
+                    eid = str(ev.get("event_id") or "")
+                    if ev.get("event_type") != "cancel" or ev.get("message_id") != mid:
+                        continue
+                    if not eid or self.has_processed_event(eid):
+                        continue
+                    src = str(ev.get("source_installation") or "")
+                    if src != rec.get("from_installation") or not self._verify_from_installation(src, ev):
+                        continue
+
+                    hid = str(rec.get("handoff_id") or "")
+                    now = self.clock()
+                    ho = await self.bus.get_handoff(hid) if hid else None
+                    ho_status = (ho or {}).get("status")
+                    if ho_status in ("PENDING", "NEEDS_HUMAN"):
+                        await self.bus.human_cancel(hid)
+                        self._upsert_node("RemoteDelivery", "message_id", {
+                            **rec, "delivery_state": "CANCELLED", "last_error": "cancelled_by_sender", "updated_at": now,
+                        })
+                        cancelled.append(mid)
+                    elif ho_status == "DISPATCHED":
+                        from campy.brain.brainstem.handoff_dispatcher import handle_admin_call
+                        await handle_admin_call("handoff_admin.stop", {"handoff_id": hid}, self.db)
+                        self._upsert_node("RemoteDelivery", "message_id", {
+                            **rec, "delivery_state": "CANCELLED", "last_error": "stopped_by_remote_cancel", "updated_at": now,
+                        })
+                        cancelled.append(mid)
+                    elif ho_status == "COMPLETED":
+                        self._upsert_node("RemoteDelivery", "message_id", {
+                            **rec, "last_error": "late_cancel_after_completion", "updated_at": now,
+                        })
+                        late_conflicts.append(mid)
+                    self._record_event(
+                        event_id=eid, message_id=mid, event_type="cancel",
+                        source_installation=src, signature_verified=True, payload=ev,
+                    )
+            self.transport.commit_poll_state()
+            return {"cancelled": cancelled, "late_conflicts": late_conflicts}
+        except Exception:
+            self.transport.discard_poll_state()
+            raise
+        finally:
+            if prev_auto is not None:
+                self.transport.auto_commit = prev_auto
+
+    async def publish_completed_acks(self) -> dict[str, Any]:
+        """Auto-publish signed agent acks for inbound deliveries whose local Handoff is COMPLETED
+        and passes full session-verification checks."""
         rows = list(self.db.execute(
             _PREFIX + """
             SELECT ?mid WHERE {
               ?d a campy:RemoteDelivery ;
                  campy:message_id ?mid ;
-                 campy:direction "outbound" ;
-                 campy:external_ref ?ref .
+                 campy:direction "inbound" ;
+                 campy:delivery_state "DELIVERED" .
             }
             """
         ) or [])
-        processed: list[str] = []
-        skipped_replays: list[str] = []
-        rejected: list[dict[str, str]] = []
-
-        # Delivery state precedence so out-of-order events never downgrade ACKNOWLEDGED -> DELIVERED
-        state_rank = {"QUEUED": 1, "PUBLISHED": 2, "DELIVERED": 3, "ACKNOWLEDGED": 4, "CANCELLED": 5}
-
+        published: list[str] = []
+        deferred: list[dict[str, str]] = []
         for r in rows:
             mid = str(r[0]).strip('"') if not isinstance(r, dict) else str(r["mid"])
             rec = self.get_delivery(mid)
-            if not rec or not rec.get("external_ref"):
+            if not rec or not rec.get("handoff_id"):
                 continue
-            events, _cursor = await self.transport.poll_events(str(rec["external_ref"]))
-            for ev in events:
-                eid = str(ev.get("event_id") or "")
-                src_inst = str(ev.get("source_installation") or "")
-                etype = str(ev.get("event_type") or "")
-                if not eid or not src_inst or ev.get("message_id") != mid:
-                    rejected.append({"event_id": eid, "reason": "malformed_or_mismatched_event"})
-                    continue
-                if self.has_processed_event(eid):
-                    skipped_replays.append(eid)
-                    continue
-                if src_inst != rec.get("to_installation") or not self._verify_from_installation(src_inst, ev):
-                    rejected.append({"event_id": eid, "reason": "untrusted_or_tampered_event"})
-                    continue
-
-                now = self.clock()
-                cur_state = str(rec.get("delivery_state") or "PUBLISHED")
-                updates = dict(rec)
-                if etype == "delivery_receipt":
-                    if state_rank.get("DELIVERED", 0) > state_rank.get(cur_state, 0):
-                        updates["delivery_state"] = "DELIVERED"
-                    updates["delivered_at"] = now
-                elif etype == "delivery_failed":
-                    if cur_state not in ("ACKNOWLEDGED", "CANCELLED"):
-                        updates["delivery_state"] = "FAILED"
-                        updates["last_error"] = str(ev.get("reason") or "delivery_failed")[:240]
-                elif etype in ("ack", "completion"):
-                    if state_rank.get("ACKNOWLEDGED", 0) > state_rank.get(cur_state, 0):
-                        updates["delivery_state"] = "ACKNOWLEDGED"
-                    updates["acknowledged_at"] = now
-                elif etype == "cancel":
-                    updates["delivery_state"] = "CANCELLED"
-                updates["updated_at"] = now
-                self._upsert_node("RemoteDelivery", "message_id", updates)
-                rec = self.get_delivery(mid) or updates
-                self._record_event(
-                    event_id=eid,
+            hid = str(rec["handoff_id"])
+            ho = await self.bus.get_handoff(hid)
+            if not ho or ho.get("status") != "COMPLETED":
+                continue
+            attempts = await self.bus.gw.run("handoff_bus.get_attempts_for_handoff", {"handoff_id": hid}) or []
+            comp = [a for a in attempts if a.get("attempt_status") == "completed"]
+            if not comp:
+                continue
+            latest = sorted(comp, key=lambda a: (int(a.get("attempt_no") or 0), str(a.get("started_at") or "")))[-1]
+            try:
+                await self.publish_agent_ack(
                     message_id=mid,
-                    event_type=etype,
-                    source_installation=src_inst,
-                    signature_verified=True,
-                    payload=ev,
+                    agent_id=str(ho["to_agent"]),
+                    attempt_id=str(latest["attempt_id"]),
                 )
-                processed.append(eid)
-
-        return {"processed": processed, "skipped_replays": skipped_replays, "rejected": rejected}
+                published.append(mid)
+            except HandoffBusError as exc:
+                deferred.append({"message_id": mid, "code": exc.code, "reason": str(exc)})
+        return {"published": published, "deferred": deferred}
