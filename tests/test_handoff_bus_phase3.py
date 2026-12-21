@@ -1033,3 +1033,163 @@ async def test_board_stop_refuses_cancel_when_kill_unconfirmed(db, root, monkeyp
     live_after = await bus.gw.run("handoff_bus.list_live_processes", {}) or []
     assert not any(r.get("handoff_id") == hid for r in live_after)
 
+
+@pytest.mark.asyncio
+async def test_board_no_duplicate_rows_after_retry_and_completion(db, root):
+    """Phase 0A #3: retrying a failed handoff and completing it must produce exactly 1 row on the board."""
+    from campy.brain.thalamus.handoff_bus import HandoffBus
+    from web.routes.handoff_board import register_handoff_board_routes
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+
+    bus = HandoffBus(db)
+    db.write_node("Plan", {"plan_id": "plan-retry-dedup", "goal": "Retry dedup test", "status": "active"})
+    await bus.set_profile(agent_id="agent:retrier", runtime="claude", cwd=str(root))
+    ho = await bus.handoff_to({
+        "from_agent": "human:board",
+        "to_agent": "agent:retrier",
+        "plan_id": "plan-retry-dedup",
+        "summary": "Check retry cardinality",
+    })
+    hid = ho["handoff_id"]
+
+    # Attempt 1 fails and writes response_summary / outcome / completion_source / needs_human_reason
+    c1 = await bus.claim(hid, runtime="claude", session_id=None)
+    assert c1 is not None
+    await bus.end_attempt(
+        c1.lease_token,
+        attempt_status="exited_unreported",
+        handoff_status="NEEDS_HUMAN",
+        needs_human_reason="exited_unreported",
+        response_summary="Attempt 1 failure tail",
+        exit_code=1,
+        exit_class="exited_unreported",
+    )
+
+    # Human retries -> clears stale single-valued properties
+    await bus.human_retry(hid)
+
+    # Attempt 2 completes cleanly with new response_summary / outcome / completion_source
+    c2 = await bus.claim(hid, runtime="claude", session_id=None)
+    assert c2 is not None
+    await bus.complete_handoff({
+        "handoff_id": hid,
+        "lease_token": c2.lease_token,
+        "outcome": "done",
+        "summary": "Attempt 2 clean acknowledgment",
+    })
+
+    # Verify raw SPARQL query returns exactly 1 row
+    from datetime import timedelta
+    raw_rows = await bus.gw.run("handoff_bus.board_handoffs", {"since": bus.clock() - timedelta(hours=1)}) or []
+    matching_raw = [r for r in raw_rows if r.get("handoff_id") == hid]
+    assert len(matching_raw) == 1, f"Expected 1 row from board_handoffs, got {len(matching_raw)}: {matching_raw}"
+    assert matching_raw[0]["status"] == "COMPLETED"
+    assert matching_raw[0]["response_summary"] == "Attempt 2 clean acknowledgment"
+    assert matching_raw[0]["outcome"] == "done"
+
+    # Verify HTTP board endpoint also returns 1 card with both attempts in history
+    app = FastAPI()
+    register_handoff_board_routes(app, db, config={}, bind_host="127.0.0.1")
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1:7799") as client:
+        r = await client.get("/api/handoffs/board")
+        assert r.status_code == 200
+        plan = next(p for p in r.json()["plans"] if p["plan_id"] == "plan-retry-dedup")
+        cards = [h for h in plan["handoffs"] if h["handoff_id"] == hid]
+        assert len(cards) == 1
+        assert cards[0]["status"] == "COMPLETED"
+        assert len(cards[0]["attempts"]) == 2
+
+
+@pytest.mark.asyncio
+async def test_require_linked_session_blocks_next_handoff_and_rejects_failed_persist(db, root, tmp_path):
+    """Phase 0A #2: missing linked session marks relink_required, blocks subsequent handoffs,
+    and failed runs never persist replacement session UUIDs."""
+    from campy.brain.brainstem.handoff_dispatcher import (
+        DispatcherConfig, HandoffDispatcher, Spawned,
+    )
+    from campy.brain.thalamus.handoff_bus import HandoffBus
+
+    bus = HandoffBus(db)
+    db.write_node("Plan", {"plan_id": "plan-strict-link", "goal": "Strict identity test", "status": "active"})
+    await bus.set_profile(
+        agent_id="agent:strict-cord",
+        runtime="claude",
+        cwd=str(root),
+        require_linked_session=True,
+    )
+    await bus.bind_session(
+        agent_id="agent:strict-cord",
+        plan_id=None,
+        session_id="11111111-1111-1111-1111-111111111111",
+        app="claude-desktop",
+        runtime="claude",
+    )
+
+    class _FakeProcs:
+        def __init__(self):
+            self.spawns = 0
+        async def spawn(self, cmd, *, cwd, env, stdin_path, output_path):
+            self.spawns += 1
+            output_path.write_text('{"type":"system","session_id":"99999999-9999-9999-9999-999999999999"}\nNo conversation found with session ID: 11111111-1111-1111-1111-111111111111\n')
+            async def _wait():
+                return 1
+            return Spawned(pid=12345, pgid=12345, started_at="2026-12-21T00:00:00Z",
+                           wait=_wait, returncode=lambda: 1)
+        def is_alive(self, pid, started_at):
+            return False
+        async def kill_group(self, pgid, grace_seconds):
+            return True
+
+    procs = _FakeProcs()
+    disp = HandoffDispatcher(
+        db,
+        settings=DispatcherConfig(output_dir=tmp_path / "handoffs", notify=False, notify_approved=False),
+        procs=procs,
+    )
+
+    # 1. First handoff hits missing session
+    h1 = await bus.handoff_to({
+        "from_agent": "human:board",
+        "to_agent": "agent:strict-cord",
+        "plan_id": "plan-strict-link",
+        "summary": "First handoff to missing session",
+    })
+    await disp.tick()  # dispatches h1
+    assert procs.spawns == 1
+    await disp.tick()  # watchdog reaps dead process -> relink_required
+
+    h1_after = await bus.get_handoff(h1["handoff_id"])
+    assert h1_after["status"] == "NEEDS_HUMAN"
+    assert "relink_required" in (h1_after.get("needs_human_reason") or "")
+
+    prof = await bus.get_profile("agent:strict-cord")
+    assert prof["session_state"] == "relink_required"
+    # Replacement UUID from failed run must NOT have been persisted as active binding
+    assert await bus.session_binding("agent:strict-cord", "plan-strict-link") is None
+
+    # 2. Independent second handoff must be refused WITHOUT spawning a fresh session
+    h2 = await bus.handoff_to({
+        "from_agent": "human:board",
+        "to_agent": "agent:strict-cord",
+        "plan_id": "plan-strict-link",
+        "summary": "Second independent handoff while relink_required",
+    })
+    await disp.tick()
+    assert procs.spawns == 1, "Dispatcher must NOT spawn a fresh session while relink_required"
+    h2_after = await bus.get_handoff(h2["handoff_id"])
+    assert h2_after["status"] == "NEEDS_HUMAN"
+    assert h2_after.get("needs_human_reason") == "relink_required"
+
+    # 3. Explicit relink clears relink_required back to active
+    await bus.bind_session(
+        agent_id="agent:strict-cord",
+        plan_id=None,
+        session_id="22222222-2222-2222-2222-222222222222",
+        app="claude-desktop",
+        runtime="claude",
+    )
+    prof_relinked = await bus.get_profile("agent:strict-cord")
+    assert prof_relinked["session_state"] == "active"
+
+

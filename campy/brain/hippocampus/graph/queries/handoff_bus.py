@@ -149,6 +149,8 @@ _PROFILE_COLUMNS = """
               OPTIONAL { ?p campy:default_model ?default_model }
               OPTIONAL { ?p campy:role_summary ?role_summary }
               OPTIONAL { ?p campy:profile_source ?profile_source }
+              OPTIONAL { ?p campy:require_linked_session ?require_linked_session }
+              OPTIONAL { ?p campy:session_state ?session_state }
               OPTIONAL { ?p campy:updated_at ?updated_at }
 """
 
@@ -156,7 +158,7 @@ _PROFILE_COLUMNS = """
 _HUMAN_PROFILE_PREDICATES = (
     "campy:runtime, campy:cwd, campy:permission_mode, campy:allowed_tools_json, "
     "campy:max_rounds, campy:max_run_minutes, campy:default_model, "
-    "campy:profile_source, campy:updated_at"
+    "campy:require_linked_session, campy:profile_source, campy:updated_at"
 )
 
 HANDOFF_BUS_QUERIES = [
@@ -180,7 +182,8 @@ HANDOFF_BUS_QUERIES = [
         description="Handoff Bus: one agent's profile (runtime, cwd, flags, limits, role)",
         sparql="""
             SELECT ?agent_id ?runtime ?cwd ?permission_mode ?allowed_tools_json ?max_rounds
-                   ?max_run_minutes ?default_model ?role_summary ?profile_source ?updated_at ?worker_id
+                   ?max_run_minutes ?default_model ?role_summary ?profile_source
+                   ?require_linked_session ?session_state ?updated_at ?worker_id
             WHERE {
               ?p a campy:AgentProfile ; campy:agent_id ?agent_id .
 """ + _PROFILE_COLUMNS + """              OPTIONAL { ?p campy:PROFILE_OF ?w . ?w campy:worker_id ?worker_id }
@@ -196,7 +199,8 @@ HANDOFF_BUS_QUERIES = [
                p.permission_mode AS permission_mode, p.allowed_tools_json AS allowed_tools_json,
                p.max_rounds AS max_rounds, p.max_run_minutes AS max_run_minutes,
                p.default_model AS default_model, p.role_summary AS role_summary,
-               p.profile_source AS profile_source, p.updated_at AS updated_at,
+               p.profile_source AS profile_source, p.require_linked_session AS require_linked_session,
+               p.session_state AS session_state, p.updated_at AS updated_at,
                w.worker_id AS worker_id
         ORDER BY p.agent_id
         """,
@@ -205,7 +209,8 @@ HANDOFF_BUS_QUERIES = [
         description="Handoff Bus: list all registered agent profiles for the Live Handoff Board",
         sparql="""
             SELECT ?agent_id ?runtime ?cwd ?permission_mode ?allowed_tools_json ?max_rounds
-                   ?max_run_minutes ?default_model ?role_summary ?profile_source ?updated_at ?worker_id
+                   ?max_run_minutes ?default_model ?role_summary ?profile_source
+                   ?require_linked_session ?session_state ?updated_at ?worker_id
             WHERE {
               ?p a campy:AgentProfile ; campy:agent_id ?agent_id .
 """ + _PROFILE_COLUMNS + """              OPTIONAL { ?p campy:PROFILE_OF ?w . ?w campy:worker_id ?worker_id }
@@ -242,6 +247,7 @@ HANDOFF_BUS_QUERIES = [
         """,
         params=("p", "w", "agent_id", "runtime", "cwd", "permission_mode", "allowed_tools_json",
                 "max_rounds", "max_run_minutes", "default_model", "now"),
+        optional_params=("require_linked_session",),
         mutating=True,
         description=("Handoff Bus: human CLI writes an agent's runtime, cwd, flags and limits "
                      "(replaces them; role_summary is kept), linked to its B323 AgentWorker"),
@@ -254,6 +260,7 @@ HANDOFF_BUS_QUERIES = [
                  campy:allowed_tools_json ?allowed_tools_json ;
                  campy:max_rounds ?max_rounds ; campy:max_run_minutes ?max_run_minutes ;
                  campy:default_model ?default_model ;
+                 campy:require_linked_session ?require_linked_session ;
                  campy:profile_source "human_cli" ; campy:updated_at ?now ;
                  campy:PROFILE_OF ?w .
               ?w a campy:AgentWorker ; campy:worker_id ?agent_id .
@@ -263,6 +270,29 @@ HANDOFF_BUS_QUERIES = [
                 ?p ?human_pred ?old_value .
                 FILTER(?human_pred IN (""" + _HUMAN_PROFILE_PREDICATES + """))
               }
+            }
+        """,
+    ),
+    NamedQuery(
+        name="handoff_bus.set_profile_session_state",
+        cypher="""
+        MATCH (p:AgentProfile {agent_id: $agent_id})
+        SET p.session_state = $session_state, p.updated_at = $now
+        """,
+        params=("agent_id", "session_state", "now"),
+        mutating=True,
+        description="Handoff Bus: set AgentProfile.session_state ('active' or 'relink_required')",
+        sparql="""
+            DELETE {
+              ?p campy:session_state ?old_ss ; campy:updated_at ?old_up .
+            }
+            INSERT {
+              ?p campy:session_state ?session_state ; campy:updated_at ?now .
+            }
+            WHERE {
+              ?p a campy:AgentProfile ; campy:agent_id ?agent_id .
+              OPTIONAL { ?p campy:session_state ?old_ss }
+              OPTIONAL { ?p campy:updated_at ?old_up }
             }
         """,
     ),
@@ -817,9 +847,12 @@ HANDOFF_BUS_QUERIES = [
                      "its handoff to PENDING (optionally not before dispatch_after) or NEEDS_HUMAN"),
         sparql="""
             DELETE {
-              ?a campy:status "running" .
+              ?a campy:status "running" ; campy:ended_at ?old_a_ended ;
+                 campy:exit_code ?old_a_ec ; campy:exit_class ?old_a_ecl ;
+                 campy:session_id_out ?old_a_so .
               ?h campy:status "DISPATCHED" ; campy:needs_human_reason ?old_reason ;
-                 campy:dispatch_after ?old_after .
+                 campy:outcome ?old_outcome ; campy:response_summary ?old_rs ;
+                 campy:completion_source ?old_cs ; campy:dispatch_after ?old_after .
             }
             INSERT {
               ?a campy:status ?attempt_status ; campy:ended_at ?now ;
@@ -833,7 +866,14 @@ HANDOFF_BUS_QUERIES = [
               ?a a campy:HandoffAttempt ; campy:lease_token ?lease_token ; campy:status "running" ;
                  campy:ATTEMPT_OF ?h .
               ?h campy:status "DISPATCHED" .
+              OPTIONAL { ?a campy:ended_at ?old_a_ended }
+              OPTIONAL { ?a campy:exit_code ?old_a_ec }
+              OPTIONAL { ?a campy:exit_class ?old_a_ecl }
+              OPTIONAL { ?a campy:session_id_out ?old_a_so }
               OPTIONAL { ?h campy:needs_human_reason ?old_reason }
+              OPTIONAL { ?h campy:outcome ?old_outcome }
+              OPTIONAL { ?h campy:response_summary ?old_rs }
+              OPTIONAL { ?h campy:completion_source ?old_cs }
               OPTIONAL { ?h campy:dispatch_after ?old_after }
             }
         """,
@@ -858,8 +898,13 @@ HANDOFF_BUS_QUERIES = [
                      "forced or over budget; writes the follow-up handoff only when allowed"),
         sparql="""
             DELETE {
-              ?a campy:status "running" .
-              ?h campy:status "DISPATCHED" .
+              ?a campy:status "running" ; campy:ended_at ?old_a_ended ;
+                 campy:completion_hash ?old_a_ch .
+              ?h campy:status "DISPATCHED" ; campy:needs_human_reason ?old_reason ;
+                 campy:outcome ?old_outcome ; campy:response_summary ?old_rs ;
+                 campy:response_refs_json ?old_refs ; campy:reviewed_commit ?old_rc ;
+                 campy:verdict_basis_current ?old_vbc ; campy:completion_source ?old_cs ;
+                 campy:completed_at ?old_ca ; campy:follow_up_handoff_id ?old_fu .
             }
             INSERT {
               ?a campy:status "completed" ; campy:ended_at ?now ; campy:completion_hash ?completion_hash .
@@ -891,6 +936,17 @@ HANDOFF_BUS_QUERIES = [
               ?a a campy:HandoffAttempt ; campy:lease_token ?lease_token ; campy:status "running" ;
                  campy:ATTEMPT_OF ?h .
               ?h campy:status "DISPATCHED" ; campy:handoff_id ?handoff_id ; campy:plan_id ?plan_id .
+              OPTIONAL { ?a campy:ended_at ?old_a_ended }
+              OPTIONAL { ?a campy:completion_hash ?old_a_ch }
+              OPTIONAL { ?h campy:needs_human_reason ?old_reason }
+              OPTIONAL { ?h campy:outcome ?old_outcome }
+              OPTIONAL { ?h campy:response_summary ?old_rs }
+              OPTIONAL { ?h campy:response_refs_json ?old_refs }
+              OPTIONAL { ?h campy:reviewed_commit ?old_rc }
+              OPTIONAL { ?h campy:verdict_basis_current ?old_vbc }
+              OPTIONAL { ?h campy:completion_source ?old_cs }
+              OPTIONAL { ?h campy:completed_at ?old_ca }
+              OPTIONAL { ?h campy:follow_up_handoff_id ?old_fu }
               OPTIONAL { ?h campy:HANDOFF_FOR_PLAN ?plan_node }
 """ + _ROUNDS_SUBQUERY + """
               BIND(?wants_follow_up && COALESCE(?rounds_so_far, 0) >= ?round_limit AS ?over_budget)
@@ -923,7 +979,10 @@ HANDOFF_BUS_QUERIES = [
             DELETE {
               ?h campy:status "NEEDS_HUMAN" ; campy:needs_human_reason ?old_reason ;
                  campy:pending_since ?old_since ; campy:notified_at ?old_notified ;
-                 campy:dispatch_after ?old_after .
+                 campy:dispatch_after ?old_after ; campy:outcome ?old_outcome ;
+                 campy:response_summary ?old_rs ; campy:response_refs_json ?old_refs ;
+                 campy:reviewed_commit ?old_rc ; campy:verdict_basis_current ?old_vbc ;
+                 campy:completion_source ?old_cs ; campy:completed_at ?old_ca .
             }
             INSERT { ?h campy:status "PENDING" ; campy:pending_since ?now }
             WHERE {
@@ -932,6 +991,13 @@ HANDOFF_BUS_QUERIES = [
               OPTIONAL { ?h campy:pending_since ?old_since }
               OPTIONAL { ?h campy:notified_at ?old_notified }
               OPTIONAL { ?h campy:dispatch_after ?old_after }
+              OPTIONAL { ?h campy:outcome ?old_outcome }
+              OPTIONAL { ?h campy:response_summary ?old_rs }
+              OPTIONAL { ?h campy:response_refs_json ?old_refs }
+              OPTIONAL { ?h campy:reviewed_commit ?old_rc }
+              OPTIONAL { ?h campy:verdict_basis_current ?old_vbc }
+              OPTIONAL { ?h campy:completion_source ?old_cs }
+              OPTIONAL { ?h campy:completed_at ?old_ca }
             }
         """,
     ),
@@ -945,10 +1011,15 @@ HANDOFF_BUS_QUERIES = [
         mutating=True,
         description="Handoff Bus §4: a human cancels a PENDING or NEEDS_HUMAN handoff",
         sparql="""
-            DELETE { ?h campy:status ?old_status }
+            DELETE {
+              ?h campy:status ?old_status ; campy:completion_source ?old_cs ;
+                 campy:completed_at ?old_ca .
+            }
             INSERT { ?h campy:status "CANCELLED" ; campy:completion_source "human" ; campy:completed_at ?now }
             WHERE {
               ?h a campy:Handoff ; campy:handoff_id ?handoff_id ; campy:status ?old_status .
+              OPTIONAL { ?h campy:completion_source ?old_cs }
+              OPTIONAL { ?h campy:completed_at ?old_ca }
               FILTER(?old_status IN ("PENDING", "NEEDS_HUMAN"))
             }
         """,

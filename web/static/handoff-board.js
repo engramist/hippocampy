@@ -521,6 +521,8 @@ function openProfileForm(prefill) {
   renderRepoSelect(preferredRepo);
   const boundSid = (prefill && prefill.active_session && prefill.active_session.session_id) || '';
   loadSessionOptions(rt, preferredRepo, boundSid);
+  const reqChk = document.getElementById('pf-require-linked');
+  if (reqChk) reqChk.checked = Boolean(prefill && prefill.require_linked_session);
   let toolsText = '';
   if (prefill && prefill.allowed_tools_json) {
     try { toolsText = JSON.parse(prefill.allowed_tools_json).join(', '); } catch (_) { toolsText = ''; }
@@ -586,8 +588,13 @@ function renderProfiles(data) {
     editBtn.addEventListener('click', () => openProfileForm(p));
 
     const sess = p.active_session;
+    const needsRelink = p.session_state === 'relink_required';
     let bindingNode;
-    if (sess && sess.session_id) {
+    if (needsRelink) {
+      bindingNode = el('div', { class: 'binding-row unlinked' },
+        el('span', { class: 'dot unlinked', 'aria-hidden': 'true' }),
+        el('span', { class: 'binding-text', text: 'Relink required — linked session went missing; click Edit to relink before dispatching' }));
+    } else if (sess && sess.session_id) {
       const shortId = String(sess.session_id).slice(0, 8);
       const label = sess.title
         ? `Linked to: "${sess.title}" (${shortId})`
@@ -606,7 +613,9 @@ function renderProfiles(data) {
         el('div', { class: 'row' },
           el('span', { class: 'profile-name', text: p.agent_id }),
           el('span', { class: 'badge', text: meta.label }),
-          meta.mode ? el('span', { class: `mode-pill ${meta.modeCls}`, text: meta.mode }) : null),
+          meta.mode ? el('span', { class: `mode-pill ${meta.modeCls}`, text: meta.mode }) : null,
+          needsRelink ? el('span', { class: 'badge NEEDS_HUMAN', text: 'Relink Required' }) : null,
+          p.require_linked_session ? el('span', { class: 'badge', text: 'Exact Session' }) : null),
         el('div', { class: 'card-actions' }, copyBtn, editBtn)),
       bindingNode,
       el('div', { class: 'profile-meta', text: p.cwd || '—' }),
@@ -738,6 +747,7 @@ document.getElementById('profile-form').addEventListener('submit', async (e) => 
     permission_mode: permRadio ? permRadio.value : '',
     cwd,
     session_id: sessionId,
+    require_linked_session: Boolean(document.getElementById('pf-require-linked') && document.getElementById('pf-require-linked').checked),
     allowed_tools: document.getElementById('pf-tools').value.trim(),
     max_rounds: document.getElementById('pf-rounds').value,
     max_run_minutes: document.getElementById('pf-minutes').value,

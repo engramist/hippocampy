@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Campy · Handoff Board</title>
-<link rel="stylesheet" href="/static/handoff-board.css?v=20261221a">
+<link rel="stylesheet" href="/static/handoff-board.css?v=20261221b">
 </head>
 <body>
 <header class="topbar">
@@ -121,6 +121,10 @@
                autocorrect="off" autocapitalize="none" spellcheck="false"
                aria-label="Manual session ID">
         <span id="pf-session-help" class="hint">Pick an existing Claude Code or Codex chat so you know exactly which thread this profile talks to.</span>
+        <label class="checkbox-row" for="pf-require-linked">
+          <input id="pf-require-linked" name="require_linked_session" type="checkbox">
+          <span>Require exact linked session (block handoffs instead of starting a fresh chat if the session goes missing)</span>
+        </label>
       </div>
 
       <fieldset class="choice-group">
@@ -211,6 +215,6 @@
   <main id="plans" class="plans-stack"></main>
 </div>
 
-<script src="/static/handoff-board.js?v=20261221a"></script>
+<script src="/static/handoff-board.js?v=20261221b"></script>
 </body>
 </html>
