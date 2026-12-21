@@ -488,6 +488,9 @@ EDGE_REIFICATION: dict[str, EdgeReification] = {
     "FACT_REQUIRES": "occurrence",
     "FACT_REUSES": "occurrence",
     "FACT_WRITES": "occurrence",
+    # Cross-Machine Handoffs Phase 1: plain structural edges (properties live on nodes).
+    "DELIVERED_VIA": "plain",
+    "HOSTED_ON": "plain",
 }
 
 

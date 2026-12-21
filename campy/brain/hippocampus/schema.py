@@ -1437,6 +1437,7 @@ NODE_TABLES = {
         require_linked_session BOOLEAN,
         session_state        STRING,
         runtime_bin          STRING,
+        remote_exposed       BOOLEAN,
         updated_at           TIMESTAMP,
         PRIMARY KEY (agent_id)
     """,
@@ -1537,6 +1538,75 @@ NODE_TABLES = {
         ended_at             TIMESTAMP,
         process_ended_at     TIMESTAMP,
         PRIMARY KEY (attempt_id)
+    """,
+
+    # Cross-Machine Handoffs Phase 1 (Principle 2: graph-backed durable state, zero shadow stores).
+    "Installation": """
+        installation_id         STRING,
+        display_name            STRING,
+        public_key_pem          STRING,
+        key_fingerprint         STRING,
+        previous_public_key_pem STRING,
+        trusted                 BOOLEAN,
+        is_local                BOOLEAN,
+        outbound_policy         STRING,
+        transport_name          STRING,
+        revoked_at              TIMESTAMP,
+        last_seen_at            TIMESTAMP,
+        updated_at              TIMESTAMP,
+        PRIMARY KEY (installation_id)
+    """,
+
+    "RemoteAgent": """
+        global_agent_id      STRING,
+        installation_id      STRING,
+        agent_id             STRING,
+        display_name         STRING,
+        runtime              STRING,
+        delivery_mode        STRING,
+        capabilities_json    STRING,
+        availability         STRING,
+        last_seen_at         TIMESTAMP,
+        updated_at           TIMESTAMP,
+        PRIMARY KEY (global_agent_id)
+    """,
+
+    "RemoteDelivery": """
+        message_id           STRING,
+        handoff_id           STRING,
+        plan_id              STRING,
+        direction            STRING,
+        from_installation    STRING,
+        to_installation      STRING,
+        from_global_agent    STRING,
+        to_global_agent      STRING,
+        transport_name       STRING,
+        external_ref         STRING,
+        delivery_state       STRING,
+        envelope_json        STRING,
+        signature_b64        STRING,
+        signature_verified   BOOLEAN,
+        attempts             INT64,
+        next_retry_at        TIMESTAMP,
+        published_at         TIMESTAMP,
+        delivered_at         TIMESTAMP,
+        receipt_published_at TIMESTAMP,
+        acknowledged_at      TIMESTAMP,
+        last_error           STRING,
+        created_at           TIMESTAMP,
+        updated_at           TIMESTAMP,
+        PRIMARY KEY (message_id)
+    """,
+
+    "RemoteEvent": """
+        event_id             STRING,
+        message_id           STRING,
+        event_type           STRING,
+        source_installation  STRING,
+        signature_verified   BOOLEAN,
+        payload_json         STRING,
+        processed_at         TIMESTAMP,
+        PRIMARY KEY (event_id)
     """,
 
     # B317 — projected capability-graph facts (external platform's
@@ -1867,6 +1937,9 @@ REL_TABLES = [
     "CREATE REL TABLE IF NOT EXISTS PROFILE_OF (FROM AgentProfile TO AgentWorker)",
     "CREATE REL TABLE IF NOT EXISTS BOUND_TO (FROM AgentSession TO AgentProfile)",
     "CREATE REL TABLE IF NOT EXISTS EMITTED_IN (FROM Handoff TO Session)",
+    # Cross-Machine Handoffs Phase 1: graph-backed transport & installation topology.
+    "CREATE REL TABLE IF NOT EXISTS DELIVERED_VIA (FROM Handoff TO RemoteDelivery)",
+    "CREATE REL TABLE IF NOT EXISTS HOSTED_ON (FROM RemoteAgent TO Installation)",
     # #610 (B582): newer automated Observation candidate contradicting a human-certified Observation.
     # Plain edge: status ("pending_review" | "resolved_*") lives on the candidate Observation.
     "CREATE REL TABLE IF NOT EXISTS CONFLICTS_WITH (FROM Observation TO Observation)",
@@ -2271,10 +2344,11 @@ SCHEMA_MIGRATIONS: list[tuple[str, str, str]] = [
     # Kanban Handoff Board Phase 2: domain tag and recommended skills list on Plan cards.
     ("Plan", "domain", "STRING"),
     ("Plan", "skills_json", "STRING"),
-    # Handoff Bus Phase 0A/0B: persistent identity protection + explicit runtime binary.
+    # Handoff Bus Phase 0A/0B/1: persistent identity protection + runtime_bin + remote_exposed.
     ("AgentProfile", "require_linked_session", "BOOLEAN"),
     ("AgentProfile", "session_state", "STRING"),
     ("AgentProfile", "runtime_bin", "STRING"),
+    ("AgentProfile", "remote_exposed", "BOOLEAN"),
 ]
 
 # Alias for backwards compatibility with module-level references
