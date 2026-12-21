@@ -346,12 +346,14 @@ function runtimeLabel(rt) {
 
 const PERM_OPTIONS = {
   claude: [
-    ['acceptEdits', 'Can edit files (recommended)', 'Runs tools & edits files in the chosen repo'],
+    ['acceptEdits', 'Workspace Write (recommended)', 'Runs tools & edits files in the chosen repo'],
+    ['communication_only', 'Communication Only', 'Receive, acknowledge & pass handoffs via Campy MCP only (all built-in tools disabled)'],
     ['plan', 'Read-only / Plan mode', 'Reviews code & plans without modifying files'],
   ],
   codex: [
-    ['workspace-write', 'Workspace write (recommended)', 'Edits files inside the chosen repo sandbox'],
-    ['read-only', 'Read-only', 'Inspects code & reviews without modifying files'],
+    ['workspace-write', 'Workspace Write (recommended)', 'Edits files inside the chosen repo sandbox'],
+    ['communication_only', 'Communication Only', 'Receive, acknowledge & pass handoffs via Campy MCP in read-only sandbox'],
+    ['read-only', 'Read-only Review', 'Inspects code & reviews without modifying files'],
   ],
   antigravity: [
     ['workspace-write', 'Can edit files (recommended)', 'Works in the chosen repo when picking up handoffs'],
@@ -536,6 +538,8 @@ function openProfileForm(prefill) {
       ? prefill.max_run_minutes
       : DEFAULT_TURBO_MINUTES;
   document.getElementById('pf-model').value = (prefill && prefill.default_model) || '';
+  const binEl = document.getElementById('pf-runtime-bin');
+  if (binEl) binEl.value = (prefill && prefill.runtime_bin) || '';
   document.getElementById('pf-name').focus();
 }
 
@@ -623,7 +627,8 @@ function renderProfiles(data) {
         kv('access', p.permission_mode),
         kv('rounds', p.max_rounds),
         kv('timeout', p.max_run_minutes === 0 ? 'unlimited' : (p.max_run_minutes ? `${p.max_run_minutes}m` : null)),
-        kv('model', p.default_model))));
+        kv('model', p.default_model),
+        kv('bin', p.runtime_bin))));
   }
 }
 
@@ -752,6 +757,7 @@ document.getElementById('profile-form').addEventListener('submit', async (e) => 
     max_rounds: document.getElementById('pf-rounds').value,
     max_run_minutes: document.getElementById('pf-minutes').value,
     default_model: document.getElementById('pf-model').value.trim(),
+    runtime_bin: (document.getElementById('pf-runtime-bin') && document.getElementById('pf-runtime-bin').value.trim()) || '',
   };
   const saveBtn = document.getElementById('pf-save');
   saveBtn.disabled = true;

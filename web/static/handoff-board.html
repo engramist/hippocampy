@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Campy · Handoff Board</title>
-<link rel="stylesheet" href="/static/handoff-board.css?v=20261221b">
+<link rel="stylesheet" href="/static/handoff-board.css?v=20261221c">
 </head>
 <body>
 <header class="topbar">
@@ -155,6 +155,12 @@
             <input id="pf-model" name="default_model" type="text" placeholder="Use CLI default"
                    autocorrect="off" autocapitalize="none" spellcheck="false">
           </div>
+          <div class="field field-wide">
+            <label for="pf-runtime-bin">Runtime binary path (optional)</label>
+            <input id="pf-runtime-bin" name="runtime_bin" type="text" placeholder="Auto-detect from PATH (e.g. /Applications/Codex.app/.../codex)"
+                   autocorrect="off" autocapitalize="none" spellcheck="false">
+            <span class="hint">Override which CLI executable launches this profile (useful when multiple Codex/Claude versions are installed).</span>
+          </div>
         </div>
       </details>
 
@@ -215,6 +221,6 @@
   <main id="plans" class="plans-stack"></main>
 </div>
 
-<script src="/static/handoff-board.js?v=20261221b"></script>
+<script src="/static/handoff-board.js?v=20261221c"></script>
 </body>
 </html>

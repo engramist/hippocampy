@@ -151,6 +151,7 @@ _PROFILE_COLUMNS = """
               OPTIONAL { ?p campy:profile_source ?profile_source }
               OPTIONAL { ?p campy:require_linked_session ?require_linked_session }
               OPTIONAL { ?p campy:session_state ?session_state }
+              OPTIONAL { ?p campy:runtime_bin ?runtime_bin }
               OPTIONAL { ?p campy:updated_at ?updated_at }
 """
 
@@ -158,7 +159,7 @@ _PROFILE_COLUMNS = """
 _HUMAN_PROFILE_PREDICATES = (
     "campy:runtime, campy:cwd, campy:permission_mode, campy:allowed_tools_json, "
     "campy:max_rounds, campy:max_run_minutes, campy:default_model, "
-    "campy:require_linked_session, campy:profile_source, campy:updated_at"
+    "campy:require_linked_session, campy:runtime_bin, campy:profile_source, campy:updated_at"
 )
 
 HANDOFF_BUS_QUERIES = [
@@ -183,7 +184,7 @@ HANDOFF_BUS_QUERIES = [
         sparql="""
             SELECT ?agent_id ?runtime ?cwd ?permission_mode ?allowed_tools_json ?max_rounds
                    ?max_run_minutes ?default_model ?role_summary ?profile_source
-                   ?require_linked_session ?session_state ?updated_at ?worker_id
+                   ?require_linked_session ?session_state ?runtime_bin ?updated_at ?worker_id
             WHERE {
               ?p a campy:AgentProfile ; campy:agent_id ?agent_id .
 """ + _PROFILE_COLUMNS + """              OPTIONAL { ?p campy:PROFILE_OF ?w . ?w campy:worker_id ?worker_id }
@@ -200,7 +201,7 @@ HANDOFF_BUS_QUERIES = [
                p.max_rounds AS max_rounds, p.max_run_minutes AS max_run_minutes,
                p.default_model AS default_model, p.role_summary AS role_summary,
                p.profile_source AS profile_source, p.require_linked_session AS require_linked_session,
-               p.session_state AS session_state, p.updated_at AS updated_at,
+               p.session_state AS session_state, p.runtime_bin AS runtime_bin, p.updated_at AS updated_at,
                w.worker_id AS worker_id
         ORDER BY p.agent_id
         """,
@@ -210,7 +211,7 @@ HANDOFF_BUS_QUERIES = [
         sparql="""
             SELECT ?agent_id ?runtime ?cwd ?permission_mode ?allowed_tools_json ?max_rounds
                    ?max_run_minutes ?default_model ?role_summary ?profile_source
-                   ?require_linked_session ?session_state ?updated_at ?worker_id
+                   ?require_linked_session ?session_state ?runtime_bin ?updated_at ?worker_id
             WHERE {
               ?p a campy:AgentProfile ; campy:agent_id ?agent_id .
 """ + _PROFILE_COLUMNS + """              OPTIONAL { ?p campy:PROFILE_OF ?w . ?w campy:worker_id ?worker_id }
@@ -247,7 +248,7 @@ HANDOFF_BUS_QUERIES = [
         """,
         params=("p", "w", "agent_id", "runtime", "cwd", "permission_mode", "allowed_tools_json",
                 "max_rounds", "max_run_minutes", "default_model", "now"),
-        optional_params=("require_linked_session",),
+        optional_params=("require_linked_session", "runtime_bin"),
         mutating=True,
         description=("Handoff Bus: human CLI writes an agent's runtime, cwd, flags and limits "
                      "(replaces them; role_summary is kept), linked to its B323 AgentWorker"),
@@ -261,6 +262,7 @@ HANDOFF_BUS_QUERIES = [
                  campy:max_rounds ?max_rounds ; campy:max_run_minutes ?max_run_minutes ;
                  campy:default_model ?default_model ;
                  campy:require_linked_session ?require_linked_session ;
+                 campy:runtime_bin ?runtime_bin ;
                  campy:profile_source "human_cli" ; campy:updated_at ?now ;
                  campy:PROFILE_OF ?w .
               ?w a campy:AgentWorker ; campy:worker_id ?agent_id .

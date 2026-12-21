@@ -80,8 +80,16 @@ PERMANENT_PATTERNS: tuple[str, ...] = (
     "unrecognized", "command not found", "no such file or directory",
 )
 
-EXIT_CLASSES = ("completed", "exited_unreported", "failed_session_missing", "failed_transient",
-                "failed_permanent")
+# Phase 0B (#6): remote compaction / payload size errors (e.g. older Codex CLI 0.147.0
+# exceeding 64 MiB request limit) reported separately from missing-session or transient errors.
+COMPACTION_PATTERNS: tuple[str, ...] = (
+    "error running remote compact task",
+    "decompressed request body exceeds",
+    "request body exceeds",
+)
+
+EXIT_CLASSES = ("completed", "exited_unreported", "failed_session_missing", "failed_compaction",
+                "failed_transient", "failed_permanent")
 
 _UNREPORTED_REASON = "exited_unreported"
 
@@ -239,16 +247,31 @@ class ClaudeAdapter:
     runtime: str = "claude"
 
     def command(self, profile: dict, session_id: str | None, prompt: str | None) -> list[str]:
-        cmd = [self.bin, "-p", "--output-format", "json"]
+        binary = (profile.get("runtime_bin") or "").strip() or self.bin
+        cmd = [binary, "-p", "--output-format", "json"]
         if session_id:
             cmd += ["--resume", session_id]
         if profile.get("default_model"):
             cmd += ["--model", str(profile["default_model"])]
-        if profile.get("permission_mode"):
-            cmd += ["--permission-mode", str(profile["permission_mode"])]
-        tools = _allowed_tools(profile)
-        if tools:
-            cmd += ["--allowedTools", *tools]
+        mode = (profile.get("permission_mode") or "").strip()
+        if mode == "communication_only":
+            # Phase 0B (#5): disable all built-in workspace/shell tools; pre-approve only
+            # Campy's Handoff Bus MCP communication tools.
+            cmd += [
+                "--permission-mode", "default",
+                "--tools", "",
+                "--allowedTools",
+                "mcp__campy__complete_handoff",
+                "mcp__campy__handoff_status",
+                "mcp__campy__handoff_to",
+                "mcp__campy__register_agent",
+            ]
+        else:
+            if mode:
+                cmd += ["--permission-mode", mode]
+            tools = _allowed_tools(profile)
+            if tools:
+                cmd += ["--allowedTools", *tools]
         cmd.append("--")
         if prompt is not None:
             cmd.append(prompt)
@@ -276,13 +299,17 @@ class CodexAdapter:
     runtime: str = "codex"
 
     def command(self, profile: dict, session_id: str | None, prompt: str | None) -> list[str]:
-        cmd = [self.bin, "exec", "--json"]
+        binary = (profile.get("runtime_bin") or "").strip() or self.bin
+        cmd = [binary, "exec", "--json"]
         # Headless codex exec uses approval_policy=never; explicitly approve Campy's
         # Handoff Bus MCP tools so Codex can call complete_handoff / handoff_status.
         for tool in ("handoff_status", "complete_handoff", "handoff_to", "register_agent"):
             cmd += ["-c", f'mcp_servers.campy.tools.{tool}.approval_mode="approve"']
-        if profile.get("permission_mode"):
-            cmd += ["--sandbox", str(profile["permission_mode"])]
+        mode = (profile.get("permission_mode") or "").strip()
+        if mode == "communication_only":
+            cmd += ["--sandbox", "read-only"]
+        elif mode:
+            cmd += ["--sandbox", mode]
         if profile.get("default_model"):
             cmd += ["--model", str(profile["default_model"])]
         if session_id:
@@ -315,6 +342,53 @@ def default_adapters(cfg: DispatcherConfig) -> dict[str, RuntimeAdapter]:
     return {"claude": ClaudeAdapter(_bin("claude")), "codex": CodexAdapter(_bin("codex"))}
 
 
+def discover_runtime_binaries(runtime: str, *, path: str = DEFAULT_PATH) -> list[dict[str, str | None]]:
+    """Discover installed CLI executables for `runtime` ('claude' or 'codex') with version strings."""
+    import subprocess
+    if runtime not in ("claude", "codex"):
+        return []
+    candidates: list[str] = []
+    # Check standard PATH dirs + macOS bundled app locations (e.g. ChatGPT/Codex desktop bundles)
+    search_dirs = [d for d in (path or DEFAULT_PATH).split(os.pathsep) if d]
+    home = os.path.expanduser("~")
+    search_dirs += [
+        os.path.join(home, ".local", "bin"),
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+    ]
+    for d in search_dirs:
+        p = os.path.join(d, runtime)
+        if os.path.isfile(p) and os.access(p, os.X_OK):
+            candidates.append(p)
+    if runtime == "codex":
+        for app_bin in (
+            "/Applications/Codex.app/Contents/Resources/codex",
+            "/Applications/ChatGPT.app/Contents/Resources/codex",
+            os.path.join(home, "Applications/Codex.app/Contents/Resources/codex"),
+        ):
+            if os.path.isfile(app_bin) and os.access(app_bin, os.X_OK):
+                candidates.append(app_bin)
+    seen: set[str] = set()
+    out: list[dict[str, str | None]] = []
+    for p in candidates:
+        real = os.path.realpath(p)
+        if real in seen:
+            continue
+        seen.add(real)
+        ver: str | None = None
+        try:
+            res = subprocess.run(
+                [p, "--version"],
+                capture_output=True, text=True, timeout=5,
+                env={"PATH": path or DEFAULT_PATH, "HOME": home},
+            )
+            ver = _last_line((res.stdout or res.stderr or "").strip(), 80) or None
+        except (OSError, subprocess.SubprocessError):
+            ver = None
+        out.append({"path": p, "real_path": real, "version": ver})
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Exit classification (§6.3)
 # ---------------------------------------------------------------------------
@@ -329,6 +403,8 @@ def classify_exit(*, completed: bool, returncode: int | None, output_tail: str, 
     lowered = tail.lower()
     if resumed and any(p.lower() in lowered for p in session_missing_patterns):
         return "failed_session_missing"
+    if any(p in lowered for p in COMPACTION_PATTERNS):
+        return "failed_compaction"
     if returncode == 0 or returncode is None and not lowered.strip():
         return "exited_unreported"
     if any(p in lowered for p in PERMANENT_PATTERNS):
@@ -760,6 +836,14 @@ class HandoffDispatcher:
             else:
                 await self._end(token, row, attempt_status="failed_session_missing",
                                 handoff_status="PENDING", **common)
+        elif klass == "failed_compaction":
+            await self._end(
+                token, row,
+                attempt_status="failed_compaction",
+                handoff_status="NEEDS_HUMAN",
+                reason=f"compaction_limit_exceeded: {_last_line(tail, 120)} (upgrade CLI or select a newer runtime binary)",
+                **common,
+            )
         elif klass == "failed_transient":
             used = prior.count("failed_transient")
             if used >= self.settings.max_transient_retries:
@@ -1216,7 +1300,8 @@ async def _admin(verb: str, params: dict, db: Any, *, config: dict | None = None
                 allowed_tools=list(params.get("allowed_tools") or []),
                 max_rounds=params.get("max_rounds"), max_run_minutes=params.get("max_run_minutes"),
                 default_model=params.get("default_model"),
-                require_linked_session=bool(params.get("require_linked_session")))
+                require_linked_session=bool(params.get("require_linked_session")),
+                runtime_bin=params.get("runtime_bin"))
             return {"profile": profile}
         if verb == "list":
             return {"handoffs": await bus.list_handoffs(status=params.get("status"),
