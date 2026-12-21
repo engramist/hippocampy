@@ -702,8 +702,51 @@ class RemoteHandoffCoordinator:
                 skipped_duplicates.append(mid)
                 continue
 
-            # Ensure local Plan exists and record inbound RemoteDelivery
+            _to_inst, local_to_agent = parse_global_agent_id(str(env["to_agent"]))
+            profile = await self.bus.get_profile(local_to_agent)
             plan_id = str(env.get("plan_id") or f"pln_{generate_ulid()}")
+
+            # P0: Validate destination profile exists, is explicitly remote_exposed, and
+            # (if require_linked_session) has an active, non-relink_required session binding.
+            # Never emit a positive delivery_receipt unless an executable local Handoff is created.
+            routing_error: str | None = None
+            if profile is None:
+                routing_error = f"destination_agent_not_found: {local_to_agent}"
+            elif not profile.get("remote_exposed"):
+                routing_error = f"destination_agent_not_remote_exposed: {local_to_agent}"
+            elif profile.get("require_linked_session"):
+                binding = await self.bus.session_binding(local_to_agent, plan_id)
+                if profile.get("session_state") == "relink_required" or not binding or not binding.get("session_id"):
+                    routing_error = f"destination_agent_relink_required: {local_to_agent}"
+
+            if routing_error is not None:
+                self._upsert_node("RemoteDelivery", "message_id", {
+                    "message_id": mid,
+                    "handoff_id": "",
+                    "plan_id": plan_id,
+                    "direction": "inbound",
+                    "from_installation": from_inst,
+                    "to_installation": self.installation_id,
+                    "from_global_agent": str(env.get("from_agent") or ""),
+                    "to_global_agent": str(env.get("to_agent") or ""),
+                    "transport_name": self.transport.name,
+                    "external_ref": ext_ref,
+                    "delivery_state": "FAILED",
+                    "envelope_json": json.dumps(env, sort_keys=True),
+                    "signature_b64": str(env.get("signature") or ""),
+                    "signature_verified": True,
+                    "attempts": 1,
+                    "last_error": routing_error,
+                    "created_at": now,
+                    "updated_at": now,
+                })
+                rec = self.get_delivery(mid)
+                if rec:
+                    await self._publish_delivery_failed(rec, routing_error)
+                rejected.append({"message_id": mid, "reason": routing_error})
+                continue
+
+            # Ensure local Plan exists and create the executable local Handoff
             if await self.bus.get_plan(plan_id) is None:
                 self.db.write_node("Plan", {
                     "plan_id": plan_id,
@@ -713,18 +756,15 @@ class RemoteHandoffCoordinator:
                     "created_at": now,
                 })
 
-            _to_inst, local_to_agent = parse_global_agent_id(str(env["to_agent"]))
-            local_handoff_id = ""
-            if await self.bus.get_profile(local_to_agent) is not None:
-                ho = await self.bus.handoff_to({
-                    "from_agent": str(env["from_agent"]),
-                    "to_agent": local_to_agent,
-                    "plan_id": plan_id,
-                    "summary": str(env.get("summary") or ""),
-                    "expected_action": env.get("expected_action"),
-                    "idempotency_key": mid,
-                })
-                local_handoff_id = ho["handoff_id"]
+            ho = await self.bus.handoff_to({
+                "from_agent": str(env["from_agent"]),
+                "to_agent": local_to_agent,
+                "plan_id": plan_id,
+                "summary": str(env.get("summary") or ""),
+                "expected_action": env.get("expected_action"),
+                "idempotency_key": mid,
+            })
+            local_handoff_id = ho["handoff_id"]
 
             rd_uri = self._upsert_node("RemoteDelivery", "message_id", {
                 "message_id": mid,
@@ -754,13 +794,14 @@ class RemoteHandoffCoordinator:
                 await self._publish_delivery_receipt(rec)
             imported.append(mid)
 
-        # Also reconcile any previously imported inbound deliveries missing receipt_published_at
+        # Also reconcile any previously imported DELIVERED inbound deliveries missing receipt_published_at
         unacked_rows = list(self.db.execute(
             _PREFIX + """
             SELECT ?mid WHERE {
               ?d a campy:RemoteDelivery ;
                  campy:message_id ?mid ;
-                 campy:direction "inbound" .
+                 campy:direction "inbound" ;
+                 campy:delivery_state "DELIVERED" .
               FILTER NOT EXISTS { ?d campy:receipt_published_at ?rp }
             }
             """
@@ -793,20 +834,90 @@ class RemoteHandoffCoordinator:
         })
         return ref
 
+    async def _publish_delivery_failed(self, rec: dict[str, Any], reason: str) -> str:
+        """Publish a signed `delivery_failed` event when destination cannot create an executable handoff."""
+        now = self.clock()
+        event: dict[str, Any] = {
+            "schema_version": SCHEMA_VERSION,
+            "event_id": f"evt_{generate_ulid()}",
+            "event_type": "delivery_failed",
+            "message_id": rec["message_id"],
+            "source_installation": self.installation_id,
+            "reason": reason,
+            "failed_at": _iso(now),
+        }
+        event["signature"] = self.key_pair.sign_payload(event)
+        ref = await self.transport.publish_event(str(rec["external_ref"]), event)
+        self._upsert_node("RemoteDelivery", "message_id", {
+            **rec,
+            "receipt_published_at": now,
+            "updated_at": now,
+        })
+        return ref
+
     async def publish_agent_ack(
         self,
         *,
         message_id: str,
         agent_id: str,
         attempt_id: str,
-        session_id_out: str | None,
-        outcome: str,
-        response_summary: str,
+        session_id_out: str | None = None,
+        outcome: str | None = None,
+        response_summary: str | None = None,
     ) -> str:
-        """Publish a signed recipient-agent acknowledgment/completion carrying full provenance."""
+        """Publish a signed recipient-agent acknowledgment ONLY after verifying authoritative
+        local execution evidence in Oxigraph (assigned agent, completed handoff, completed
+        attempt, and session identity)."""
         rec = self.get_delivery(message_id)
         if rec is None or rec.get("direction") != "inbound":
             raise HandoffBusError("delivery_not_found", f"No inbound RemoteDelivery {message_id!r}.")
+        hid = str(rec.get("handoff_id") or "").strip()
+        if not hid:
+            raise HandoffBusError("no_local_handoff", f"RemoteDelivery {message_id!r} has no linked local Handoff.")
+        handoff = await self.bus.get_handoff(hid)
+        if handoff is None:
+            raise HandoffBusError("handoff_not_found", f"Linked local Handoff {hid!r} not found.")
+        if handoff.get("to_agent") != agent_id:
+            raise HandoffBusError(
+                "wrong_agent",
+                f"Handoff {hid!r} is assigned to {handoff.get('to_agent')!r}, not {agent_id!r}.",
+            )
+        if handoff.get("status") != "COMPLETED":
+            raise HandoffBusError(
+                "handoff_not_completed",
+                f"Cannot publish agent ack: Handoff {hid!r} is {handoff.get('status')!r}, not COMPLETED.",
+            )
+        attempts = await self.bus.gw.run("handoff_bus.get_attempts_for_handoff", {"handoff_id": hid}) or []
+        attempt = next((a for a in attempts if a.get("attempt_id") == attempt_id), None)
+        if attempt is None:
+            raise HandoffBusError(
+                "attempt_not_found",
+                f"No HandoffAttempt {attempt_id!r} found for Handoff {hid!r}.",
+            )
+        if attempt.get("attempt_status") != "completed":
+            raise HandoffBusError(
+                "attempt_not_completed",
+                f"Attempt {attempt_id!r} is {attempt.get('attempt_status')!r}, not completed.",
+            )
+        recorded_sid = attempt.get("session_id_out") or attempt.get("session_id_in")
+        profile = await self.bus.get_profile(agent_id) or {}
+        if profile.get("require_linked_session"):
+            binding = await self.bus.session_binding(agent_id, handoff.get("plan_id") or "")
+            expected_sid = (binding or {}).get("session_id")
+            if not recorded_sid or not expected_sid or recorded_sid != expected_sid:
+                raise HandoffBusError(
+                    "session_id_mismatch",
+                    f"Pinned profile {agent_id!r} requires verified session {expected_sid!r}; attempt recorded {recorded_sid!r}.",
+                )
+        if session_id_out is not None and recorded_sid and session_id_out != recorded_sid:
+            raise HandoffBusError(
+                "session_id_mismatch",
+                f"Supplied session_id_out {session_id_out!r} does not match attempt session {recorded_sid!r}.",
+            )
+        auth_sid = recorded_sid or session_id_out
+        auth_outcome = str(handoff.get("outcome") or outcome or "done")
+        auth_summary = str(handoff.get("response_summary") or response_summary or "")
+
         now = self.clock()
         event: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,
@@ -816,9 +927,9 @@ class RemoteHandoffCoordinator:
             "source_installation": self.installation_id,
             "agent_id": format_global_agent_id(self.installation_id, agent_id),
             "attempt_id": attempt_id,
-            "session_id_out": session_id_out,
-            "outcome": outcome,
-            "response_summary": scrub_secrets(response_summary),
+            "session_id_out": auth_sid,
+            "outcome": auth_outcome,
+            "response_summary": scrub_secrets(auth_summary),
             "acknowledged_at": _iso(now),
         }
         event["signature"] = self.key_pair.sign_payload(event)
@@ -877,6 +988,10 @@ class RemoteHandoffCoordinator:
                     if state_rank.get("DELIVERED", 0) > state_rank.get(cur_state, 0):
                         updates["delivery_state"] = "DELIVERED"
                     updates["delivered_at"] = now
+                elif etype == "delivery_failed":
+                    if cur_state not in ("ACKNOWLEDGED", "CANCELLED"):
+                        updates["delivery_state"] = "FAILED"
+                        updates["last_error"] = str(ev.get("reason") or "delivery_failed")[:240]
                 elif etype in ("ack", "completion"):
                     if state_rank.get("ACKNOWLEDGED", 0) > state_rank.get(cur_state, 0):
                         updates["delivery_state"] = "ACKNOWLEDGED"

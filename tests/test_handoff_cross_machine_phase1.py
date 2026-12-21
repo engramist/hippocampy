@@ -160,8 +160,13 @@ async def test_directory_enrollment_never_auto_trusts_and_rejects_ownership_conf
 async def test_end_to_end_outbound_policy_crash_recovery_and_delivery_vs_ack(two_daemons):
     work, pers, transport, _wr, pers_repo, _tp = two_daemons
 
-    # Register local recipient profile on personal-mac
-    await pers.bus.set_profile(agent_id="agent:Anti-Cord", runtime="antigravity", cwd=str(pers_repo))
+    # Register local recipient profile on personal-mac (explicitly opted into remote_exposed)
+    await pers.bus.set_profile(
+        agent_id="agent:Anti-Cord",
+        runtime="antigravity",
+        cwd=str(pers_repo),
+        remote_exposed=True,
+    )
 
     # Mutual directory sync & explicit fingerprint-verified trust enrollment
     await work.publish_local_directory([{"agent_id": "agent:GPTCORD", "runtime": "codex"}])
@@ -226,14 +231,67 @@ async def test_end_to_end_outbound_policy_crash_recovery_and_delivery_vs_ack(two
     assert len(ev1["processed"]) == 1
     assert work.get_delivery(mid)["delivery_state"] == "DELIVERED"
 
-    # 4. Recipient agent actually executes and publishes signed agent ack
+    # 4. Negative check: publishing agent ack BEFORE recipient pickup/completion MUST fail
+    with pytest.raises(HandoffBusError) as pre_ack:
+        await pers.publish_agent_ack(
+            message_id=mid,
+            agent_id="agent:Anti-Cord",
+            attempt_id="att_fake_before_pickup",
+            session_id_out="4427e701-7218-44d4-933c-a46663385372",
+            outcome="done",
+            response_summary="Fabricated ack",
+        )
+    assert pre_ack.value.code == "handoff_not_completed"
+
+    # Recipient agent actually claims and completes the local handoff
+    local_hid = in_rec["handoff_id"]
+    claim = await pers.bus.claim(
+        local_hid,
+        runtime="antigravity",
+        session_id="4427e701-7218-44d4-933c-a46663385372",
+    )
+    assert claim is not None
+    await pers.bus.complete_handoff({
+        "handoff_id": local_hid,
+        "lease_token": claim.lease_token,
+        "outcome": "done",
+        "summary": "Anti-Cord ACK received!",
+    })
+
+    # Negative checks after completion: wrong agent, nonexistent attempt, mismatched session
+    with pytest.raises(HandoffBusError) as wrong_ag:
+        await pers.publish_agent_ack(
+            message_id=mid,
+            agent_id="agent:Other",
+            attempt_id=claim.attempt_id,
+            session_id_out="4427e701-7218-44d4-933c-a46663385372",
+        )
+    assert wrong_ag.value.code == "wrong_agent"
+
+    with pytest.raises(HandoffBusError) as bad_att:
+        await pers.publish_agent_ack(
+            message_id=mid,
+            agent_id="agent:Anti-Cord",
+            attempt_id="att_does_not_exist",
+            session_id_out="4427e701-7218-44d4-933c-a46663385372",
+        )
+    assert bad_att.value.code == "attempt_not_found"
+
+    with pytest.raises(HandoffBusError) as bad_sid:
+        await pers.publish_agent_ack(
+            message_id=mid,
+            agent_id="agent:Anti-Cord",
+            attempt_id=claim.attempt_id,
+            session_id_out="99999999-9999-9999-9999-999999999999",
+        )
+    assert bad_sid.value.code == "session_id_mismatch"
+
+    # Valid authoritative ack succeeds
     await pers.publish_agent_ack(
         message_id=mid,
         agent_id="agent:Anti-Cord",
-        attempt_id="att_real_1",
+        attempt_id=claim.attempt_id,
         session_id_out="4427e701-7218-44d4-933c-a46663385372",
-        outcome="done",
-        response_summary="Anti-Cord ACK received!",
     )
 
     # Inject a tampered event & a late out-of-order delivery_receipt onto the transport
@@ -262,7 +320,12 @@ async def test_end_to_end_outbound_policy_crash_recovery_and_delivery_vs_ack(two
 @pytest.mark.asyncio
 async def test_key_rotation_grace_window_and_revocation(two_daemons):
     work, pers, transport, _wr, pers_repo, _tp = two_daemons
-    await pers.bus.set_profile(agent_id="agent:Anti-Cord", runtime="antigravity", cwd=str(pers_repo))
+    await pers.bus.set_profile(
+        agent_id="agent:Anti-Cord",
+        runtime="antigravity",
+        cwd=str(pers_repo),
+        remote_exposed=True,
+    )
 
     await work.publish_local_directory([{"agent_id": "agent:GPTCORD", "runtime": "codex"}])
     await pers.publish_local_directory([{"agent_id": "agent:Anti-Cord", "runtime": "antigravity"}])
@@ -310,3 +373,133 @@ async def test_key_rotation_grace_window_and_revocation(two_daemons):
     in_rev = await pers.poll_inbound()
     assert in_rev["imported"] == []
     assert any(r["message_id"] == rec_rev["message_id"] for r in in_rev["rejected"])
+
+
+@pytest.mark.asyncio
+async def test_missing_unexposed_and_unlinked_destination_profiles_fail_delivery(two_daemons):
+    """P0: Missing, unexposed (remote_exposed=False), or relink_required destination profiles
+    must NOT emit delivery_receipt/DELIVERED; they record FAILED + delivery_failed event."""
+    work, pers, transport, _wr, pers_repo, _tp = two_daemons
+
+    await work.publish_local_directory([{"agent_id": "agent:GPTCORD", "runtime": "codex"}])
+    await pers.publish_local_directory([{"agent_id": "agent:Missing", "runtime": "antigravity"}])
+    await work.sync_directories()
+    await pers.sync_directories()
+    work.trust_installation("personal-mac", expected_fingerprint=pers.key_pair.fingerprint, outbound_policy="auto")
+    pers.trust_installation("work-mac", expected_fingerprint=work.key_pair.fingerprint, outbound_policy="auto")
+
+    # 1. Missing profile -> FAILED (destination_agent_not_found), sender sees FAILED not DELIVERED
+    r1 = await work.queue_outbound_handoff(
+        handoff_id="hof_missing", plan_id="pln_m1", from_agent="agent:GPTCORD",
+        to_global_agent="personal-mac/agent:Missing", summary="To missing agent",
+    )
+    await work.flush_outbound()
+    in1 = await pers.poll_inbound()
+    assert in1["imported"] == []
+    assert any("destination_agent_not_found" in r["reason"] for r in in1["rejected"])
+    assert pers.get_delivery(r1["message_id"])["delivery_state"] == "FAILED"
+    await work.poll_outbound_events()
+    assert work.get_delivery(r1["message_id"])["delivery_state"] == "FAILED"
+    assert "destination_agent_not_found" in work.get_delivery(r1["message_id"])["last_error"]
+
+    # 2. Existing profile with remote_exposed=False (default) -> FAILED
+    await pers.bus.set_profile(agent_id="agent:Private", runtime="claude", cwd=str(pers_repo), remote_exposed=False)
+    r2 = await work.queue_outbound_handoff(
+        handoff_id="hof_priv", plan_id="pln_m2", from_agent="agent:GPTCORD",
+        to_global_agent="personal-mac/agent:Private", summary="To private agent",
+    )
+    await work.flush_outbound()
+    in2 = await pers.poll_inbound()
+    assert in2["imported"] == []
+    assert any("destination_agent_not_remote_exposed" in r["reason"] for r in in2["rejected"])
+    await work.poll_outbound_events()
+    assert work.get_delivery(r2["message_id"])["delivery_state"] == "FAILED"
+
+    # 3. remote_exposed=True + require_linked_session=True with no bound session -> FAILED
+    await pers.bus.set_profile(
+        agent_id="agent:PinnedUnbound", runtime="claude", cwd=str(pers_repo),
+        remote_exposed=True, require_linked_session=True,
+    )
+    r3 = await work.queue_outbound_handoff(
+        handoff_id="hof_unlinked", plan_id="pln_m3", from_agent="agent:GPTCORD",
+        to_global_agent="personal-mac/agent:PinnedUnbound", summary="To unlinked pinned agent",
+    )
+    await work.flush_outbound()
+    in3 = await pers.poll_inbound()
+    assert in3["imported"] == []
+    assert any("destination_agent_relink_required" in r["reason"] for r in in3["rejected"])
+    await work.poll_outbound_events()
+    assert work.get_delivery(r3["message_id"])["delivery_state"] == "FAILED"
+
+
+@pytest.mark.asyncio
+async def test_legacy_bf05b917_profile_upgrade_preserves_binding_and_defaults_safely(two_daemons):
+    """Upgrade migration: legacy AgentProfile written without require_linked_session / remote_exposed
+    loads cleanly, defaults safely (blocks remote delivery), and preserves AgentSession on upgrade."""
+    from campy.brain.hippocampus.graph.oxigraph_client import mint_uri
+
+    work, pers, transport, _wr, pers_repo, _tp = two_daemons
+    await work.publish_local_directory([{"agent_id": "agent:GPTCORD", "runtime": "codex"}])
+    await pers.publish_local_directory([{"agent_id": "agent:LegacyCORD", "runtime": "claude"}])
+    await work.sync_directories()
+    await pers.sync_directories()
+    work.trust_installation("personal-mac", expected_fingerprint=pers.key_pair.fingerprint, outbound_policy="auto")
+    pers.trust_installation("work-mac", expected_fingerprint=work.key_pair.fingerprint, outbound_policy="auto")
+
+    # Write a legacy bf05b917 AgentProfile directly (no require_linked_session, no remote_exposed)
+    await pers.bus.gw.run("handoff_bus.upsert_agent_profile", {
+        "p": mint_uri("AgentProfile", "agent:LegacyCORD"),
+        "w": mint_uri("AgentWorker", "agent:LegacyCORD"),
+        "agent_id": "agent:LegacyCORD",
+        "runtime": "claude",
+        "cwd": str(pers_repo),
+        "permission_mode": "communication_only",
+        "allowed_tools_json": "[]",
+        "max_rounds": 10,
+        "max_run_minutes": 15,
+        "default_model": None,
+        "now": pers.clock(),
+    })
+    await pers.bus.bind_session(
+        agent_id="agent:LegacyCORD",
+        plan_id=None,
+        session_id="fc696b94-51e7-4f6c-b859-dc164269d356",
+        app="claude-desktop",
+        runtime="claude",
+    )
+
+    legacy = await pers.bus.get_profile("agent:LegacyCORD")
+    assert legacy is not None
+    assert not legacy.get("require_linked_session")
+    assert not legacy.get("remote_exposed")
+
+    # Inbound remote delivery is safely blocked until remote_exposed=True is explicitly configured
+    r_pre = await work.queue_outbound_handoff(
+        handoff_id="hof_leg1", plan_id="pln_leg1", from_agent="agent:GPTCORD",
+        to_global_agent="personal-mac/agent:LegacyCORD", summary="Before opt-in",
+    )
+    await work.flush_outbound()
+    in_pre = await pers.poll_inbound()
+    assert in_pre["imported"] == []
+    assert any("destination_agent_not_remote_exposed" in r["reason"] for r in in_pre["rejected"])
+
+    # Upgrade profile in place -> preserves existing AgentSession binding and enables remote delivery
+    await pers.bus.set_profile(
+        agent_id="agent:LegacyCORD",
+        runtime="claude",
+        cwd=str(pers_repo),
+        permission_mode="communication_only",
+        require_linked_session=True,
+        remote_exposed=True,
+    )
+    binding_after = await pers.bus.session_binding("agent:LegacyCORD", "pln_leg2")
+    assert binding_after is not None
+    assert binding_after["session_id"] == "fc696b94-51e7-4f6c-b859-dc164269d356"
+
+    r_post = await work.queue_outbound_handoff(
+        handoff_id="hof_leg2", plan_id="pln_leg2", from_agent="agent:GPTCORD",
+        to_global_agent="personal-mac/agent:LegacyCORD", summary="After opt-in",
+    )
+    await work.flush_outbound()
+    in_post = await pers.poll_inbound()
+    assert in_post["imported"] == [r_post["message_id"]]

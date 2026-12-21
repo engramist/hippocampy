@@ -50,7 +50,7 @@ DEFAULT_LEASE_SECONDS = 120
 HUMAN_ONLY_PROFILE_FIELDS = frozenset({
     "runtime", "cwd", "permission_mode", "allowed_tools", "allowed_tools_json",
     "max_rounds", "max_run_minutes", "default_model",
-    "require_linked_session", "session_state", "runtime_bin",
+    "require_linked_session", "session_state", "runtime_bin", "remote_exposed",
 })
 
 # §6.5 "No profile ships with permission prompts disabled globally". These two
@@ -291,6 +291,7 @@ class HandoffBus:
         default_model: str | None = None,
         require_linked_session: bool = False,
         runtime_bin: str | None = None,
+        remote_exposed: bool = False,
     ) -> dict:
         """`campy handoff profile set`: the only writer of runtime, cwd, flags and limits."""
         agent_id = (agent_id or "").strip()
@@ -343,6 +344,7 @@ class HandoffBus:
             default_model=default_model,
             require_linked_session=bool(require_linked_session),
             runtime_bin=clean_bin,
+            remote_exposed=bool(remote_exposed),
             now=self.clock(),
         )
         return await self._require_profile(agent_id)

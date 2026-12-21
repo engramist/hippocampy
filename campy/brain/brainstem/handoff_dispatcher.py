@@ -1355,7 +1355,8 @@ async def _admin(verb: str, params: dict, db: Any, *, config: dict | None = None
                 max_rounds=params.get("max_rounds"), max_run_minutes=params.get("max_run_minutes"),
                 default_model=params.get("default_model"),
                 require_linked_session=bool(params.get("require_linked_session")),
-                runtime_bin=params.get("runtime_bin"))
+                runtime_bin=params.get("runtime_bin"),
+                remote_exposed=bool(params.get("remote_exposed")))
             return {"profile": profile}
         if verb == "list":
             return {"handoffs": await bus.list_handoffs(status=params.get("status"),

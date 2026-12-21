@@ -160,7 +160,8 @@ _PROFILE_COLUMNS = """
 _HUMAN_PROFILE_PREDICATES = (
     "campy:runtime, campy:cwd, campy:permission_mode, campy:allowed_tools_json, "
     "campy:max_rounds, campy:max_run_minutes, campy:default_model, "
-    "campy:require_linked_session, campy:runtime_bin, campy:profile_source, campy:updated_at"
+    "campy:require_linked_session, campy:runtime_bin, campy:remote_exposed, "
+    "campy:profile_source, campy:updated_at"
 )
 
 HANDOFF_BUS_QUERIES = [
@@ -249,7 +250,7 @@ HANDOFF_BUS_QUERIES = [
         """,
         params=("p", "w", "agent_id", "runtime", "cwd", "permission_mode", "allowed_tools_json",
                 "max_rounds", "max_run_minutes", "default_model", "now"),
-        optional_params=("require_linked_session", "runtime_bin"),
+        optional_params=("require_linked_session", "runtime_bin", "remote_exposed"),
         mutating=True,
         description=("Handoff Bus: human CLI writes an agent's runtime, cwd, flags and limits "
                      "(replaces them; role_summary is kept), linked to its B323 AgentWorker"),
@@ -264,6 +265,7 @@ HANDOFF_BUS_QUERIES = [
                  campy:default_model ?default_model ;
                  campy:require_linked_session ?require_linked_session ;
                  campy:runtime_bin ?runtime_bin ;
+                 campy:remote_exposed ?remote_exposed ;
                  campy:profile_source "human_cli" ; campy:updated_at ?now ;
                  campy:PROFILE_OF ?w .
               ?w a campy:AgentWorker ; campy:worker_id ?agent_id .
