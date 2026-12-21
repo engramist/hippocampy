@@ -255,16 +255,27 @@ class ClaudeAdapter:
             cmd += ["--model", str(profile["default_model"])]
         mode = (profile.get("permission_mode") or "").strip()
         if mode == "communication_only":
-            # Phase 0B (#5): disable all built-in workspace/shell tools; pre-approve only
-            # Campy's Handoff Bus MCP communication tools.
+            # Phase 0C (#5): live-verified against Claude Code 2.1.181:
+            # --strict-mcp-config + inline campy --mcp-config isolates MCP to Campy only,
+            # --disallowedTools blocks all built-in workspace/shell tools (note: --tools ""
+            # also strips MCP tools in 2.1.181), and --allowedTools pre-approves ONLY
+            # complete_handoff and handoff_status.
+            mcp_cfg = json.dumps({
+                "mcpServers": {
+                    "campy": {
+                        "command": sys.executable,
+                        "args": ["-m", "campy.adapters.mcp_server"],
+                    }
+                }
+            })
             cmd += [
                 "--permission-mode", "default",
-                "--tools", "",
+                "--strict-mcp-config",
+                "--mcp-config", mcp_cfg,
+                "--disallowedTools",
+                "Bash,Read,Write,Edit,Glob,Grep,WebFetch,WebSearch,NotebookEdit,Agent,TodoWrite",
                 "--allowedTools",
-                "mcp__campy__complete_handoff",
-                "mcp__campy__handoff_status",
-                "mcp__campy__handoff_to",
-                "mcp__campy__register_agent",
+                "mcp__campy__complete_handoff,mcp__campy__handoff_status",
             ]
         else:
             if mode:
@@ -664,9 +675,15 @@ class HandoffDispatcher:
     # -- §6.4 restart reconciliation ------------------------------------------------
 
     async def reconcile(self) -> None:
-        """On startup: adopt live processes, classify dead ones, and settle any
-        attempt the last daemon claimed but never recorded a process for."""
+        """On startup: repair any legacy duplicate handoff properties, adopt live processes,
+        classify dead ones, and settle any attempt the last daemon claimed without a process."""
         self._reconciled = True
+        try:
+            repaired = await self.bus.repair_duplicate_handoff_properties()
+            if repaired:
+                self.activity("handoff_duplicates_repaired", self.config, {"repaired": repaired}, "ok")
+        except Exception:
+            _logger.warning("repair_duplicate_handoff_properties failed during reconcile", exc_info=True)
         for row in await self.bus.gw.run("handoff_bus.list_unspawned_attempts", {}) or []:
             if row.get("attempt_id") in self._children:
                 continue
@@ -766,27 +783,37 @@ class HandoffDispatcher:
             await self.bus.gw.run("handoff_bus.record_session_out",
                                   {"attempt_id": row["attempt_id"], "session_id_out": session_out})
 
-        # Phase 0A (#2): verify resumed session UUID when require_linked_session is enabled
-        # on a successful/completed resume (failures go through classify_exit first so
-        # failed_session_missing rotates the dead binding and marks relink_required).
-        if require_linked and session_in and session_out and session_out != session_in and (
-            status == "completed" or returncode == 0
-        ):
-            await self.bus.set_profile_session_state(
-                agent_id=row.get("to_agent") or "", session_state="relink_required"
-            )
-            if status == "running":
-                await self._end(
-                    token, row,
-                    attempt_status="failed_permanent",
-                    handoff_status="NEEDS_HUMAN",
-                    reason=f"session_id_mismatch (expected {session_in}, got {session_out})",
-                    exit_code=returncode, exit_class="session_id_mismatch",
-                    session_id_out=session_out, tail=tail,
+        # Phase 0C (#2): fail closed on require_linked_session when a resumed run succeeds
+        # with either a missing session_id_out or a mismatched session_id_out != session_id_in.
+        # Also quarantine any follow-up handoff emitted before exit verification completed.
+        if require_linked and session_in and (status == "completed" or returncode == 0):
+            mismatch_reason: str | None = None
+            exit_cls: str | None = None
+            if not session_out:
+                mismatch_reason = f"session_id_unverified (expected {session_in}, CLI emitted no session UUID)"
+                exit_cls = "session_id_unverified"
+            elif session_out != session_in:
+                mismatch_reason = f"session_id_mismatch (expected {session_in}, got {session_out})"
+                exit_cls = "session_id_mismatch"
+            if mismatch_reason:
+                await self.bus.set_profile_session_state(
+                    agent_id=row.get("to_agent") or "", session_state="relink_required"
                 )
-            self.activity("handoff_session_mismatch", self.config, _ids(row), "error")
-            await self._process_ended(row)
-            return
+                follow = attempt.get("follow_up_handoff_id")
+                if follow:
+                    await self._refuse(follow, mismatch_reason)
+                if status == "running":
+                    await self._end(
+                        token, row,
+                        attempt_status="failed_permanent",
+                        handoff_status="NEEDS_HUMAN",
+                        reason=mismatch_reason,
+                        exit_code=returncode, exit_class=exit_cls,
+                        session_id_out=session_out, tail=tail,
+                    )
+                self.activity("handoff_session_mismatch", self.config, _ids(row), "error")
+                await self._process_ended(row)
+                return
 
         if status == "completed":
             if session_out:

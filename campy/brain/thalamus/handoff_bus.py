@@ -447,10 +447,25 @@ class HandoffBus:
                 handoff_id=hid,
                 status=handoff.get("status"),
             )
+        clean_sid = (session_id or "").strip() or None
+        if profile.get("require_linked_session"):
+            binding = await self.session_binding(aid, handoff.get("plan_id") or "")
+            if profile.get("session_state") == "relink_required" or not binding or not binding.get("session_id"):
+                raise HandoffBusError(
+                    "relink_required",
+                    f"Profile {aid} requires a linked session and must be relinked before claiming.",
+                    handoff_id=hid, agent_id=aid,
+                )
+            if not clean_sid or clean_sid != binding["session_id"]:
+                raise HandoffBusError(
+                    "session_id_mismatch",
+                    f"Profile {aid} requires exact linked session {binding['session_id']}; got {clean_sid!r}.",
+                    handoff_id=hid, agent_id=aid, expected=binding["session_id"], got=clean_sid,
+                )
         claim = await self.claim(
             hid,
             runtime=profile.get("runtime"),
-            session_id=(session_id or "").strip() or None,
+            session_id=clean_sid,
             lease_seconds=86400,  # 24h lease for Desktop/MCP pull agents without a daemon heartbeat
         )
         if claim is None:
@@ -514,7 +529,8 @@ class HandoffBus:
                    "expected_action": expected_action or "", "refs": refs},
         )
 
-    async def handoff_to(self, params: dict, principal: Any = None) -> dict:
+    async def handoff_to(self, params: dict, principal: Any = None, *,
+                         _origin_kind: str | None = None) -> dict:
         token = params.get("lease_token")
         if token:
             attempt = await self._attempt_by_token(str(token))
@@ -550,11 +566,14 @@ class HandoffBus:
 
         client = getattr(principal, "client", None) if principal is not None else None
         session = getattr(principal, "session_id", None) if principal is not None else None
+        origin = _origin_kind if _origin_kind in ("human_board", "cli") else (
+            "cli" if client == "cli" else "human_session"
+        )
         return await self._create(
             plan=plan, plan_id=plan_id, from_agent=from_agent, to_agent=to_agent,
             summary=summary, expected_action=expected_action, refs=refs, reply_to=reply_to,
             idempotency_key=params.get("idempotency_key") or None,
-            origin_kind="cli" if client == "cli" else "human_session",
+            origin_kind=origin,
             identity_verified=False,
             source_version="unknown",
             evidence_ref=f"session:{client or 'unknown'}:{session or 'unknown'}",
@@ -884,6 +903,62 @@ class HandoffBus:
         await self._run("handoff_bus.human_retry", handoff_id=handoff_id, now=now)
         return {"handoff_id": handoff_id, "status": (await self.get_handoff(handoff_id) or {}).get("status"),
                 "rounds_reset": bool(reset_rounds)}
+
+    async def repair_duplicate_handoff_properties(self) -> int:
+        """Phase 0C (#3): collapse any multi-valued single-value Handoff properties
+        left behind by pre-#643 retries so every Handoff has 1 authoritative row."""
+        if not hasattr(self.db, "store") or not hasattr(self.db, "execute"):
+            return 0
+        single_props = (
+            "status", "response_summary", "outcome", "completion_source",
+            "completed_at", "needs_human_reason", "pending_since",
+            "dispatch_after", "notified_at", "follow_up_handoff_id",
+        )
+        status_rank = {"COMPLETED": 5, "CANCELLED": 4, "NEEDS_HUMAN": 3, "DISPATCHED": 2, "PENDING": 1}
+        prefix = "PREFIX campy: <https://campy.dev/ns#>\n"
+        repaired = 0
+        for prop in single_props:
+            rows = list(self.db.execute(
+                prefix + f"""
+                SELECT ?h ?val WHERE {{
+                  ?h a campy:Handoff ; campy:{prop} ?val .
+                }}
+                """
+            ) or [])
+            by_node: dict[str, list[Any]] = {}
+            for r in rows:
+                uri = str(r[0]) if not isinstance(r, dict) else str(r["h"])
+                val = r[1] if not isinstance(r, dict) else r["val"]
+                by_node.setdefault(uri, []).append(val)
+            for uri, vals in by_node.items():
+                if len(vals) <= 1:
+                    continue
+                if prop == "status":
+                    keep = max(vals, key=lambda v: status_rank.get(str(v).strip('"'), 0))
+                else:
+                    keep = sorted(vals, key=lambda v: str(v))[-1]
+                # Delete all values for this predicate on ?h, then re-insert the single winner
+                # using RDF term serialization if pyoxigraph term, else literal.
+                from pyoxigraph import NamedNode, Quad
+                node = NamedNode(uri.strip("<>"))
+                pred = NamedNode(f"https://campy.dev/ns#{prop}")
+                to_remove = [q for q in self.db.store.quads_for_pattern(node, pred, None, None)]
+                if len(to_remove) <= 1:
+                    continue
+                # Pick authoritative quad matching `keep`
+                winner = None
+                keep_str = str(keep).strip('"')
+                for q in to_remove:
+                    if getattr(q.object, "value", str(q.object)) == keep_str:
+                        winner = q
+                        break
+                if winner is None:
+                    winner = to_remove[-1]
+                for q in to_remove:
+                    if q != winner:
+                        self.db.store.remove(q)
+                repaired += 1
+        return repaired
 
     async def human_cancel(self, handoff_id: str) -> dict:
         """§4: a person cancels a PENDING or NEEDS_HUMAN handoff (`campy handoff cancel`)."""

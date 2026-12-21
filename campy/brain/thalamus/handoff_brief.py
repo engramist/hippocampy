@@ -120,9 +120,11 @@ async def build_dispatch_brief(
         # The sender's role, from its profile (HANDED_OFF_BY), so the receiver
         # knows who is asking without a second lookup.
         app_text += f" ({handoff['from_role']})"
-    is_board_human = sender == "human:board"
-    is_authorized = bool(handoff.get("identity_verified")) or is_board_human
-    if handoff.get("identity_verified"):
+    # Phase 0C (#7): human authority derives ONLY from daemon-set origin_kind == "human_board"
+    # (never from caller-supplied from_agent string). Verified agent relays are a separate tier.
+    is_board_human = handoff.get("origin_kind") == "human_board"
+    is_verified_agent = bool(handoff.get("identity_verified"))
+    if is_verified_agent:
         lines.append(f"- Sent by {sender}{app_text}, verified (it held a running attempt's lease).")
     elif is_board_human:
         lines.append(f"- Sent by {sender}{app_text}, local operator via Handoff Board (authorized workflow).")
@@ -135,12 +137,24 @@ async def build_dispatch_brief(
         lines.append(f"- {note}")
     lines.append("")
 
-    # -- the request (Phase 0B #7: distinguish authorized workflow vs unverified quoted text) --
-    if is_authorized:
+    # -- the request (Phase 0C #7: 3 distinct tiers: human_board, verified agent, unverified) --
+    if is_board_human:
         lines.append(f"## Authorized Handoff Request from {sender}")
         lines.append(
-            "This is an authorized Handoff Bus workflow request from a verified local sender. "
+            "This request was submitted by the local human operator via the Handoff Board. "
             "Execute it within your configured permissions and report the result with `complete_handoff`."
+        )
+        lines.append("")
+        lines.append(str(handoff.get("summary") or "").strip())
+        if handoff.get("expected_action"):
+            lines.append("")
+            lines.append(f"**Expected action:** {str(handoff['expected_action']).strip()}")
+    elif is_verified_agent:
+        lines.append(f"## Verified Agent Handoff from {sender}")
+        lines.append(
+            "This handoff was emitted by a verified agent holding an active Handoff Bus lease "
+            "(workflow relay — not a human permission override). Execute within your configured "
+            "permissions and report the result with `complete_handoff`."
         )
         lines.append("")
         lines.append(str(handoff.get("summary") or "").strip())
