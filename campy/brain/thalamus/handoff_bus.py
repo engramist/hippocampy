@@ -866,13 +866,17 @@ class HandoffBus:
                 f_basis_commit=self.git.rev_parse(repo, "HEAD") if repo else None,
             )
 
+        cs = completion_source or "mcp"
+        is_fx = cs.startswith("file_exchange")
         await self._run(
             "handoff_bus.complete", lease_token=token, now=self.clock(), outcome=outcome,
             response_summary=summary, response_refs_json=json.dumps(refs, sort_keys=True),
             reviewed_commit=reviewed_commit, verdict_basis_current=verdict_current,
             forced_reason=forced_reason, completion_hash=completion_hash,
             wants_follow_up=bool(next_agent), round_limit=round_limit,
-            completion_source=(completion_source or "mcp"), **follow,
+            f_origin_kind=(cs if is_fx else "dispatched_attempt"),
+            f_identity_verified=(False if is_fx else True),
+            completion_source=cs, **follow,
         )
         after = await self._attempt_by_token(token)
         if after and after.get("attempt_status") == "completed":

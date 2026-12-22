@@ -908,7 +908,7 @@ HANDOFF_BUS_QUERIES = [
                 "f", "f_handoff_id", "f_to_agent", "f_tp", "f_fp", "f_from_agent",
                 "f_expected_action", "f_payload_hash", "f_content_hash", "f_source", "f_source_version",
                 "f_evidence_ref", "f_basis_plan_hash", "f_basis_branch", "f_basis_commit",
-                "completion_source"),
+                "f_origin_kind", "f_identity_verified", "completion_source"),
         mutating=True,
         description=("Handoff Bus §5: complete the current attempt; COMPLETED, or NEEDS_HUMAN when "
                      "forced or over budget; writes the follow-up handoff only when allowed"),
@@ -939,7 +939,7 @@ HANDOFF_BUS_QUERIES = [
                  campy:reply_to_handoff_id ?handoff_id ;
                  campy:round_num ?follow_round ; campy:round_limit ?round_limit ;
                  campy:payload_hash ?f_payload_hash ; campy:content_hash ?f_content_hash ;
-                 campy:origin_kind "dispatched_attempt" ; campy:identity_verified true ;
+                 campy:origin_kind ?f_origin_kind ; campy:identity_verified ?f_identity_verified ;
                  campy:basis_plan_hash ?f_basis_plan_hash ; campy:basis_branch ?f_basis_branch ;
                  campy:basis_commit ?f_basis_commit ; campy:basis_captured_at ?now ;
                  campy:created_at ?now ; campy:pending_since ?now ; campy:observed_at ?now ;

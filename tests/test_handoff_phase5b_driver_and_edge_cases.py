@@ -199,7 +199,8 @@ async def test_phase5b_file_exchange_driver_restart_safe_completion_and_ack_gate
         "session_id": sid,
         "challenge": req_data["challenge"],
         "outcome": "done",
-        "summary": "CopilotCORD ACK Q5OKNJ",
+        "response_kind": "work",
+        "summary": "Completed bounded text review for Q5OKNJ; passing to CORD",
         "next_agent": "agent:CORD",
     }
     (ex_dir / "response.json").write_text(json.dumps(resp_payload), encoding="utf-8")
@@ -214,10 +215,12 @@ async def test_phase5b_file_exchange_driver_restart_safe_completion_and_ack_gate
     done_ho = await bus.get_handoff(hid)
     assert done_ho["status"] == "COMPLETED"
     assert done_ho["completion_source"] == "file_exchange_correlated"
-    assert done_ho["response_summary"] == "CopilotCORD ACK Q5OKNJ"
+    assert done_ho["response_summary"] == "Completed bounded text review for Q5OKNJ; passing to CORD"
     assert done_ho["follow_up_handoff_id"]
     fu = await bus.get_handoff(done_ho["follow_up_handoff_id"])
     assert fu["to_agent"] == "agent:CORD" and fu["status"] == "PENDING"
+    assert fu["origin_kind"] == "file_exchange_correlated"
+    assert fu["identity_verified"] is False
 
     # 4. Verify remote ACK gate rejects file_exchange completions unless allow_file_exchange_ack=True
     _server, _work, pers, _, _ = await _make_two_daemons(tmp_path / "rem")

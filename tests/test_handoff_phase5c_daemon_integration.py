@@ -107,7 +107,8 @@ async def test_dispatcher_tick_and_real_reopen_reconcile_atomic_response(tmp_pat
         "session_id": req["session_id"],
         "challenge": req["challenge"],
         "outcome": "done",
-        "summary": "CopilotCORD ACK Z8K3Q1",
+        "response_kind": "work",
+        "summary": "Completed bounded text task Z8K3Q1; handing off to CORD",
         "next_agent": "agent:CORD",
     }
     tmp_resp = req_files[0].parent / ".response.tmp"

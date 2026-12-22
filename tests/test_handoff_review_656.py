@@ -74,7 +74,10 @@ def write_response(root):
     path, = root.glob("*/*/*/request.json")
     req = json.loads(path.read_text())
     response = {k: req[k] for k in ("schema_version","handoff_id","attempt_id","delivery_id","session_id","challenge")}
-    response.update(agent_id=req["to_agent"], outcome="done", summary="ACK Q5OKNJ", next_agent="agent:CORD")
+    response.update(
+        agent_id=req["to_agent"], outcome="done", response_kind="work",
+        summary="Completed bounded work for Q5OKNJ; handing off to CORD", next_agent="agent:CORD",
+    )
     (path.parent / "response.json").write_text(json.dumps(response))
     (path.parent / "response.ready").touch()
 
