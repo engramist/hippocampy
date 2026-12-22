@@ -142,14 +142,27 @@ class FileExchangeDriver:
                 allowed_followup_agents=allowlist,
                 active=True,
             )
+            expected_dir = ""
+            if hasattr(self.adapter, "exchange_root"):
+                expected_dir = os.path.realpath(
+                    str(Path(self.adapter.exchange_root) / to_agent / hid / claim.attempt_id)
+                )
             try:
-                req_path = self.adapter.export_request(ctx)
-                exchange_dir = os.path.realpath(str(req_path.parent))
+                # Persist verifier & expected directory BEFORE exposing request.json so an
+                # interruption (e.g. CancelledError) after export is still discoverable on restart.
                 await self.bus.gw.run("handoff_bus.record_file_exchange", {
                     "lease_token": claim.lease_token,
-                    "exchange_dir": exchange_dir,
+                    "exchange_dir": expected_dir,
                     "challenge_hash": ch_hash,
                 })
+                req_path = self.adapter.export_request(ctx)
+                actual_dir = os.path.realpath(str(req_path.parent))
+                if actual_dir != expected_dir:
+                    await self.bus.gw.run("handoff_bus.record_file_exchange", {
+                        "lease_token": claim.lease_token,
+                        "exchange_dir": actual_dir,
+                        "challenge_hash": ch_hash,
+                    })
                 exported.append(hid)
             except Exception as exc:
                 _logger.warning("FileExchange export failed for %s: %s", hid, exc)
@@ -187,7 +200,12 @@ class FileExchangeDriver:
             stored_dir = str(row.get("exchange_dir") or "")
             plan_id = str(row.get("plan_id") or "")
             expires_at = _parse_dt(row.get("lease_expires_at")) or (now + timedelta(seconds=60))
-            allowlist = _parse_allowlist(row.get("allowed_followup_agents_json"))
+            profile = await self.bus.get_profile(to_agent)
+            allowlist = _parse_allowlist(
+                (profile or {}).get("allowed_followup_agents_json")
+                if profile is not None
+                else row.get("allowed_followup_agents_json")
+            )
 
             ctx = FileExchangeContext(
                 agent_id=to_agent,
@@ -199,12 +217,44 @@ class FileExchangeDriver:
                 from_agent=str(row.get("from_agent") or ""),
                 summary=str(row.get("summary") or ""),
                 expected_action=str(row.get("expected_action") or ""),
-                capability=str(row.get("permission_mode") or "communication_only"),
+                capability=str((profile or {}).get("permission_mode") or row.get("permission_mode") or "communication_only"),
                 challenge=None,
                 challenge_hash=ch_hash,
                 allowed_followup_agents=allowlist,
                 active=True,
             )
+
+            # Re-verify current profile delivery_mode & runtime before accepting any file reply
+            if (
+                not profile
+                or profile.get("runtime") != self.adapter.runtime
+                or profile.get("delivery_mode") != "desktop_file_exchange"
+            ):
+                self._safe_cleanup(ctx)
+                await self.bus.end_attempt(
+                    token,
+                    attempt_status="failed_permanent",
+                    handoff_status="NEEDS_HUMAN",
+                    needs_human_reason="file_exchange_mode_disabled",
+                    exit_class="failed_permanent",
+                )
+                failed.append({"handoff_id": hid, "reason": "file_exchange_mode_disabled"})
+                continue
+
+            # Re-verify current active session binding for (agent, plan) before consuming lease
+            binding = await self.bus.session_binding(to_agent, plan_id)
+            current_sid = str((binding or {}).get("session_id") or "").strip()
+            if profile.get("session_state") == "relink_required" or not current_sid or current_sid != sid:
+                self._safe_cleanup(ctx)
+                await self.bus.end_attempt(
+                    token,
+                    attempt_status="failed_session_missing",
+                    handoff_status="NEEDS_HUMAN",
+                    needs_human_reason="file_exchange_session_changed",
+                    exit_class="failed_session_missing",
+                )
+                failed.append({"handoff_id": hid, "reason": "file_exchange_session_changed"})
+                continue
 
             # Check expiry first
             if expires_at <= now:
