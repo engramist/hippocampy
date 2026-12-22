@@ -646,6 +646,16 @@ class RemoteHandoffCoordinator:
                 continue
             envelope = json.loads(str(rec["envelope_json"]))
             now = self.clock()
+            # Record publish attempt BEFORE the network call so even an uncaught
+            # asyncio.CancelledError after GitHub accepted the issue leaves attempts >= 1,
+            # allowing subsequent cancel_outbound() / flush_outbound() to reconcile it.
+            next_attempts = int(rec.get("attempts") or 0) + 1
+            self._upsert_node("RemoteDelivery", "message_id", {
+                **rec,
+                "attempts": next_attempts,
+                "updated_at": now,
+            })
+            rec = self.get_delivery(mid) or {**rec, "attempts": next_attempts}
             try:
                 # Crash-before-save recovery: check if already published on transport before creating duplicate
                 existing_ref = await self.transport.find_envelope_by_message_id(mid)
@@ -656,7 +666,6 @@ class RemoteHandoffCoordinator:
                     self._upsert_node("RemoteDelivery", "message_id", {
                         **latest,
                         "external_ref": ext_ref,
-                        "attempts": int(latest.get("attempts") or 0) + 1,
                         "published_at": now,
                         "updated_at": now,
                     })
@@ -670,7 +679,6 @@ class RemoteHandoffCoordinator:
                     **latest,
                     "external_ref": ext_ref,
                     "delivery_state": "PUBLISHED",
-                    "attempts": int(latest.get("attempts") or 0) + 1,
                     "published_at": now,
                     "last_error": "",
                     "updated_at": now,
@@ -680,7 +688,6 @@ class RemoteHandoffCoordinator:
                 latest = self.get_delivery(mid) or rec
                 self._upsert_node("RemoteDelivery", "message_id", {
                     **latest,
-                    "attempts": int(latest.get("attempts") or 0) + 1,
                     "last_error": str(exc)[:240],
                     "updated_at": now,
                 })
@@ -1225,12 +1232,20 @@ class RemoteHandoffCoordinator:
         if self.has_processed_event(eid):
             return None
         # Crash-after-publish-before-record recovery: check if this deterministic cancel event
-        # is already on the transport before posting a duplicate comment.
-        try:
-            existing_events, _ = await self._poll_events_raw(ext_ref, unconditional=True)
-        except Exception:
-            existing_events = []
-        existing_cancel = next((e for e in existing_events if str(e.get("event_id") or "") == eid), None)
+        # is already on the transport before posting a duplicate comment. Never swallow read
+        # failures as empty — defer retry until lookup succeeds so we never duplicate comments.
+        existing_events, _ = await self._poll_events_raw(ext_ref, unconditional=True)
+        existing_cancel = next(
+            (
+                e for e in existing_events
+                if str(e.get("event_id") or "") == eid
+                and str(e.get("event_type") or "") == "cancel"
+                and str(e.get("message_id") or "") == mid
+                and str(e.get("source_installation") or "") == self.installation_id
+                and verify_signed_payload(self.key_pair.public_key_pem, e)
+            ),
+            None,
+        )
         if existing_cancel is not None:
             self._record_event(
                 event_id=eid,
