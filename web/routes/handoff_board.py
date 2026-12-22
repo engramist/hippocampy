@@ -230,7 +230,13 @@ def register_handoff_board_routes(app: FastAPI, db: Any, config: dict | None = N
             tools = [str(t).strip() for t in raw_tools if str(t).strip()]
         else:
             tools = []
-        params = {
+        for bfield in ("require_linked_session", "remote_exposed", "allow_file_exchange_ack"):
+            if bfield in body and body[bfield] is not None and not isinstance(body[bfield], bool):
+                return JSONResponse(
+                    {"error": {"code": "invalid_field", "message": f"{bfield} must be a boolean."}},
+                    status_code=400, headers=API_HEADERS,
+                )
+        params: dict[str, Any] = {
             "agent_id": (body.get("agent_id") or "").strip(),
             "runtime": (body.get("runtime") or "").strip(),
             "cwd": (body.get("cwd") or "").strip(),
@@ -242,10 +248,13 @@ def register_handoff_board_routes(app: FastAPI, db: Any, config: dict | None = N
             "require_linked_session": bool(body.get("require_linked_session")),
             "runtime_bin": (body.get("runtime_bin") or "").strip() or None,
             "remote_exposed": bool(body.get("remote_exposed")),
-            "delivery_mode": (body.get("delivery_mode") or "").strip() or None,
-            "allowed_followup_agents": body.get("allowed_followup_agents"),
-            "allow_file_exchange_ack": bool(body.get("allow_file_exchange_ack")),
         }
+        if "delivery_mode" in body:
+            params["delivery_mode"] = (body.get("delivery_mode") or "").strip() or None
+        if "allowed_followup_agents" in body:
+            params["allowed_followup_agents"] = body.get("allowed_followup_agents")
+        if "allow_file_exchange_ack" in body:
+            params["allow_file_exchange_ack"] = body.get("allow_file_exchange_ack")
         result = await handle_admin_call(ADMIN_PREFIX + "profile_set", params, db, config=cfg)
         try:
             from campy.brain.brainstem.activity_log import emit_activity

@@ -443,6 +443,12 @@ class HandoffBus:
         if not (hid and aid):
             raise HandoffBusError("missing_field", "handoff_id and agent_id are required.")
         profile = await self._require_profile(aid)
+        if profile.get("delivery_mode") == "desktop_file_exchange":
+            raise HandoffBusError(
+                "delivery_mode_mismatch",
+                f"Profile {aid} uses desktop_file_exchange and cannot be claimed via MCP pull.",
+                handoff_id=hid, agent_id=aid,
+            )
         handoff = await self.get_handoff(hid)
         if handoff is None:
             raise HandoffBusError("handoff_not_found", f"No handoff {hid!r}.", handoff_id=hid)

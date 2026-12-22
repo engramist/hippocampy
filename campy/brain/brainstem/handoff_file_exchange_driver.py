@@ -26,6 +26,7 @@ from campy.brain.brainstem.handoff_file_exchange import (
     FileExchangeError,
     generate_challenge,
     hash_challenge,
+    is_connectivity_check,
 )
 from campy.brain.thalamus.handoff_bus import HandoffBus, HandoffBusError
 
@@ -82,11 +83,18 @@ class FileExchangeDriver:
         self.default_ttl_seconds = max(60, int(default_ttl_seconds))
 
     async def dispatch_pending(self) -> dict[str, Any]:
-        """Claim PENDING handoffs for `desktop_file_exchange` profiles matching `adapter.runtime`
-        and export isolated request envelopes."""
+        """Claim dispatchable PENDING handoffs for `desktop_file_exchange` profiles matching
+        `adapter.runtime` and export isolated request envelopes.
+
+        Shares dispatch eligibility (`handoff_bus.list_dispatchable` honoring `dispatch_after`)
+        and the live-parent gate (`handoff_bus.list_live_processes`) with `HandoffDispatcher`.
+        """
         exported: list[str] = []
         blocked: list[dict[str, str]] = []
-        pending = await self.bus.list_handoffs(status="PENDING")
+        now_tick = self.clock()
+        pending = await self.bus.gw.run("handoff_bus.list_dispatchable", {"now": now_tick}) or []
+        live_rows = await self.bus.gw.run("handoff_bus.list_live_processes", {}) or []
+        live_handoffs = {r.get("handoff_id") for r in live_rows if r.get("handoff_id")}
         for h in pending:
             hid = str(h.get("handoff_id") or "")
             to_agent = str(h.get("to_agent") or "")
@@ -101,6 +109,11 @@ class FileExchangeDriver:
                 continue
 
             full_ho = await self.bus.get_handoff(hid) or h
+            # Live-parent gate: never export a child request before parent CLI process exits
+            # and completes post-exit session verification.
+            parent_hid = full_ho.get("reply_to_handoff_id") or h.get("reply_to_handoff_id")
+            if parent_hid and parent_hid in live_handoffs:
+                continue
             plan_id = str(full_ho.get("plan_id") or "")
             binding = await self.bus.session_binding(to_agent, plan_id)
             sid = str((binding or {}).get("session_id") or "").strip()
@@ -298,6 +311,21 @@ class FileExchangeDriver:
 
             if res is None:
                 waiting.append(hid)
+                continue
+
+            # Receipt-only contract: only an explicit action-free connectivity check
+            # (`PING <6-16 UPPER ALNUM>` with blank expected_action) may complete from a
+            # bare receipt; ordinary work or actioned PINGs must never complete on a receipt.
+            if res.response_kind == "receipt" and not is_connectivity_check(ctx.summary, ctx.expected_action):
+                self._safe_cleanup(ctx)
+                await self.bus.end_attempt(
+                    token,
+                    attempt_status="failed_permanent",
+                    handoff_status="NEEDS_HUMAN",
+                    needs_human_reason="file_exchange_receipt_cannot_complete_work",
+                    exit_class="failed_permanent",
+                )
+                failed.append({"handoff_id": hid, "reason": "file_exchange_receipt_cannot_complete_work"})
                 continue
 
             # Conditionally consume the active lease once in Oxigraph before routing follow-up
