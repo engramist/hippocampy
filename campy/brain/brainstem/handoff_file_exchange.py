@@ -33,6 +33,14 @@ _CHALLENGE_HASH = re.compile(r"[a-f0-9]{64}")
 _REQUEST_TEMP = re.compile(r"\.request\.[a-f0-9]{32}\.tmp")
 # Version 1 uses the handoff bus's outcome strings without depending on its graph imports.
 _OUTCOMES = frozenset({"approved", "changes_requested", "done", "blocked"})
+_RESPONSE_KINDS = frozenset({"receipt", "work"})
+_CONNECTIVITY_PING_RE = re.compile(r"PING [A-Z0-9]{6,16}")
+_BARE_RECEIPT_RE = re.compile(r"^(?:[A-Za-z0-9_.:-]+\s+)?(?:ACK|RECEIVED)\b", re.IGNORECASE)
+
+
+def is_connectivity_check(summary: str, expected_action: str = "") -> bool:
+    """True only for an explicit action-free connectivity check (`PING <6-16 UPPER ALNUM>`)."""
+    return bool(_CONNECTIVITY_PING_RE.fullmatch((summary or "").strip())) and not (expected_action or "").strip()
 _REQUIRED_RESPONSE_FIELDS = frozenset({
     "schema_version", "handoff_id", "attempt_id", "delivery_id", "agent_id",
     "session_id", "challenge", "outcome", "summary",
@@ -84,6 +92,7 @@ class FileExchangeResult:
     summary: str
     next_agent: str | None
     completion_source: str
+    response_kind: str = "work"
 
 
 class FileExchangeAdapter(Protocol):
@@ -359,7 +368,7 @@ class CopilotDesktopAdapter:
 
         data = _read_json(payload)
         fields = data.keys()
-        if not _REQUIRED_RESPONSE_FIELDS <= fields or fields - _REQUIRED_RESPONSE_FIELDS - {"next_agent"}:
+        if not _REQUIRED_RESPONSE_FIELDS <= fields or fields - _REQUIRED_RESPONSE_FIELDS - {"next_agent", "response_kind"}:
             raise FileExchangeError("Invalid response fields")
         if type(data["schema_version"]) is not int or data["schema_version"] != _SCHEMA_VERSION:
             raise FileExchangeError("Unsupported response schema version")
@@ -381,8 +390,17 @@ class CopilotDesktopAdapter:
         summary = _scrub(summary)
         if _utc(ctx.expires_at) <= datetime.now(UTC):
             return None
+        raw_kind = data.get("response_kind")
+        if raw_kind is not None:
+            if not isinstance(raw_kind, str) or raw_kind not in _RESPONSE_KINDS:
+                raise FileExchangeError("Invalid response_kind")
+            response_kind = raw_kind
+        elif next_agent is None and _BARE_RECEIPT_RE.match(summary.strip()):
+            response_kind = "receipt"
+        else:
+            response_kind = "work"
         source = "file_exchange_supervised" if ctx.supervised else "file_exchange_correlated"
-        return FileExchangeResult(outcome, summary, next_agent, source)
+        return FileExchangeResult(outcome, summary, next_agent, source, response_kind)
 
     @staticmethod
     def _confirm_attempt_dir(fd: int, parent: int, attempt: str) -> None:

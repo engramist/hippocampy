@@ -849,16 +849,15 @@ class HandoffDispatcher:
                 )
         except Exception:
             _logger.warning("repair_duplicate_handoff_properties failed during reconcile", exc_info=True)
+        active_fx_rows = await self.bus.gw.run("handoff_bus.list_active_file_exchanges") or []
         active_fx_ids = {
-            r.get("attempt_id")
-            for r in (await self.bus.gw.run("handoff_bus.list_active_file_exchanges") or [])
-            if r.get("attempt_id")
+            r.get("attempt_id") for r in active_fx_rows if r.get("attempt_id")
         }
         for row in await self.bus.gw.run("handoff_bus.list_unspawned_attempts", {}) or []:
             if row.get("attempt_id") in self._children:
                 continue
             if row.get("attempt_id") in active_fx_ids:
-                continue  # Owned by FileExchangeDriver (reconciled below)
+                continue  # Handled explicitly below
             if row.get("runtime") not in self.adapters:
                 continue  # Desktop/MCP pull runtime (no daemon-spawned CLI process)
             started = row.get("started_at")
@@ -871,6 +870,19 @@ class HandoffDispatcher:
             await self._process_ended(row)
         if self.file_exchange_driver is not None:
             await self.file_exchange_driver.poll_active()
+        else:
+            # No file-exchange driver configured (e.g. file_exchange_root removed): never leave
+            # orphaned file-exchange attempts stuck in DISPATCHED.
+            for fx_row in active_fx_rows:
+                await self._end(
+                    fx_row["lease_token"],
+                    fx_row,
+                    attempt_status="failed_permanent",
+                    handoff_status="NEEDS_HUMAN",
+                    reason="file_exchange_driver_unavailable",
+                    exit_class="failed_permanent",
+                )
+                await self._process_ended(fx_row)
         for row in await self.bus.gw.run("handoff_bus.list_live_processes", {}) or []:
             if self.procs.is_alive(row.get("pid"), row.get("pid_started_at")):
                 self.activity("handoff_adopted", self.config, _ids(row), "ok")
@@ -1526,15 +1538,48 @@ async def _admin(verb: str, params: dict, db: Any, *, config: dict | None = None
     bus = HandoffBus(db)
     try:
         if verb == "profile_set":
-            raw_followups = params.get("allowed_followup_agents")
-            if isinstance(raw_followups, str):
-                followups = [a.strip() for a in raw_followups.split(",") if a.strip()]
-            elif isinstance(raw_followups, list):
-                followups = [str(a).strip() for a in raw_followups if str(a).strip()]
+            aid = (params.get("agent_id") or "").strip()
+            rt = (params.get("runtime") or "").strip()
+            existing = await bus.get_profile(aid) if aid else None
+            same_rt = bool(existing and existing.get("runtime") == rt)
+
+            for bfield in ("require_linked_session", "remote_exposed", "allow_file_exchange_ack"):
+                if bfield in params and params[bfield] is not None and not isinstance(params[bfield], bool):
+                    raise HandoffBusError("invalid_field", f"{bfield} must be a boolean.")
+
+            if "delivery_mode" in params:
+                delivery_mode = params.get("delivery_mode")
+            elif same_rt:
+                delivery_mode = existing.get("delivery_mode")
+            else:
+                delivery_mode = None
+
+            if "allowed_followup_agents" in params:
+                raw_followups = params.get("allowed_followup_agents")
+                if isinstance(raw_followups, str):
+                    followups = [a.strip() for a in raw_followups.split(",") if a.strip()]
+                elif isinstance(raw_followups, list):
+                    followups = [str(a).strip() for a in raw_followups if str(a).strip()]
+                else:
+                    followups = None
+            elif same_rt and existing.get("allowed_followup_agents_json"):
+                try:
+                    parsed_fu = json.loads(str(existing["allowed_followup_agents_json"]))
+                    followups = [str(a).strip() for a in parsed_fu if str(a).strip()] if isinstance(parsed_fu, list) else None
+                except Exception:
+                    followups = None
             else:
                 followups = None
+
+            if "allow_file_exchange_ack" in params and params["allow_file_exchange_ack"] is not None:
+                allow_fx_ack = params["allow_file_exchange_ack"]
+            elif same_rt:
+                allow_fx_ack = bool(existing.get("allow_file_exchange_ack"))
+            else:
+                allow_fx_ack = False
+
             profile = await bus.set_profile(
-                agent_id=params.get("agent_id") or "", runtime=params.get("runtime") or "",
+                agent_id=aid, runtime=rt,
                 cwd=params.get("cwd") or "", permission_mode=params.get("permission_mode"),
                 allowed_tools=list(params.get("allowed_tools") or []),
                 max_rounds=params.get("max_rounds"), max_run_minutes=params.get("max_run_minutes"),
@@ -1542,9 +1587,9 @@ async def _admin(verb: str, params: dict, db: Any, *, config: dict | None = None
                 require_linked_session=bool(params.get("require_linked_session")),
                 runtime_bin=params.get("runtime_bin"),
                 remote_exposed=bool(params.get("remote_exposed")),
-                delivery_mode=params.get("delivery_mode"),
+                delivery_mode=delivery_mode,
                 allowed_followup_agents=followups,
-                allow_file_exchange_ack=bool(params.get("allow_file_exchange_ack")))
+                allow_file_exchange_ack=allow_fx_ack)
             return {"profile": profile}
         if verb == "list":
             return {"handoffs": await bus.list_handoffs(status=params.get("status"),
