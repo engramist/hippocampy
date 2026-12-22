@@ -128,6 +128,11 @@ class DispatcherConfig:
     sweep_interval_hours: float = 6.0
     stop_hook_guard: bool = True                     # set CAMPY_HANDOFF_* for the Claude Stop hook
     web_port: int = 7799                             # where the Stop hook asks (the board's API)
+    # Phase 5C: optional file-exchange adapter (explicit opt-in via [handoff].file_exchange_root).
+    # Defaults to require_ready=False (atomic response.json, matching the work-Mac Copilot extension).
+    file_exchange_root: Path | None = None
+    file_exchange_require_ready: bool = False
+    file_exchange_ttl_seconds: int = 1800
     runtimes: dict[str, RuntimeSettings] = field(default_factory=lambda: {
         "claude": RuntimeSettings(session_missing_patterns=SESSION_MISSING_PATTERNS["claude"]),
         "codex": RuntimeSettings(session_missing_patterns=SESSION_MISSING_PATTERNS["codex"]),
@@ -153,6 +158,12 @@ class DispatcherConfig:
                 setattr(out, key, int(section[key]))
         if section.get("output_dir"):
             out.output_dir = Path(str(section["output_dir"])).expanduser()
+        if section.get("file_exchange_root"):
+            out.file_exchange_root = Path(str(section["file_exchange_root"])).expanduser()
+        if "file_exchange_require_ready" in section:
+            out.file_exchange_require_ready = bool(section["file_exchange_require_ready"])
+        if "file_exchange_ttl_seconds" in section:
+            out.file_exchange_ttl_seconds = max(60, int(section["file_exchange_ttl_seconds"]))
         if "notify" in section:
             out.notify = bool(section["notify"])
         for key in ("notify_approved", "stop_hook_guard"):
@@ -729,6 +740,7 @@ class HandoffDispatcher:
         notifier: Notifier | None = None,
         activity: Callable[[str, dict | None, dict, str], None] | None = None,
         cli_version: Callable[[str, RuntimeAdapter], Awaitable[str | None]] | None = None,
+        file_exchange_driver: Any | None = None,
     ) -> None:
         self.config = config or {}
         self.settings = settings or DispatcherConfig.from_config(self.config)
@@ -752,6 +764,23 @@ class HandoffDispatcher:
         self._stopping = False
         self._reconciled = False
         self._last_sweep: datetime | None = None
+        if file_exchange_driver is not None:
+            self.file_exchange_driver = file_exchange_driver
+        elif self.settings.file_exchange_root is not None:
+            from campy.brain.brainstem.handoff_file_exchange import CopilotDesktopAdapter
+            from campy.brain.brainstem.handoff_file_exchange_driver import FileExchangeDriver
+            fx_adapter = CopilotDesktopAdapter(
+                self.settings.file_exchange_root,
+                require_ready=self.settings.file_exchange_require_ready,
+            )
+            self.file_exchange_driver = FileExchangeDriver(
+                self.bus,
+                fx_adapter,
+                clock=self.clock,
+                default_ttl_seconds=self.settings.file_exchange_ttl_seconds,
+            )
+        else:
+            self.file_exchange_driver = None
 
     # -- lifecycle -----------------------------------------------------------------
 
@@ -786,11 +815,13 @@ class HandoffDispatcher:
                 _ACTIVE = None
 
     async def tick(self) -> None:
-        """One pass: watchdog, dispatch, notifications, then (now and then) the output sweep."""
+        """One pass: watchdog, dispatch, file-exchange tick, notifications, then output sweep."""
         if not self._reconciled:
             await self.reconcile()
         await self.watchdog()
         await self.dispatch_pending()
+        if self.file_exchange_driver is not None:
+            await self.file_exchange_driver.tick()
         await self.notify_needs_human()
         await self.notify_approved()
         await self.maybe_sweep_outputs()
@@ -818,9 +849,16 @@ class HandoffDispatcher:
                 )
         except Exception:
             _logger.warning("repair_duplicate_handoff_properties failed during reconcile", exc_info=True)
+        active_fx_ids = {
+            r.get("attempt_id")
+            for r in (await self.bus.gw.run("handoff_bus.list_active_file_exchanges") or [])
+            if r.get("attempt_id")
+        }
         for row in await self.bus.gw.run("handoff_bus.list_unspawned_attempts", {}) or []:
             if row.get("attempt_id") in self._children:
                 continue
+            if row.get("attempt_id") in active_fx_ids:
+                continue  # Owned by FileExchangeDriver (reconciled below)
             if row.get("runtime") not in self.adapters:
                 continue  # Desktop/MCP pull runtime (no daemon-spawned CLI process)
             started = row.get("started_at")
@@ -831,6 +869,8 @@ class HandoffDispatcher:
                             handoff_status="NEEDS_HUMAN", reason="spawn_not_recorded",
                             exit_class="failed_permanent")
             await self._process_ended(row)
+        if self.file_exchange_driver is not None:
+            await self.file_exchange_driver.poll_active()
         for row in await self.bus.gw.run("handoff_bus.list_live_processes", {}) or []:
             if self.procs.is_alive(row.get("pid"), row.get("pid_started_at")):
                 self.activity("handoff_adopted", self.config, _ids(row), "ok")
@@ -1116,6 +1156,8 @@ class HandoffDispatcher:
                               {"handoff": hid, "reason": "freshness_backstop"}, "ok")
                 continue
             profile = await self.bus.get_profile(row.get("to_agent") or "")
+            if (profile or {}).get("delivery_mode") == "desktop_file_exchange":
+                continue  # Owned exclusively by FileExchangeDriver (one consumer per card)
             runtime = (profile or {}).get("runtime")
             adapter = self.adapters.get(runtime or "")
             if profile is None or adapter is None:
@@ -1484,6 +1526,13 @@ async def _admin(verb: str, params: dict, db: Any, *, config: dict | None = None
     bus = HandoffBus(db)
     try:
         if verb == "profile_set":
+            raw_followups = params.get("allowed_followup_agents")
+            if isinstance(raw_followups, str):
+                followups = [a.strip() for a in raw_followups.split(",") if a.strip()]
+            elif isinstance(raw_followups, list):
+                followups = [str(a).strip() for a in raw_followups if str(a).strip()]
+            else:
+                followups = None
             profile = await bus.set_profile(
                 agent_id=params.get("agent_id") or "", runtime=params.get("runtime") or "",
                 cwd=params.get("cwd") or "", permission_mode=params.get("permission_mode"),
@@ -1492,7 +1541,10 @@ async def _admin(verb: str, params: dict, db: Any, *, config: dict | None = None
                 default_model=params.get("default_model"),
                 require_linked_session=bool(params.get("require_linked_session")),
                 runtime_bin=params.get("runtime_bin"),
-                remote_exposed=bool(params.get("remote_exposed")))
+                remote_exposed=bool(params.get("remote_exposed")),
+                delivery_mode=params.get("delivery_mode"),
+                allowed_followup_agents=followups,
+                allow_file_exchange_ack=bool(params.get("allow_file_exchange_ack")))
             return {"profile": profile}
         if verb == "list":
             return {"handoffs": await bus.list_handoffs(status=params.get("status"),
@@ -1556,6 +1608,22 @@ async def _admin(verb: str, params: dict, db: Any, *, config: dict | None = None
                     attempt_id=target["attempt_id"],
                     now=bus.clock(),
                 )
+                # Phase 5C: clean up any ephemeral file-exchange directory for stopped attempts
+                fx_root = DispatcherConfig.from_config(config).file_exchange_root
+                if fx_root is not None and not pgid_or_pid:
+                    from campy.brain.brainstem.handoff_file_exchange import CopilotDesktopAdapter, FileExchangeContext
+                    fx_adapter = CopilotDesktopAdapter(fx_root)
+                    try:
+                        fx_adapter.cleanup(FileExchangeContext(
+                            agent_id=str(handoff.get("to_agent") or ""),
+                            handoff_id=hid,
+                            attempt_id=str(target["attempt_id"]),
+                            delivery_id=str(handoff.get("plan_id") or hid),
+                            session_id=str(target.get("session_id_in") or "cancelled"),
+                            expires_at=bus.clock(),
+                        ))
+                    except Exception:
+                        _logger.debug("file-exchange cleanup on stop ignored for %s", hid, exc_info=True)
             else:
                 await bus.gw.run("handoff_bus.human_cancel", handoff_id=hid, now=bus.clock())
             request_wake()
