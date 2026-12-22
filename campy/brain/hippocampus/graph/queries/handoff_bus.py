@@ -153,6 +153,9 @@ _PROFILE_COLUMNS = """
               OPTIONAL { ?p campy:session_state ?session_state }
               OPTIONAL { ?p campy:runtime_bin ?runtime_bin }
               OPTIONAL { ?p campy:remote_exposed ?remote_exposed }
+              OPTIONAL { ?p campy:delivery_mode ?delivery_mode }
+              OPTIONAL { ?p campy:allowed_followup_agents_json ?allowed_followup_agents_json }
+              OPTIONAL { ?p campy:allow_file_exchange_ack ?allow_file_exchange_ack }
               OPTIONAL { ?p campy:updated_at ?updated_at }
 """
 
@@ -161,6 +164,7 @@ _HUMAN_PROFILE_PREDICATES = (
     "campy:runtime, campy:cwd, campy:permission_mode, campy:allowed_tools_json, "
     "campy:max_rounds, campy:max_run_minutes, campy:default_model, "
     "campy:require_linked_session, campy:runtime_bin, campy:remote_exposed, "
+    "campy:delivery_mode, campy:allowed_followup_agents_json, campy:allow_file_exchange_ack, "
     "campy:profile_source, campy:updated_at"
 )
 
@@ -186,7 +190,8 @@ HANDOFF_BUS_QUERIES = [
         sparql="""
             SELECT ?agent_id ?runtime ?cwd ?permission_mode ?allowed_tools_json ?max_rounds
                    ?max_run_minutes ?default_model ?role_summary ?profile_source
-                   ?require_linked_session ?session_state ?runtime_bin ?remote_exposed ?updated_at ?worker_id
+                   ?require_linked_session ?session_state ?runtime_bin ?remote_exposed
+                   ?delivery_mode ?allowed_followup_agents_json ?allow_file_exchange_ack ?updated_at ?worker_id
             WHERE {
               ?p a campy:AgentProfile ; campy:agent_id ?agent_id .
 """ + _PROFILE_COLUMNS + """              OPTIONAL { ?p campy:PROFILE_OF ?w . ?w campy:worker_id ?worker_id }
@@ -213,7 +218,8 @@ HANDOFF_BUS_QUERIES = [
         sparql="""
             SELECT ?agent_id ?runtime ?cwd ?permission_mode ?allowed_tools_json ?max_rounds
                    ?max_run_minutes ?default_model ?role_summary ?profile_source
-                   ?require_linked_session ?session_state ?runtime_bin ?remote_exposed ?updated_at ?worker_id
+                   ?require_linked_session ?session_state ?runtime_bin ?remote_exposed
+                   ?delivery_mode ?allowed_followup_agents_json ?allow_file_exchange_ack ?updated_at ?worker_id
             WHERE {
               ?p a campy:AgentProfile ; campy:agent_id ?agent_id .
 """ + _PROFILE_COLUMNS + """              OPTIONAL { ?p campy:PROFILE_OF ?w . ?w campy:worker_id ?worker_id }
@@ -250,7 +256,8 @@ HANDOFF_BUS_QUERIES = [
         """,
         params=("p", "w", "agent_id", "runtime", "cwd", "permission_mode", "allowed_tools_json",
                 "max_rounds", "max_run_minutes", "default_model", "now"),
-        optional_params=("require_linked_session", "runtime_bin", "remote_exposed"),
+        optional_params=("require_linked_session", "runtime_bin", "remote_exposed",
+                         "delivery_mode", "allowed_followup_agents_json", "allow_file_exchange_ack"),
         mutating=True,
         description=("Handoff Bus: human CLI writes an agent's runtime, cwd, flags and limits "
                      "(replaces them; role_summary is kept), linked to its B323 AgentWorker"),
@@ -266,6 +273,9 @@ HANDOFF_BUS_QUERIES = [
                  campy:require_linked_session ?require_linked_session ;
                  campy:runtime_bin ?runtime_bin ;
                  campy:remote_exposed ?remote_exposed ;
+                 campy:delivery_mode ?delivery_mode ;
+                 campy:allowed_followup_agents_json ?allowed_followup_agents_json ;
+                 campy:allow_file_exchange_ack ?allow_file_exchange_ack ;
                  campy:profile_source "human_cli" ; campy:updated_at ?now ;
                  campy:PROFILE_OF ?w .
               ?w a campy:AgentWorker ; campy:worker_id ?agent_id .
@@ -897,7 +907,8 @@ HANDOFF_BUS_QUERIES = [
                 # the follow-up handoff (all unused when wants_follow_up is false)
                 "f", "f_handoff_id", "f_to_agent", "f_tp", "f_fp", "f_from_agent",
                 "f_expected_action", "f_payload_hash", "f_content_hash", "f_source", "f_source_version",
-                "f_evidence_ref", "f_basis_plan_hash", "f_basis_branch", "f_basis_commit"),
+                "f_evidence_ref", "f_basis_plan_hash", "f_basis_branch", "f_basis_commit",
+                "completion_source"),
         mutating=True,
         description=("Handoff Bus §5: complete the current attempt; COMPLETED, or NEEDS_HUMAN when "
                      "forced or over budget; writes the follow-up handoff only when allowed"),
@@ -918,7 +929,7 @@ HANDOFF_BUS_QUERIES = [
                  campy:response_refs_json ?response_refs_json ;
                  campy:reviewed_commit ?reviewed_commit ;
                  campy:verdict_basis_current ?verdict_basis_current ;
-                 campy:completion_source "mcp" ; campy:completed_at ?now ;
+                 campy:completion_source ?completion_source ; campy:completed_at ?now ;
                  campy:follow_up_handoff_id ?written_follow_up_id .
               ?follow a campy:Handoff ; campy:handoff_id ?written_follow_up_id ;
                  campy:plan_id ?plan_id ; campy:from_agent ?f_from_agent ;
@@ -1092,6 +1103,68 @@ HANDOFF_BUS_QUERIES = [
               # ?att, not ?a: B427's checker reads "?a campy:x" as an rdf:type triple.
               FILTER NOT EXISTS { ?att campy:pid ?old_pid }
             }
+        """,
+    ),
+    NamedQuery(
+        name="handoff_bus.record_file_exchange",
+        cypher="""
+        MATCH (a:HandoffAttempt {lease_token: $lease_token, status: 'running'})
+        SET a.exchange_dir = $exchange_dir, a.challenge_hash = $challenge_hash
+        """,
+        params=("lease_token", "exchange_dir", "challenge_hash"),
+        mutating=True,
+        description="Phase 5B: persist file-exchange directory and SHA-256 challenge verifier on a running attempt",
+        sparql="""
+            DELETE { ?att campy:exchange_dir ?old_dir ; campy:challenge_hash ?old_ch . }
+            INSERT { ?att campy:exchange_dir ?exchange_dir ; campy:challenge_hash ?challenge_hash . }
+            WHERE {
+              ?att a campy:HandoffAttempt ; campy:lease_token ?lease_token ; campy:status "running" .
+              OPTIONAL { ?att campy:exchange_dir ?old_dir }
+              OPTIONAL { ?att campy:challenge_hash ?old_ch }
+            }
+        """,
+    ),
+    NamedQuery(
+        name="handoff_bus.list_active_file_exchanges",
+        cypher="""
+        MATCH (a:HandoffAttempt {status: 'running'})-[:ATTEMPT_OF]->(h:Handoff)
+        WHERE a.pid IS NULL AND a.challenge_hash IS NOT NULL
+        RETURN a, h
+        """,
+        params=(),
+        mutating=False,
+        description="Phase 5B: active file-exchange attempts for restart-safe polling (daemon-internal; includes lease_token)",
+        sparql="""
+            SELECT ?attempt_id ?handoff_id ?lease_token ?runtime ?session_id_in
+                   ?exchange_dir ?challenge_hash ?started_at ?lease_expires_at
+                   ?to_agent ?from_agent ?plan_id ?summary ?expected_action
+                   ?permission_mode ?allowed_followup_agents_json
+            WHERE {
+              ?att a campy:HandoffAttempt ; campy:status "running" ;
+                   campy:attempt_id ?attempt_id ; campy:lease_token ?lease_token ;
+                   campy:challenge_hash ?challenge_hash .
+              FILTER NOT EXISTS { ?att campy:pid ?pid }
+              OPTIONAL { ?att campy:handoff_id ?handoff_id }
+              OPTIONAL { ?att campy:runtime ?runtime }
+              OPTIONAL { ?att campy:session_id_in ?session_id_in }
+              OPTIONAL { ?att campy:exchange_dir ?exchange_dir }
+              OPTIONAL { ?att campy:started_at ?started_at }
+              OPTIONAL { ?att campy:lease_expires_at ?lease_expires_at }
+              OPTIONAL {
+                ?att campy:ATTEMPT_OF ?h .
+                OPTIONAL { ?h campy:to_agent ?to_agent }
+                OPTIONAL { ?h campy:from_agent ?from_agent }
+                OPTIONAL { ?h campy:plan_id ?plan_id }
+                OPTIONAL { ?h campy:summary ?summary }
+                OPTIONAL { ?h campy:expected_action ?expected_action }
+                OPTIONAL {
+                  ?h campy:HANDED_OFF_TO ?tp .
+                  OPTIONAL { ?tp campy:permission_mode ?permission_mode }
+                  OPTIONAL { ?tp campy:allowed_followup_agents_json ?allowed_followup_agents_json }
+                }
+              }
+            }
+            ORDER BY ?started_at
         """,
     ),
     NamedQuery(

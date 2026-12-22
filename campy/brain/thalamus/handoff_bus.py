@@ -51,6 +51,7 @@ HUMAN_ONLY_PROFILE_FIELDS = frozenset({
     "runtime", "cwd", "permission_mode", "allowed_tools", "allowed_tools_json",
     "max_rounds", "max_run_minutes", "default_model",
     "require_linked_session", "session_state", "runtime_bin", "remote_exposed",
+    "delivery_mode", "allowed_followup_agents_json", "allow_file_exchange_ack",
 })
 
 # §6.5 "No profile ships with permission prompts disabled globally". These two
@@ -292,6 +293,9 @@ class HandoffBus:
         require_linked_session: bool = False,
         runtime_bin: str | None = None,
         remote_exposed: bool = False,
+        delivery_mode: str | None = None,
+        allowed_followup_agents: Iterable[str] | None = None,
+        allow_file_exchange_ack: bool = False,
     ) -> dict:
         """`campy handoff profile set`: the only writer of runtime, cwd, flags and limits."""
         agent_id = (agent_id or "").strip()
@@ -345,6 +349,12 @@ class HandoffBus:
             require_linked_session=bool(require_linked_session),
             runtime_bin=clean_bin,
             remote_exposed=bool(remote_exposed),
+            delivery_mode=(delivery_mode.strip() if delivery_mode else None),
+            allowed_followup_agents_json=(
+                json.dumps([str(a).strip() for a in allowed_followup_agents if str(a).strip()])
+                if allowed_followup_agents is not None else None
+            ),
+            allow_file_exchange_ack=bool(allow_file_exchange_ack),
             now=self.clock(),
         )
         return await self._require_profile(agent_id)
@@ -766,7 +776,7 @@ class HandoffBus:
             "repeated": repeated,
         }
 
-    async def complete_handoff(self, params: dict) -> dict:
+    async def complete_handoff(self, params: dict, *, completion_source: str = "mcp") -> dict:
         handoff_id = (params.get("handoff_id") or "").strip()
         token = (params.get("lease_token") or "").strip()
         attempt = await self._attempt_by_token(token) if token else None
@@ -855,7 +865,8 @@ class HandoffBus:
             response_summary=summary, response_refs_json=json.dumps(refs, sort_keys=True),
             reviewed_commit=reviewed_commit, verdict_basis_current=verdict_current,
             forced_reason=forced_reason, completion_hash=completion_hash,
-            wants_follow_up=bool(next_agent), round_limit=round_limit, **follow,
+            wants_follow_up=bool(next_agent), round_limit=round_limit,
+            completion_source=(completion_source or "mcp"), **follow,
         )
         after = await self._attempt_by_token(token)
         if after and after.get("attempt_status") == "completed":
