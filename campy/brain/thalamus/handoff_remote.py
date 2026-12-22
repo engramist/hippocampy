@@ -687,24 +687,43 @@ class RemoteHandoffCoordinator:
                 failed.append({"message_id": mid, "error": str(exc)})
 
         # Also retry any outbound CANCELLED deliveries whose cancel event was not yet published
+        # (including deliveries where publish_envelope succeeded on GitHub before external_ref was saved).
         cancel_rows = list(self.db.execute(
             _PREFIX + """
             SELECT ?mid WHERE {
               ?d a campy:RemoteDelivery ;
                  campy:message_id ?mid ;
                  campy:direction "outbound" ;
-                 campy:delivery_state "CANCELLED" ;
-                 campy:external_ref ?ref .
+                 campy:delivery_state "CANCELLED" .
             }
             """
         ) or [])
         for r in cancel_rows:
             mid = str(r[0]).strip('"') if not isinstance(r, dict) else str(r["mid"])
             rec = self.get_delivery(mid)
-            if not rec or not rec.get("external_ref"):
+            if not rec:
                 continue
             if self.has_processed_event(self._cancel_event_id(mid)):
                 continue
+            ext_ref = str(rec.get("external_ref") or "").strip()
+            if not ext_ref:
+                # Only probe transport if a publish was previously attempted (preserves local-only cancel)
+                if int(rec.get("attempts") or 0) <= 0:
+                    continue
+                try:
+                    found_ref = await self.transport.find_envelope_by_message_id(mid)
+                except Exception as exc:
+                    failed.append({"message_id": mid, "error": str(exc)})
+                    continue
+                if not found_ref:
+                    continue
+                ext_ref = found_ref
+                self._upsert_node("RemoteDelivery", "message_id", {
+                    **rec,
+                    "external_ref": ext_ref,
+                    "updated_at": self.clock(),
+                })
+                rec = self.get_delivery(mid) or {**rec, "external_ref": ext_ref}
             try:
                 await self._publish_outbound_cancel_event(
                     rec,
@@ -990,6 +1009,12 @@ class RemoteHandoffCoordinator:
             )
         is_auto_wake = attempt.get("pid") is not None
         profile = await self.bus.get_profile(agent_id) or {}
+        if str(handoff.get("completion_source") or "").startswith("file_exchange") and not profile.get("allow_file_exchange_ack"):
+            raise HandoffBusError(
+                "file_exchange_ack_not_enabled",
+                f"Profile {agent_id!r} completed via {handoff.get('completion_source')!r}; "
+                "signed remote ACK requires allow_file_exchange_ack=True.",
+            )
         if profile.get("require_linked_session"):
             binding = await self.bus.session_binding(agent_id, handoff.get("plan_id") or "")
             expected_sid = (binding or {}).get("session_id")
@@ -1199,6 +1224,23 @@ class RemoteHandoffCoordinator:
         eid = self._cancel_event_id(mid)
         if self.has_processed_event(eid):
             return None
+        # Crash-after-publish-before-record recovery: check if this deterministic cancel event
+        # is already on the transport before posting a duplicate comment.
+        try:
+            existing_events, _ = await self._poll_events_raw(ext_ref, unconditional=True)
+        except Exception:
+            existing_events = []
+        existing_cancel = next((e for e in existing_events if str(e.get("event_id") or "") == eid), None)
+        if existing_cancel is not None:
+            self._record_event(
+                event_id=eid,
+                message_id=mid,
+                event_type="cancel",
+                source_installation=self.installation_id,
+                signature_verified=True,
+                payload=existing_cancel,
+            )
+            return ext_ref
         now = self.clock()
         ev: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,
@@ -1235,6 +1277,15 @@ class RemoteHandoffCoordinator:
             "updated_at": now,
         })
         updated = self.get_delivery(message_id) or {**rec, "delivery_state": "CANCELLED", "last_error": reason}
+        if not updated.get("external_ref") and int(updated.get("attempts") or 0) > 0:
+            found_ref = await self.transport.find_envelope_by_message_id(message_id)
+            if found_ref:
+                self._upsert_node("RemoteDelivery", "message_id", {
+                    **updated,
+                    "external_ref": found_ref,
+                    "updated_at": self.clock(),
+                })
+                updated = self.get_delivery(message_id) or {**updated, "external_ref": found_ref}
         if updated.get("external_ref"):
             await self._publish_outbound_cancel_event(updated, reason=reason)
         return self.get_delivery(message_id) or updated

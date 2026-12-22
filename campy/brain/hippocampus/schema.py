@@ -1438,6 +1438,9 @@ NODE_TABLES = {
         session_state        STRING,
         runtime_bin          STRING,
         remote_exposed       BOOLEAN,
+        delivery_mode        STRING,
+        allowed_followup_agents_json STRING,
+        allow_file_exchange_ack BOOLEAN,
         updated_at           TIMESTAMP,
         PRIMARY KEY (agent_id)
     """,
@@ -1534,6 +1537,8 @@ NODE_TABLES = {
         basis_drift          STRING,
         basis_head_seen      STRING,
         completion_hash      STRING,
+        exchange_dir         STRING,
+        challenge_hash       STRING,
         started_at           TIMESTAMP,
         ended_at             TIMESTAMP,
         process_ended_at     TIMESTAMP,
@@ -2349,6 +2354,12 @@ SCHEMA_MIGRATIONS: list[tuple[str, str, str]] = [
     ("AgentProfile", "session_state", "STRING"),
     ("AgentProfile", "runtime_bin", "STRING"),
     ("AgentProfile", "remote_exposed", "BOOLEAN"),
+    # Phase 5B: Copilot Desktop native file-exchange delivery + graph-backed verifier state.
+    ("AgentProfile", "delivery_mode", "STRING"),
+    ("AgentProfile", "allowed_followup_agents_json", "STRING"),
+    ("AgentProfile", "allow_file_exchange_ack", "BOOLEAN"),
+    ("HandoffAttempt", "exchange_dir", "STRING"),
+    ("HandoffAttempt", "challenge_hash", "STRING"),
 ]
 
 # Alias for backwards compatibility with module-level references

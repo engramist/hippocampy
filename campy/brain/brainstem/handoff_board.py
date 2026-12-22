@@ -394,8 +394,7 @@ def discover_local_sessions(runtime: str, cwd: str | None = None, *,
         if cwd:
             target = os.path.realpath(cwd)
             matched = [r for r in rows if r.get("cwd") and os.path.realpath(r["cwd"]) == target]
-            if matched:
-                return matched[:limit]
+            return matched[:limit]
         return rows[:limit]
 
     return []
