@@ -642,7 +642,7 @@ class RemoteHandoffCoordinator:
         for r in rows:
             mid = str(r[0]).strip('"') if not isinstance(r, dict) else str(r["mid"])
             rec = self.get_delivery(mid)
-            if not rec:
+            if not rec or rec.get("delivery_state") != "QUEUED":
                 continue
             envelope = json.loads(str(rec["envelope_json"]))
             now = self.clock()
@@ -650,24 +650,69 @@ class RemoteHandoffCoordinator:
                 # Crash-before-save recovery: check if already published on transport before creating duplicate
                 existing_ref = await self.transport.find_envelope_by_message_id(mid)
                 ext_ref = existing_ref or await self.transport.publish_envelope(envelope)
+                # Re-read delivery in case cancel_outbound() ran while publish was in flight
+                latest = self.get_delivery(mid) or rec
+                if latest.get("delivery_state") == "CANCELLED":
+                    self._upsert_node("RemoteDelivery", "message_id", {
+                        **latest,
+                        "external_ref": ext_ref,
+                        "attempts": int(latest.get("attempts") or 0) + 1,
+                        "published_at": now,
+                        "updated_at": now,
+                    })
+                    refreshed = self.get_delivery(mid) or {**latest, "external_ref": ext_ref}
+                    await self._publish_outbound_cancel_event(
+                        refreshed,
+                        reason=str(refreshed.get("last_error") or "cancelled_by_sender"),
+                    )
+                    continue
                 self._upsert_node("RemoteDelivery", "message_id", {
-                    **rec,
+                    **latest,
                     "external_ref": ext_ref,
                     "delivery_state": "PUBLISHED",
-                    "attempts": int(rec.get("attempts") or 0) + 1,
+                    "attempts": int(latest.get("attempts") or 0) + 1,
                     "published_at": now,
                     "last_error": "",
                     "updated_at": now,
                 })
                 published.append(mid)
             except Exception as exc:
+                latest = self.get_delivery(mid) or rec
                 self._upsert_node("RemoteDelivery", "message_id", {
-                    **rec,
-                    "attempts": int(rec.get("attempts") or 0) + 1,
+                    **latest,
+                    "attempts": int(latest.get("attempts") or 0) + 1,
                     "last_error": str(exc)[:240],
                     "updated_at": now,
                 })
                 failed.append({"message_id": mid, "error": str(exc)})
+
+        # Also retry any outbound CANCELLED deliveries whose cancel event was not yet published
+        cancel_rows = list(self.db.execute(
+            _PREFIX + """
+            SELECT ?mid WHERE {
+              ?d a campy:RemoteDelivery ;
+                 campy:message_id ?mid ;
+                 campy:direction "outbound" ;
+                 campy:delivery_state "CANCELLED" ;
+                 campy:external_ref ?ref .
+            }
+            """
+        ) or [])
+        for r in cancel_rows:
+            mid = str(r[0]).strip('"') if not isinstance(r, dict) else str(r["mid"])
+            rec = self.get_delivery(mid)
+            if not rec or not rec.get("external_ref"):
+                continue
+            if self.has_processed_event(self._cancel_event_id(mid)):
+                continue
+            try:
+                await self._publish_outbound_cancel_event(
+                    rec,
+                    reason=str(rec.get("last_error") or "cancelled_by_sender"),
+                )
+            except Exception as exc:
+                failed.append({"message_id": mid, "error": str(exc)})
+
         return {"published": published, "failed": failed}
 
     # ------------------------------------------------------------------
@@ -720,6 +765,17 @@ class RemoteHandoffCoordinator:
 
                 existing = self.get_delivery(mid)
                 if existing is not None:
+                    if existing.get("delivery_state") == "FAILED":
+                        # Retry unpublished delivery_failed event — NEVER emit a positive receipt!
+                        if not existing.get("receipt_published_at"):
+                            await self._publish_delivery_failed(
+                                existing,
+                                str(existing.get("last_error") or "delivery_failed"),
+                            )
+                        skipped_duplicates.append(mid)
+                        continue
+                    # Repair DELIVERED_VIA edge if a prior crash happened after RemoteDelivery write
+                    self._ensure_delivered_via_edge(existing)
                     # Crash-after-import-before-receipt recovery
                     if not existing.get("receipt_published_at"):
                         await self._publish_delivery_receipt(existing)
@@ -834,6 +890,7 @@ class RemoteHandoffCoordinator:
                 mid = str(r[0]).strip('"') if not isinstance(r, dict) else str(r["mid"])
                 rec = self.get_delivery(mid)
                 if rec and not rec.get("receipt_published_at"):
+                    self._ensure_delivered_via_edge(rec)
                     await self._publish_delivery_receipt(rec)
 
             # Commit staged transport poll state ONLY after all durable Oxigraph writes succeeded
@@ -1115,34 +1172,76 @@ class RemoteHandoffCoordinator:
             reply_to=original_message_id,
         )
 
+    def _ensure_delivered_via_edge(self, rec: dict[str, Any]) -> None:
+        """Ensure the Handoff -> RemoteDelivery DELIVERED_VIA edge exists (idempotent repair)."""
+        hid = str(rec.get("handoff_id") or "").strip()
+        mid = str(rec.get("message_id") or "").strip()
+        if not hid or not mid:
+            return
+        h_uri = mint_uri("Handoff", hid)
+        rd_uri = mint_uri("RemoteDelivery", mid)
+        existing_edge = list(self.db.execute(
+            f"SELECT ?t WHERE {{ <{h_uri}> <https://campy.dev/ns#DELIVERED_VIA> ?t . FILTER(?t = <{rd_uri}>) }}"
+        ) or [])
+        if not existing_edge:
+            self.db.write_edge("DELIVERED_VIA", h_uri, rd_uri)
+
+    @staticmethod
+    def _cancel_event_id(message_id: str) -> str:
+        return f"evt_cancel_{message_id}"
+
+    async def _publish_outbound_cancel_event(self, rec: dict[str, Any], *, reason: str) -> str | None:
+        """Publish a single deterministic signed cancel event for an outbound delivery (idempotent)."""
+        mid = str(rec["message_id"])
+        ext_ref = str(rec.get("external_ref") or "").strip()
+        if not ext_ref:
+            return None
+        eid = self._cancel_event_id(mid)
+        if self.has_processed_event(eid):
+            return None
+        now = self.clock()
+        ev: dict[str, Any] = {
+            "schema_version": SCHEMA_VERSION,
+            "event_id": eid,
+            "event_type": "cancel",
+            "message_id": mid,
+            "source_installation": self.installation_id,
+            "reason": reason,
+            "cancelled_at": _iso(now),
+        }
+        ev["signature"] = self.key_pair.sign_payload(ev)
+        ref = await self.transport.publish_event(ext_ref, ev)
+        self._record_event(
+            event_id=eid,
+            message_id=mid,
+            event_type="cancel",
+            source_installation=self.installation_id,
+            signature_verified=True,
+            payload=ev,
+        )
+        return ref
+
     async def cancel_outbound(self, message_id: str, *, reason: str = "cancelled_by_sender") -> dict[str, Any]:
-        """Cancel an outbound RemoteDelivery locally and publish a signed cancel event if already published."""
+        """Cancel an outbound RemoteDelivery durably in Oxigraph first, then publish one
+        idempotent signed cancel event if already published (offline failures retry on next flush)."""
         rec = self.get_delivery(message_id)
         if rec is None or rec.get("direction") != "outbound":
             raise HandoffBusError("delivery_not_found", f"No outbound RemoteDelivery {message_id!r}.")
         now = self.clock()
-        if rec.get("external_ref"):
-            ev: dict[str, Any] = {
-                "schema_version": SCHEMA_VERSION,
-                "event_id": f"evt_{generate_ulid()}",
-                "event_type": "cancel",
-                "message_id": message_id,
-                "source_installation": self.installation_id,
-                "reason": reason,
-                "cancelled_at": _iso(now),
-            }
-            ev["signature"] = self.key_pair.sign_payload(ev)
-            await self.transport.publish_event(str(rec["external_ref"]), ev)
         self._upsert_node("RemoteDelivery", "message_id", {
             **rec,
             "delivery_state": "CANCELLED",
             "last_error": reason,
             "updated_at": now,
         })
-        return self.get_delivery(message_id) or {}
+        updated = self.get_delivery(message_id) or {**rec, "delivery_state": "CANCELLED", "last_error": reason}
+        if updated.get("external_ref"):
+            await self._publish_outbound_cancel_event(updated, reason=reason)
+        return self.get_delivery(message_id) or updated
 
     async def poll_inbound_cancellations(self, *, unconditional: bool = False) -> dict[str, Any]:
-        """Check active inbound deliveries for signed `cancel` events from the originating installation."""
+        """Check active or acknowledged inbound deliveries for signed `cancel` events from the
+        originating installation."""
         prev_auto = getattr(self.transport, "auto_commit", None)
         if prev_auto is not None:
             self.transport.auto_commit = False
@@ -1153,13 +1252,15 @@ class RemoteHandoffCoordinator:
                   ?d a campy:RemoteDelivery ;
                      campy:message_id ?mid ;
                      campy:direction "inbound" ;
-                     campy:delivery_state "DELIVERED" ;
+                     campy:delivery_state ?st ;
                      campy:external_ref ?ref .
+                  FILTER(?st IN ("DELIVERED", "ACKNOWLEDGED"))
                 }
                 """
             ) or [])
             cancelled: list[str] = []
             late_conflicts: list[str] = []
+            all_finalized = True
             for r in rows:
                 mid = str(r[0]).strip('"') if not isinstance(r, dict) else str(r["mid"])
                 rec = self.get_delivery(mid)
@@ -1186,9 +1287,20 @@ class RemoteHandoffCoordinator:
                             **rec, "delivery_state": "CANCELLED", "last_error": "cancelled_by_sender", "updated_at": now,
                         })
                         cancelled.append(mid)
+                    elif ho_status == "CANCELLED":
+                        # Local handoff already cancelled (e.g. crash between human_cancel and RemoteDelivery upsert)
+                        self._upsert_node("RemoteDelivery", "message_id", {
+                            **rec, "delivery_state": "CANCELLED", "last_error": "cancelled_by_sender", "updated_at": now,
+                        })
+                        cancelled.append(mid)
                     elif ho_status == "DISPATCHED":
                         from campy.brain.brainstem.handoff_dispatcher import handle_admin_call
-                        await handle_admin_call("handoff_admin.stop", {"handoff_id": hid}, self.db)
+                        stop_res = await handle_admin_call("handoff_admin.stop", {"handoff_id": hid}, self.db)
+                        stop_ok = isinstance(stop_res, dict) and "error" not in stop_res and stop_res.get("status") == "CANCELLED"
+                        if not stop_ok:
+                            # Unconfirmed stop: keep delivery DELIVERED and leave cancel event unconsumed for retry
+                            all_finalized = False
+                            continue
                         self._upsert_node("RemoteDelivery", "message_id", {
                             **rec, "delivery_state": "CANCELLED", "last_error": "stopped_by_remote_cancel", "updated_at": now,
                         })
@@ -1202,7 +1314,10 @@ class RemoteHandoffCoordinator:
                         event_id=eid, message_id=mid, event_type="cancel",
                         source_installation=src, signature_verified=True, payload=ev,
                     )
-            self.transport.commit_poll_state()
+            if all_finalized:
+                self.transport.commit_poll_state()
+            else:
+                self.transport.discard_poll_state()
             return {"cancelled": cancelled, "late_conflicts": late_conflicts}
         except Exception:
             self.transport.discard_poll_state()

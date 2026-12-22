@@ -18,6 +18,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 import json
+import os
 from pathlib import Path
 import sqlite3
 from typing import Any
@@ -383,6 +384,19 @@ def discover_local_sessions(runtime: str, cwd: str | None = None, *,
             # Antigravity summary DB missing, locked, or different schema; degrade cleanly.
             return []
         return (matched if matched else fallback)[:limit]
+
+    if rt == "copilot_desktop":
+        from campy.brain.brainstem.copilot_sessions import discover_copilot_desktop_sessions
+        copilot_home = (
+            base / "Library" / "Application Support" / "Microsoft" / "CopilotAppHost" / "CopilotCodingHome"
+        )
+        rows = discover_copilot_desktop_sessions(copilot_home)
+        if cwd:
+            target = os.path.realpath(cwd)
+            matched = [r for r in rows if r.get("cwd") and os.path.realpath(r["cwd"]) == target]
+            if matched:
+                return matched[:limit]
+        return rows[:limit]
 
     return []
 
