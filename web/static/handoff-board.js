@@ -28,6 +28,32 @@ function el(tag, attrs, ...children) {
   return node;
 }
 
+// The board rebuilds these lists with fresh data. Carry over disclosure state
+// and keyboard focus using stable record keys, including when cards move lanes.
+function replaceBoardContent(container, ...children) {
+  const focused = document.activeElement;
+  const previous = new Map([...container.querySelectorAll('[data-board-key]')]
+    .map(node => [node.dataset.boardKey, node]));
+  container.replaceChildren(...children);
+
+  let nextFocus;
+  for (const node of container.querySelectorAll('[data-board-key]')) {
+    const old = previous.get(node.dataset.boardKey);
+    if (!old) continue;
+    if (node.tagName === 'DETAILS') node.open = old.open;
+    if (node.classList.contains('tag-editor')) node.classList.toggle('hidden', old.classList.contains('hidden'));
+    if (node.tagName === 'INPUT' && node.type === 'checkbox') node.checked = old.checked;
+    if (node.tagName === 'INPUT' && node.type === 'text' && !node.closest('.hidden')) node.value = old.value;
+    if (old === focused) nextFocus = node;
+  }
+  if (nextFocus) {
+    nextFocus.focus({ preventScroll: true });
+    if (nextFocus.tagName === 'INPUT' && nextFocus.type === 'text') {
+      nextFocus.setSelectionRange(focused.selectionStart, focused.selectionEnd, focused.selectionDirection);
+    }
+  }
+}
+
 function ago(seconds) {
   if (seconds === null || seconds === undefined) return '—';
   const s = Math.abs(seconds);
@@ -127,15 +153,15 @@ function planCardNode(plan) {
   const active = activeHandoff(plan);
   const status = active ? active.status : 'COMPLETED';
   const handoffs = plan.handoffs || [];
+  const key = JSON.stringify(['plan', plan.plan_id]);
+  const control = name => ({ 'data-board-key': `${key}:${name}` });
 
-  // Header: optional domain pill, title, plan id
+  // Keep the title and current state visible when card details are closed.
   const headerKids = [];
+  headerKids.push(el('span', { class: 'plan-card-title', text: plan.plan_goal || '(no goal)' }));
   if (plan.domain) headerKids.push(el('span', { class: 'domain-pill', text: plan.domain }));
-  headerKids.push(el('div', { class: 'plan-card-title', text: plan.plan_goal || '(no goal)' }));
-  if (plan.plan_id) headerKids.push(el('span', { class: 'plan-card-id', text: plan.plan_id.slice(-14) }));
-  const header = el('div', { class: 'plan-card-header' }, ...headerKids);
 
-  // State: badge + assigned agent + round counter + optional remote delivery badge
+  // State: badge + assigned agent + optional remote delivery badge + timestamp
   const stateKids = [el('span', { class: `badge s-${status}`, text: status })];
   if (active && active.to_agent) stateKids.push(el('span', { class: 'plan-card-agent', text: `→ ${active.to_agent}` }));
   if (active && active.remote_delivery) {
@@ -146,17 +172,19 @@ function planCardNode(plan) {
       title: [rd.from_machine, rd.to_machine, rd.external_ref, rd.last_error].filter(Boolean).join(' · '),
     }));
   }
-  if (active && active.round_num != null) stateKids.push(kv('round', `${active.round_num} / ${active.round_limit ?? '?'}`));
-  const stateRow = el('div', { class: 'plan-card-state' }, ...stateKids);
+  const stamp = active && (active.completed_at || active.created_at);
+  if (stamp) stateKids.push(el('time', { class: 'muted', datetime: stamp, title: when(stamp), text: isoAgo(stamp) }));
+  const header = el('summary', { class: 'plan-card-header disclosure', ...control('summary') },
+    el('span', { class: 'plan-card-heading' }, ...headerKids,
+      el('span', { class: 'plan-card-state' }, ...stateKids)));
 
   // Recommended next move
   let nextMoveEl = null;
   if (active && active.expected_action) {
     const q = active.expected_action;
-    const txt = q.text.length > 300 ? q.text.slice(0, 300) + '…' : q.text;
     nextMoveEl = el('div', { class: 'plan-card-nextmove' },
       el('div', { class: 'plan-card-nextmove-label', text: 'Next move' }),
-      el('div', { class: 'plan-card-nextmove-text', text: txt }));
+      el('div', { class: 'plan-card-nextmove-text', text: q.text + (q.truncated ? '…' : '') }));
   }
 
   // Skills (Phase 2: rendered when plan.skills is populated from the graph)
@@ -188,8 +216,8 @@ function planCardNode(plan) {
       el('span', { class: 'timeline-icon', 'aria-hidden': 'true', text: icon }),
       el('span', { class: 'timeline-step' }, ...stepKids));
   });
-  const history = el('details', { class: 'plan-card-history' },
-    el('summary', { text: `History (${handoffs.length})` }),
+  const history = el('details', { class: 'plan-card-history', ...control('history') },
+    el('summary', { class: 'disclosure', text: `History (${handoffs.length})`, ...control('history-summary') }),
     el('div', { class: 'timeline' }, ...timelineItems));
 
   // Actions: pick first retry-eligible, stop-eligible, and cancel-eligible handoff
@@ -197,20 +225,20 @@ function planCardNode(plan) {
   let hasRetry = false, hasCancel = false, hasStop = false;
   for (const h of handoffs) {
     if (!hasRetry && h.actions && h.actions.retry) {
-      const reset = el('input', { type: 'checkbox', id: `reset-${h.handoff_id}` });
-      const btn = el('button', { class: 'primary', type: 'button', text: 'Retry' });
+      const reset = el('input', { type: 'checkbox', ...control(`reset:${h.handoff_id}`) });
+      const btn = el('button', { class: 'primary', type: 'button', text: 'Retry', ...control('retry') });
       btn.addEventListener('click', () => act('retry', h, reset.checked));
       actionKids.push(btn, el('label', { class: 'kv' }, reset, ' reset rounds'));
       hasRetry = true;
     }
     if (!hasStop && h.actions && h.actions.stop) {
-      const btn = el('button', { class: 'danger', type: 'button', text: 'Stop' });
+      const btn = el('button', { class: 'danger', type: 'button', text: 'Stop', ...control('stop') });
       btn.addEventListener('click', () => act('stop', h));
       actionKids.push(btn);
       hasStop = true;
     }
     if (!hasCancel && h.actions && h.actions.cancel) {
-      const btn = el('button', { class: 'danger', type: 'button', text: 'Cancel' });
+      const btn = el('button', { class: 'danger', type: 'button', text: 'Cancel', ...control('cancel') });
       btn.addEventListener('click', () => act('cancel', h));
       actionKids.push(btn);
       hasCancel = true;
@@ -220,20 +248,23 @@ function planCardNode(plan) {
   // Inline domain + skills editor for existing cards
   let tagEditorEl = null;
   if (plan.plan_id) {
-    const domInput = el('input', { type: 'text', value: plan.domain || '', placeholder: 'Domain (e.g. Handoff Board)' });
-    const skInput = el('input', { type: 'text', value: (plan.skills || []).join(', '), placeholder: 'Skills (comma-separated)' });
-    const saveTagBtn = el('button', { type: 'button', class: 'btn-primary', text: 'Save tags' });
-    const cancelTagBtn = el('button', { type: 'button', text: 'Cancel' });
-    tagEditorEl = el('div', { class: 'tag-editor hidden' },
+    const domInput = el('input', { type: 'text', value: plan.domain || '', placeholder: 'Domain', 'aria-label': 'Domain', ...control('domain') });
+    const skInput = el('input', { type: 'text', value: (plan.skills || []).join(', '), placeholder: 'Skills (comma-separated)', 'aria-label': 'Skills (comma-separated)', ...control('skills') });
+    const saveTagBtn = el('button', { type: 'button', class: 'btn-primary', text: 'Save tags', ...control('save-tags') });
+    const cancelTagBtn = el('button', { type: 'button', text: 'Cancel', ...control('cancel-tags') });
+    tagEditorEl = el('div', { class: 'tag-editor hidden', ...control('tag-editor') },
       domInput,
       skInput,
       el('div', { class: 'row' }, saveTagBtn, cancelTagBtn));
-    const editTagBtn = el('button', { type: 'button', class: 'btn-subtle', text: 'Edit tags' });
+    const editTagBtn = el('button', { type: 'button', class: 'btn-subtle', text: 'Edit tags', ...control('edit-tags') });
     editTagBtn.addEventListener('click', () => {
       tagEditorEl.classList.toggle('hidden');
       if (!tagEditorEl.classList.contains('hidden')) domInput.focus();
     });
-    cancelTagBtn.addEventListener('click', () => tagEditorEl.classList.add('hidden'));
+    cancelTagBtn.addEventListener('click', () => {
+      tagEditorEl.classList.add('hidden');
+      editTagBtn.focus();
+    });
     saveTagBtn.addEventListener('click', async () => {
       saveTagBtn.disabled = true;
       try {
@@ -246,7 +277,10 @@ function planCardNode(plan) {
           setMessage(`Could not update tags (${r.status})`, true);
           return;
         }
-        tagEditorEl.classList.add('hidden');
+        // A poll may have already replaced this card while the save was pending.
+        const editor = [...document.querySelectorAll('.tag-editor')]
+          .find(node => node.dataset.boardKey === tagEditorEl.dataset.boardKey);
+        if (editor) editor.classList.add('hidden');
         setMessage('Updated card domain & skills.');
         load();
       } catch (err) {
@@ -260,9 +294,15 @@ function planCardNode(plan) {
 
   const footer = el('div', { class: 'plan-card-footer' },
     el('span', { class: 'muted', text: `${plan.open} open · ${handoffs.length} total` }),
+    active && active.round_num != null ? kv('round', `${active.round_num} / ${active.round_limit ?? '?'}`) : null,
+    plan.plan_id ? el('span', { class: 'plan-card-id', text: plan.plan_id.slice(-14), title: plan.plan_id }) : null,
     el('span', { class: 'row' }, ...actionKids));
 
-  return el('div', { class: 'plan-card' }, header, stateRow, nextMoveEl, skillsEl, tagEditorEl, history, footer);
+  return el('details', { class: 'plan-card', ...control('card') },
+    header,
+    active && status === 'NEEDS_HUMAN' && active.needs_human_reason
+      ? el('div', { class: 'plan-card-warning', text: active.needs_human_reason }) : null,
+    nextMoveEl, skillsEl, history, footer, tagEditorEl);
 }
 
 function emptyOnboardingCard() {
@@ -282,9 +322,8 @@ function render(data) {
     (parts.length ? parts.join(' · ') : 'No active handoffs') +
     (data.dispatcher_enabled === false ? ' · dispatcher off' : '');
   const main = document.getElementById('plans');
-  main.replaceChildren();
   if (!data.plans || !data.plans.length) {
-    main.append(emptyOnboardingCard());
+    replaceBoardContent(main, emptyOnboardingCard());
     return;
   }
 
@@ -302,7 +341,7 @@ function render(data) {
         el('span', { class: 'col-count', text: String(cards.length) })),
       ...cards.map(planCardNode)));
   }
-  main.append(board);
+  replaceBoardContent(main, board);
 }
 
 async function load() {
@@ -585,65 +624,74 @@ function populateHandoffAgentSelects(profiles) {
   if (prevTo && [...toSel.options].some(o => o.value === prevTo)) toSel.value = prevTo;
 }
 
+function profileRow(p) {
+  const key = JSON.stringify(['agent', p.agent_id]);
+  const control = name => ({ 'data-board-key': `${key}:${name}` });
+  const copyBtn = el('button', { type: 'button', class: 'btn-chip', text: 'Copy prompt', ...control('copy') });
+  copyBtn.addEventListener('click', () => copyConnectPrompt(p));
+  const editBtn = el('button', { type: 'button', text: 'Edit', ...control('edit') });
+  editBtn.addEventListener('click', () => openProfileForm(p));
+
+  const sess = p.active_session;
+  const needsRelink = p.session_state === 'relink_required';
+  const linked = !needsRelink && Boolean(sess?.session_id);
+  const status = needsRelink ? 'Relink required' : linked ? 'Linked' : 'Unlinked';
+  const shortId = linked ? String(sess.session_id).slice(0, 8) : '';
+  let binding = 'Use Edit to link a chat, or Copy prompt to connect an open chat.';
+  if (needsRelink) binding = 'The linked session went missing. Use Edit to relink before dispatching.';
+  if (linked) binding = sess.title ? `${sess.title} (${shortId})` : `${shortId}${sess.app ? ` · ${sess.app}` : ''}`;
+
+  return el('details', { class: 'profile-row', ...control('row') },
+    el('summary', { class: 'profile-summary disclosure', ...control('summary') },
+      el('span', { class: 'profile-name', text: p.agent_id }),
+      el('span', { class: `profile-status${needsRelink ? ' relink' : linked ? ' linked' : ''}`, text: status })),
+    el('div', { class: 'profile-detail' },
+      el('div', { class: 'binding-row', title: linked ? sess.session_id : null, text: binding }),
+      el('div', { class: 'profile-meta', text: p.cwd || '—' }),
+      el('div', { class: 'row' },
+        p.require_linked_session ? el('span', { class: 'badge', text: 'Exact Session' }) : null,
+        p.remote_exposed
+          ? el('span', { class: 'badge badge-remote', text: 'Remote-Exposed' })
+          : el('span', { class: 'badge badge-local', text: 'Local-Only' }),
+        kv('access', p.permission_mode),
+        kv('rounds', p.max_rounds),
+        kv('timeout', p.max_run_minutes === 0 ? 'unlimited' : (p.max_run_minutes ? `${p.max_run_minutes}m` : null)),
+        kv('model', p.default_model),
+        kv('bin', p.runtime_bin)),
+      el('div', { class: 'row' }, copyBtn, editBtn)));
+}
+
 function renderProfiles(data) {
   const profiles = (data && data.profiles) || [];
   cachedProfiles = profiles;
   cachedRoots = (data && data.allowed_roots) || [];
   populateHandoffAgentSelects(profiles);
   document.getElementById('profiles-count').textContent = profiles.length
-    ? `${profiles.length} agent${profiles.length === 1 ? '' : 's'} ready for handoffs`
-    : 'Register your Claude Code, Codex, Antigravity, or Microsoft Copilot agents here to enable handoffs.';
-  const box = document.getElementById('profiles-list');
-  box.replaceChildren();
-  for (const p of profiles) {
-    const meta = RUNTIME_META[p.runtime] || { label: p.runtime || '?', mode: '', modeCls: '' };
-    const copyBtn = el('button', { type: 'button', class: 'btn-chip', text: 'Copy prompt', title: 'Copy 1-line instruction to link an open chat to this profile' });
-    copyBtn.addEventListener('click', () => copyConnectPrompt(p));
-    const editBtn = el('button', { type: 'button', text: 'Edit' });
-    editBtn.addEventListener('click', () => openProfileForm(p));
-
-    const sess = p.active_session;
-    const needsRelink = p.session_state === 'relink_required';
-    let bindingNode;
-    if (needsRelink) {
-      bindingNode = el('div', { class: 'binding-row unlinked' },
-        el('span', { class: 'dot unlinked', 'aria-hidden': 'true' }),
-        el('span', { class: 'binding-text', text: 'Relink required — linked session went missing; click Edit to relink before dispatching' }));
-    } else if (sess && sess.session_id) {
-      const shortId = String(sess.session_id).slice(0, 8);
-      const label = sess.title
-        ? `Linked to: "${sess.title}" (${shortId})`
-        : `Linked session: ${shortId}${sess.app ? ` · ${sess.app}` : ''}`;
-      bindingNode = el('div', { class: 'binding-row linked', title: sess.session_id },
-        el('span', { class: 'dot linked', 'aria-hidden': 'true' }),
-        el('span', { class: 'binding-text', text: label }));
-    } else {
-      bindingNode = el('div', { class: 'binding-row unlinked' },
-        el('span', { class: 'dot unlinked', 'aria-hidden': 'true' }),
-        el('span', { class: 'binding-text', text: 'Not linked to a chat yet — click Edit to pick one or Copy prompt' }));
-    }
-
-    box.append(el('div', { class: 'profile-card' },
-      el('div', { class: 'profile-card-head' },
-        el('div', { class: 'row' },
-          el('span', { class: 'profile-name', text: p.agent_id }),
-          el('span', { class: 'badge', text: meta.label }),
-          meta.mode ? el('span', { class: `mode-pill ${meta.modeCls}`, text: meta.mode }) : null,
-          needsRelink ? el('span', { class: 'badge NEEDS_HUMAN', text: 'Relink Required' }) : null,
-          p.require_linked_session ? el('span', { class: 'badge', text: 'Exact Session' }) : null,
-          p.remote_exposed
-            ? el('span', { class: 'badge badge-remote', text: 'Remote-Exposed' })
-            : el('span', { class: 'badge badge-local', text: 'Local-Only' })),
-        el('div', { class: 'card-actions' }, copyBtn, editBtn)),
-      bindingNode,
-      el('div', { class: 'profile-meta', text: p.cwd || '—' }),
-      el('div', { class: 'row' },
-        kv('access', p.permission_mode),
-        kv('rounds', p.max_rounds),
-        kv('timeout', p.max_run_minutes === 0 ? 'unlimited' : (p.max_run_minutes ? `${p.max_run_minutes}m` : null)),
-        kv('model', p.default_model),
-        kv('bin', p.runtime_bin))));
+    ? `${profiles.length} agent${profiles.length === 1 ? '' : 's'}`
+    : 'Register an agent to enable handoffs.';
+  const byRuntime = new Map(Object.keys(RUNTIME_META).map(runtime => [runtime, []]));
+  for (const profile of profiles) {
+    const runtime = profile.runtime || '';
+    if (!byRuntime.has(runtime)) byRuntime.set(runtime, []);
+    byRuntime.get(runtime).push(profile);
   }
+
+  const groups = [];
+  for (const [runtime, agents] of byRuntime) {
+    if (!agents.length) continue;
+    const key = JSON.stringify(['runtime', runtime]);
+    const relinkCount = agents.filter(agent => agent.session_state === 'relink_required').length;
+    const meta = Object.hasOwn(RUNTIME_META, runtime) ? RUNTIME_META[runtime] : null;
+    agents.sort((a, b) => a.agent_id.localeCompare(b.agent_id));
+    groups.push(el('details', { class: 'profile-group', 'data-board-key': key },
+      el('summary', { class: 'profile-group-heading disclosure', 'data-board-key': `${key}:summary` },
+        el('span', { class: 'runtime-name', text: meta?.label || runtime || 'Unknown runtime' }),
+        el('span', { class: 'col-count', 'aria-label': `${agents.length} ${agents.length === 1 ? 'agent' : 'agents'}`, text: agents.length }),
+        relinkCount ? el('span', { class: 'profile-status relink', text: `${relinkCount} to relink` }) : null,
+        meta && ['claude', 'codex', 'antigravity'].includes(runtime) ? el('span', { class: `mode-pill ${meta.modeCls}`, text: meta.mode }) : null),
+      el('ul', { class: 'profile-rows' }, ...agents.map(agent => el('li', {}, profileRow(agent))))));
+  }
+  replaceBoardContent(document.getElementById('profiles-list'), ...groups);
 }
 
 async function loadProfiles() {
