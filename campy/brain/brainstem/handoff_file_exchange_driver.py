@@ -328,17 +328,19 @@ class FileExchangeDriver:
                 failed.append({"handoff_id": hid, "reason": "file_exchange_verdict_not_allowed"})
                 continue
 
-            # 2. Blocked outcomes cannot relay a follow-up handoff.
-            if res.outcome == "blocked" and res.next_agent is not None:
+            # 2. Blocked outcomes always transition to NEEDS_HUMAN with no relay.
+            if res.outcome == "blocked":
+                reason = "file_exchange_blocked_cannot_relay" if res.next_agent is not None else "file_exchange_blocked"
                 self._safe_cleanup(ctx)
                 await self.bus.end_attempt(
                     token,
                     attempt_status="failed_permanent",
                     handoff_status="NEEDS_HUMAN",
-                    needs_human_reason="file_exchange_blocked_cannot_relay",
+                    needs_human_reason=reason,
+                    response_summary=res.summary,
                     exit_class="failed_permanent",
                 )
-                failed.append({"handoff_id": hid, "reason": "file_exchange_blocked_cannot_relay"})
+                failed.append({"handoff_id": hid, "reason": reason})
                 continue
 
             # 3. Receipt-only vs explicit work contract:

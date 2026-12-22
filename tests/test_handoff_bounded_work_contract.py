@@ -22,6 +22,7 @@ import pytest
 
 from campy.brain.brainstem.handoff_dispatcher import HandoffDispatcher
 from campy.brain.brainstem.handoff_file_exchange import MAX_NEXT_EXPECTED_ACTION_CHARS
+from campy.brain.thalamus.handoff_brief import build_dispatch_brief
 from campy.brain.thalamus.handoff_bus import HandoffBus
 from tests.test_handoff_phase5c_daemon_integration import _setup_dispatcher_env
 
@@ -79,6 +80,14 @@ async def test_bounded_work_explicit_kind_next_expected_action_and_unverified_pr
     assert fu["identity_verified"] is False
     assert "[REDACTED:challenge]" in fu["expected_action"]
     assert req["challenge"] not in fu["expected_action"]
+
+    # Verify compiled brief for the file-exchange follow-up keeps payload quoted and emits
+    # daemon-authored bounded text-only instruction with no next_agent / no outside actions.
+    brief = await build_dispatch_brief(bus, fu["handoff_id"], lease_token="test-lease")
+    assert "Bounded Text-Only File-Exchange Relay" in brief
+    assert "NO `next_agent`" in brief
+    assert "writer identity not verified" in brief
+    assert "> 1) Stale cache 2) Partial retry 3) Missing rollback test" in brief
 
 
 async def test_receipt_masquerading_as_work_rejected_both_omitted_and_bare_ack(tmp_path: Path):
@@ -175,7 +184,7 @@ async def test_no_verdicts_blocked_without_relay_and_comm_only_peer_ceiling(tmp_
         "NEEDS_HUMAN", "file_exchange_blocked_cannot_relay", False,
     )
 
-    # 3. Blocked WITHOUT next_agent completes cleanly with no follow-up
+    # 3. Blocked WITHOUT next_agent transitions to NEEDS_HUMAN with no relay and preserves summary
     hid_b, req_b, d_b = await _dispatch_work_card(bus, disp, fx_root, "Check spec 2", "Answer question")
     _write_atomic(req_b, {
         "schema_version": 1, "handoff_id": d_b["handoff_id"], "attempt_id": d_b["attempt_id"],
@@ -185,7 +194,10 @@ async def test_no_verdicts_blocked_without_relay_and_comm_only_peer_ceiling(tmp_
     })
     await disp.tick()
     got_b = await bus.get_handoff(hid_b)
-    assert (got_b["status"], got_b["outcome"], bool(got_b.get("follow_up_handoff_id"))) == ("COMPLETED", "blocked", False)
+    assert (got_b["status"], got_b["needs_human_reason"], bool(got_b.get("follow_up_handoff_id"))) == (
+        "NEEDS_HUMAN", "file_exchange_blocked", False,
+    )
+    assert got_b["response_summary"] == "Missing context needed from human"
 
     # 4. communication_only profile relaying to workspace-write peer rejected
     hid_p, req_p, d_p = await _dispatch_work_card(bus, disp, fx_root, "Check routing", "Send to peer")
