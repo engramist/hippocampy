@@ -26,6 +26,7 @@ from campy.brain.brainstem.handoff_file_exchange import (
     FileExchangeError,
     generate_challenge,
     hash_challenge,
+    is_bare_receipt_only,
     is_connectivity_check,
 )
 from campy.brain.thalamus.handoff_bus import HandoffBus, HandoffBusError
@@ -313,31 +314,80 @@ class FileExchangeDriver:
                 waiting.append(hid)
                 continue
 
-            # Receipt-only contract: only an explicit action-free connectivity check
-            # (`PING <6-16 UPPER ALNUM>` with blank expected_action) may complete from a
-            # bare receipt; ordinary work or actioned PINGs must never complete on a receipt.
-            if res.response_kind == "receipt" and not is_connectivity_check(ctx.summary, ctx.expected_action):
+            # Bounded text-only work contract enforcement:
+            # 1. No code-review verdicts (approved / changes_requested) via file exchange.
+            if res.outcome in ("approved", "changes_requested"):
                 self._safe_cleanup(ctx)
                 await self.bus.end_attempt(
                     token,
                     attempt_status="failed_permanent",
                     handoff_status="NEEDS_HUMAN",
-                    needs_human_reason="file_exchange_receipt_cannot_complete_work",
+                    needs_human_reason="file_exchange_verdict_not_allowed",
                     exit_class="failed_permanent",
                 )
-                failed.append({"handoff_id": hid, "reason": "file_exchange_receipt_cannot_complete_work"})
+                failed.append({"handoff_id": hid, "reason": "file_exchange_verdict_not_allowed"})
                 continue
+
+            # 2. Blocked outcomes cannot relay a follow-up handoff.
+            if res.outcome == "blocked" and res.next_agent is not None:
+                self._safe_cleanup(ctx)
+                await self.bus.end_attempt(
+                    token,
+                    attempt_status="failed_permanent",
+                    handoff_status="NEEDS_HUMAN",
+                    needs_human_reason="file_exchange_blocked_cannot_relay",
+                    exit_class="failed_permanent",
+                )
+                failed.append({"handoff_id": hid, "reason": "file_exchange_blocked_cannot_relay"})
+                continue
+
+            # 3. Receipt-only vs explicit work contract:
+            #    - Action-free `PING <6-16 UPPER ALNUM>` may complete from a receipt.
+            #    - All other cards require explicit `response_kind == "work"` AND substantive
+            #      (non-bare-receipt) summary text.
+            is_conn = is_connectivity_check(ctx.summary, ctx.expected_action)
+            if not is_conn:
+                if res.response_kind != "work" or is_bare_receipt_only(res.summary):
+                    self._safe_cleanup(ctx)
+                    await self.bus.end_attempt(
+                        token,
+                        attempt_status="failed_permanent",
+                        handoff_status="NEEDS_HUMAN",
+                        needs_human_reason="file_exchange_receipt_cannot_complete_work",
+                        exit_class="failed_permanent",
+                    )
+                    failed.append({"handoff_id": hid, "reason": "file_exchange_receipt_cannot_complete_work"})
+                    continue
+
+            # 4. communication_only peer routing ceiling: a communication_only file-exchange
+            #    profile may only relay follow-ups to communication_only peers.
+            if res.next_agent is not None and (profile or {}).get("permission_mode") == "communication_only":
+                target_prof = await self.bus.get_profile(res.next_agent)
+                if not target_prof or target_prof.get("permission_mode") != "communication_only":
+                    self._safe_cleanup(ctx)
+                    await self.bus.end_attempt(
+                        token,
+                        attempt_status="failed_permanent",
+                        handoff_status="NEEDS_HUMAN",
+                        needs_human_reason="file_exchange_followup_permission_exceeded",
+                        exit_class="failed_permanent",
+                    )
+                    failed.append({"handoff_id": hid, "reason": "file_exchange_followup_permission_exceeded"})
+                    continue
 
             # Conditionally consume the active lease once in Oxigraph before routing follow-up
             try:
+                complete_payload: dict[str, Any] = {
+                    "handoff_id": hid,
+                    "lease_token": token,
+                    "outcome": res.outcome,
+                    "summary": res.summary,
+                    "next_agent": res.next_agent,
+                }
+                if res.next_expected_action:
+                    complete_payload["next_expected_action"] = res.next_expected_action
                 await self.bus.complete_handoff(
-                    {
-                        "handoff_id": hid,
-                        "lease_token": token,
-                        "outcome": res.outcome,
-                        "summary": res.summary,
-                        "next_agent": res.next_agent,
-                    },
+                    complete_payload,
                     completion_source=res.completion_source,
                 )
                 self._safe_cleanup(ctx)

@@ -25,6 +25,7 @@ from typing import Protocol
 from campy.brain.brainstem.secret_scrubber import scrub_secrets
 
 MAX_RESPONSE_BYTES = 64 * 1024
+MAX_NEXT_EXPECTED_ACTION_CHARS = 2000
 _SCHEMA_VERSION = 1
 _DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 _PATH_COMPONENT = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.:-]{0,254}")
@@ -35,12 +36,20 @@ _REQUEST_TEMP = re.compile(r"\.request\.[a-f0-9]{32}\.tmp")
 _OUTCOMES = frozenset({"approved", "changes_requested", "done", "blocked"})
 _RESPONSE_KINDS = frozenset({"receipt", "work"})
 _CONNECTIVITY_PING_RE = re.compile(r"PING [A-Z0-9]{6,16}")
-_BARE_RECEIPT_RE = re.compile(r"^(?:[A-Za-z0-9_.:-]+\s+)?(?:ACK|RECEIVED)\b", re.IGNORECASE)
+_BARE_RECEIPT_ONLY_RE = re.compile(
+    r"^(?:[A-Za-z0-9_.:-]+\s+)?(?:ACK|RECEIVED)(?:\s+[A-Za-z0-9_.:#-]+){0,3}[.!]?$",
+    re.IGNORECASE,
+)
 
 
 def is_connectivity_check(summary: str, expected_action: str = "") -> bool:
     """True only for an explicit action-free connectivity check (`PING <6-16 UPPER ALNUM>`)."""
     return bool(_CONNECTIVITY_PING_RE.fullmatch((summary or "").strip())) and not (expected_action or "").strip()
+
+
+def is_bare_receipt_only(summary: str) -> bool:
+    """True when the entire summary is only a bare ACK/RECEIVED receipt with no substantive work."""
+    return bool(_BARE_RECEIPT_ONLY_RE.fullmatch((summary or "").strip()))
 _REQUIRED_RESPONSE_FIELDS = frozenset({
     "schema_version", "handoff_id", "attempt_id", "delivery_id", "agent_id",
     "session_id", "challenge", "outcome", "summary",
@@ -92,7 +101,8 @@ class FileExchangeResult:
     summary: str
     next_agent: str | None
     completion_source: str
-    response_kind: str = "work"
+    response_kind: str | None = None
+    next_expected_action: str | None = None
 
 
 class FileExchangeAdapter(Protocol):
@@ -368,7 +378,8 @@ class CopilotDesktopAdapter:
 
         data = _read_json(payload)
         fields = data.keys()
-        if not _REQUIRED_RESPONSE_FIELDS <= fields or fields - _REQUIRED_RESPONSE_FIELDS - {"next_agent", "response_kind"}:
+        optional_fields = {"next_agent", "next_expected_action", "response_kind"}
+        if not _REQUIRED_RESPONSE_FIELDS <= fields or fields - _REQUIRED_RESPONSE_FIELDS - optional_fields:
             raise FileExchangeError("Invalid response fields")
         if type(data["schema_version"]) is not int or data["schema_version"] != _SCHEMA_VERSION:
             raise FileExchangeError("Unsupported response schema version")
@@ -394,13 +405,27 @@ class CopilotDesktopAdapter:
         if raw_kind is not None:
             if not isinstance(raw_kind, str) or raw_kind not in _RESPONSE_KINDS:
                 raise FileExchangeError("Invalid response_kind")
-            response_kind = raw_kind
-        elif next_agent is None and _BARE_RECEIPT_RE.match(summary.strip()):
-            response_kind = "receipt"
+            response_kind: str | None = raw_kind
         else:
-            response_kind = "work"
+            response_kind = None
+        raw_next_action = data.get("next_expected_action")
+        next_expected_action: str | None = None
+        if raw_next_action is not None:
+            if next_agent is None:
+                raise FileExchangeError("next_expected_action requires next_agent")
+            cleaned_next = _text(raw_next_action, "next_expected_action")
+            if len(cleaned_next) > MAX_NEXT_EXPECTED_ACTION_CHARS:
+                raise FileExchangeError("next_expected_action exceeds maximum length")
+            next_expected_action = _scrub(cleaned_next.replace(challenge, "[REDACTED:challenge]"))
         source = "file_exchange_supervised" if ctx.supervised else "file_exchange_correlated"
-        return FileExchangeResult(outcome, summary, next_agent, source, response_kind)
+        return FileExchangeResult(
+            outcome=outcome,
+            summary=summary,
+            next_agent=next_agent,
+            completion_source=source,
+            response_kind=response_kind,
+            next_expected_action=next_expected_action,
+        )
 
     @staticmethod
     def _confirm_attempt_dir(fd: int, parent: int, attempt: str) -> None:
