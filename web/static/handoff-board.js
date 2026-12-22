@@ -457,7 +457,7 @@ async function loadSessionOptions(runtime, cwd, selectedSessionId) {
   custom.classList.add('hidden');
 
   let sessions = [];
-  if (runtime === 'claude' || runtime === 'codex' || runtime === 'antigravity') {
+  if (runtime === 'claude' || runtime === 'codex' || runtime === 'antigravity' || runtime === 'copilot_desktop') {
     try {
       const qs = new URLSearchParams({ runtime });
       if (cwd) qs.set('cwd', cwd);
