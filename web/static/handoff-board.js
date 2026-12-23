@@ -129,6 +129,8 @@ const KANBAN_COLS = [
 const _STATUS_PRIORITY = { NEEDS_HUMAN: 4, DISPATCHED: 3, PENDING: 2 };
 
 function planColumnKey(plan) {
+  if (plan.a2a) return ({submitted:'QUEUED', working:'IN_PROGRESS', completed:'DONE',
+    canceled:'DONE'})[plan.a2a.state] || 'NEEDS_HUMAN';
   let best = 0;
   for (const h of plan.handoffs || []) {
     const p = _STATUS_PRIORITY[h.status] || 0;
@@ -141,6 +143,8 @@ function planColumnKey(plan) {
 }
 
 function activeHandoff(plan) {
+  const current = plan.a2a?.tasks?.at(-1);
+  if (current) return plan.handoffs.find(h => h.handoff_id === current.id) || plan.handoffs.at(-1);
   let best = null, bestP = -2;
   for (const h of plan.handoffs || []) {
     const p = (_STATUS_PRIORITY[h.status] !== undefined) ? _STATUS_PRIORITY[h.status] : -1;
@@ -149,9 +153,26 @@ function activeHandoff(plan) {
   return best;
 }
 
+function a2aDetails(a2a) {
+  const tasks = a2a.tasks || [];
+  const failedPrimary = tasks.some(task => task.role === 'primary' && task.state === 'failed');
+  const hasFallback = tasks.some(task => task.role === 'fallback');
+  return el('section', { class: 'plan-card-nextmove', 'aria-label': 'A2A execution' },
+    el('div', { class: 'plan-card-nextmove-label', text: 'A2A execution' }),
+    el('div', { class: 'plan-card-nextmove-text' },
+      kv('Parent state', a2a.state),
+      failedPrimary && hasFallback ? ' · Failover to fallback worker' : null),
+    el('div', { class: 'row plan-card-nextmove-text' },
+      kv('Context ID', a2a.contextId), kv('Graph ID', a2a.graphId)),
+    ...tasks.map(task => el('div', { class: 'row plan-card-nextmove-text' },
+      kv('Role', task.role), kv('Worker', task.agent), kv('State', task.state),
+      kv('Task ID', task.id), kv('Reason', task.reason))));
+}
+
 function planCardNode(plan) {
   const active = activeHandoff(plan);
-  const status = active ? active.status : 'COMPLETED';
+  const status = plan.a2a ? ({submitted:'PENDING', working:'DISPATCHED', completed:'COMPLETED',
+    canceled:'CANCELLED'})[plan.a2a.state] || 'NEEDS_HUMAN' : active ? active.status : 'COMPLETED';
   const handoffs = plan.handoffs || [];
   const key = JSON.stringify(['plan', plan.plan_id]);
   const control = name => ({ 'data-board-key': `${key}:${name}` });
@@ -180,7 +201,7 @@ function planCardNode(plan) {
 
   // Recommended next move
   let nextMoveEl = null;
-  if (active && active.expected_action) {
+  if (active && active.expected_action && !plan.a2a) {
     const q = active.expected_action;
     nextMoveEl = el('div', { class: 'plan-card-nextmove' },
       el('div', { class: 'plan-card-nextmove-label', text: 'Next move' }),
@@ -204,10 +225,16 @@ function planCardNode(plan) {
       el('span', { class: 'timeline-agents', text: `${h.from_agent || 'person'} → ${h.to_agent || '?'}` }),
       el('span', { class: 'timeline-time', text: timeStr }),
     ];
+    if (h.original_agent) stepKids.push(el('span', { class: 'timeline-outcome',
+      text: `Automatic failover from ${h.original_agent} to ${h.to_agent}` }));
     if (h.outcome) stepKids.push(el('span', { class: 'timeline-outcome', text: h.outcome }));
     if (h.summary) {
       const q = h.summary;
       stepKids.push(el('span', { class: 'timeline-summary', text: q.text.slice(0, 120) + (q.truncated || q.text.length > 120 ? '…' : '') }));
+    }
+    if (plan.a2a && h.status === 'COMPLETED' && h.response_summary?.text) {
+      stepKids.push(el('div', {class:'timeline-summary', text:h.response_summary.text +
+        (h.response_summary.truncated ? '…' : '')}));
     }
     if (h.attempts && h.attempts.length) {
       stepKids.push(el('span', { class: 'timeline-attempts', text: `${h.attempts.length} attempt${h.attempts.length !== 1 ? 's' : ''}` }));
@@ -224,7 +251,7 @@ function planCardNode(plan) {
   const actionKids = [];
   let hasRetry = false, hasCancel = false, hasStop = false;
   for (const h of handoffs) {
-    if (!hasRetry && h.actions && h.actions.retry) {
+    if (!plan.a2a && !hasRetry && h.actions && h.actions.retry) {
       const reset = el('input', { type: 'checkbox', ...control(`reset:${h.handoff_id}`) });
       const btn = el('button', { class: 'primary', type: 'button', text: 'Retry', ...control('retry') });
       btn.addEventListener('click', () => act('retry', h, reset.checked));
@@ -237,7 +264,7 @@ function planCardNode(plan) {
       actionKids.push(btn);
       hasStop = true;
     }
-    if (!hasCancel && h.actions && h.actions.cancel) {
+    if ((!plan.a2a || (h === active && h.status === 'PENDING')) && !hasCancel && h.actions && h.actions.cancel) {
       const btn = el('button', { class: 'danger', type: 'button', text: 'Cancel', ...control('cancel') });
       btn.addEventListener('click', () => act('cancel', h));
       actionKids.push(btn);
@@ -302,7 +329,7 @@ function planCardNode(plan) {
     header,
     active && status === 'NEEDS_HUMAN' && active.needs_human_reason
       ? el('div', { class: 'plan-card-warning', text: active.needs_human_reason }) : null,
-    nextMoveEl, skillsEl, history, footer, tagEditorEl);
+    nextMoveEl, skillsEl, plan.a2a ? a2aDetails(plan.a2a) : null, history, footer, tagEditorEl);
 }
 
 function emptyOnboardingCard() {
@@ -405,7 +432,7 @@ const PERM_OPTIONS = {
   antigravity: [
     ['workspace-write', 'Workspace Write (recommended)', 'Works in the chosen repo inside agy sandbox'],
     ['communication_only', 'Communication Only', 'Receive, acknowledge & pass handoffs via Campy MCP only (plan + sandbox)'],
-    ['read-only', 'Read-only / Review', 'Reviews & advises without modifying files (plan + sandbox)'],
+    ['read-only', 'Read-only / Review', 'Reviews supplied evidence. Headless file reads are not preapproved. Include approved excerpts.'],
   ],
   copilot_desktop: [
     ['workspace-write', 'Can edit files (recommended)', 'Works in the chosen repo when picking up handoffs'],
@@ -604,18 +631,35 @@ async function copyConnectPrompt(p) {
   }
 }
 
+function reviewReturnEligible(p) {
+  return ['claude', 'codex'].includes(p.runtime) && p.permission_mode === 'communication_only'
+    && p.require_linked_session && p.active_session && p.session_state === 'active'
+    && p.max_run_minutes > 0 && p.max_run_minutes <= 30;
+}
 function populateHandoffAgentSelects(profiles) {
   const fromSel = document.getElementById('nh-from');
   const toSel = document.getElementById('nh-to');
   if (!fromSel || !toSel) return;
+  const alt = document.getElementById('nh-alternate');
+  const prevAlt = alt.value;
+  alt.replaceChildren(el('option', {value:'', text:'Select a pinned communication-only reviewer'}));
+  for (const p of profiles) {
+    if (reviewReturnEligible(p))
+      alt.append(el('option', {value:p.agent_id, text:p.agent_id}));
+  }
+  alt.value = prevAlt;
   const prevFrom = fromSel.value;
   const prevTo = toSel.value;
-  fromSel.replaceChildren(el('option', { value: 'human:board', text: 'You (Handoff Board)' }));
+  const managed = document.getElementById('nh-review').checked;
+  fromSel.replaceChildren(el('option', { value: managed ? '' : 'human:board',
+    text: managed ? 'Select the agent to acknowledge the result' : 'You (Handoff Board)' }));
   toSel.replaceChildren();
   for (const p of profiles) {
     const label = `${p.agent_id} (${runtimeLabel(p.runtime)})`;
-    fromSel.append(el('option', { value: p.agent_id, text: label }));
-    toSel.append(el('option', { value: p.agent_id, text: label }));
+    if (!managed || reviewReturnEligible(p)) fromSel.append(el('option', { value: p.agent_id, text: label }));
+    if (!managed || (p.runtime === 'antigravity' && p.permission_mode === 'read-only'
+        && p.active_session && p.session_state === 'active' && p.max_run_minutes > 0 && p.max_run_minutes <= 30))
+      toSel.append(el('option', { value: p.agent_id, text: label }));
   }
   if (!profiles.length) {
     toSel.append(el('option', { value: '', text: 'Register an agent profile first…' }));
@@ -861,6 +905,16 @@ document.getElementById('nh-cancel').addEventListener('click', () => {
   document.getElementById('new-handoff-panel').classList.add('hidden');
   document.getElementById('toggle-new-handoff').setAttribute('aria-expanded', 'false');
 });
+const reviewToggle = document.getElementById('nh-review');
+function setReviewMode() {
+  populateHandoffAgentSelects(cachedProfiles);
+  document.getElementById('nh-review-fields').classList.toggle('hidden', !reviewToggle.checked);
+  for (const name of ['nh-domain','nh-skills','nh-action']) {
+    document.getElementById(name).disabled = reviewToggle.checked;
+  }
+}
+reviewToggle.addEventListener('change', setReviewMode);
+let pendingReview;
 document.getElementById('new-handoff-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const toAgent = document.getElementById('nh-to').value.trim();
@@ -873,29 +927,37 @@ document.getElementById('new-handoff-form').addEventListener('submit', async (e)
   const btn = document.getElementById('nh-submit');
   btn.disabled = true;
   try {
-    const r = await fetch('/api/handoffs/create', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Campy-Board': '1' },
-      body: JSON.stringify({
-        goal,
-        domain: document.getElementById('nh-domain').value.trim(),
-        skills: document.getElementById('nh-skills').value.trim(),
-        from_agent: document.getElementById('nh-from').value.trim() || 'human:board',
-        to_agent: toAgent,
-        summary,
-        expected_action: document.getElementById('nh-action').value.trim(),
-      }),
-    });
-    const body = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      const err = (body && body.error) || {};
-      setMessage(`Could not create handoff: ${err.message || body.detail || r.status}`, true);
-      return;
+    const from = document.getElementById('nh-from').value.trim() || 'human:board';
+    const managed = reviewToggle.checked;
+    let payload = {goal, summary, to_agent:toAgent, from_agent:from,
+      domain:document.getElementById('nh-domain').value.trim(),
+      skills:document.getElementById('nh-skills').value.trim(),
+      expected_action:document.getElementById('nh-action').value.trim()};
+    if (managed) {
+      const fallback = document.getElementById('nh-alternate').value;
+      const evidence = document.getElementById('nh-evidence').value.trim();
+      const primaryPlanId = cachedProfiles.find(p => p.agent_id === toAgent)?.active_session?.bound_plan_id;
+      if (!fallback || !evidence || from === 'human:board' || new Set([toAgent, fallback, from]).size !== 3)
+        throw new Error('Select three distinct agents and include evidence.');
+      const campyReview = {primary:toAgent, primaryPlanId, fallback, callback:from, goal, evidence};
+      const key = JSON.stringify([summary, campyReview]);
+      if (pendingReview?.key !== key) pendingReview = {key, id:crypto.randomUUID()};
+      payload = {jsonrpc:'2.0', id:crypto.randomUUID(), method:'message/send',
+        params:{message:{kind:'message', role:'user', messageId:pendingReview.id,
+          parts:[{kind:'text', text:summary}], metadata:{campyReview}}}};
     }
+    const r = await fetch(managed ? '/api/handoffs/a2a' : '/api/handoffs/create', {
+      method:'POST', headers:{'Content-Type':'application/json','X-Campy-Board':'1'},
+      body:JSON.stringify(payload),
+    });
+    const body = await r.json();
+    if (!r.ok || body.error) throw new Error(body.error?.message || body.detail || r.status);
+    pendingReview = null;
     e.target.reset();
+    setReviewMode();
     document.getElementById('new-handoff-panel').classList.add('hidden');
     document.getElementById('toggle-new-handoff').setAttribute('aria-expanded', 'false');
-    setMessage(`Sent ${body.handoff_id} to ${toAgent} (${body.status}).`);
+    setMessage(managed ? `Review submitted · ${body.result.contextId}` : `Sent ${body.handoff_id} to ${toAgent} (${body.status}).`);
     load();
   } catch (err) {
     setMessage(`Could not create handoff: ${err}`, true);

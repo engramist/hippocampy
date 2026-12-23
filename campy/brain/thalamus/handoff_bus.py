@@ -568,7 +568,16 @@ class HandoffBus:
         if not (to_agent and from_agent and plan_id and summary.strip()):
             raise HandoffBusError("missing_field",
                                   "to_agent, from_agent, plan_id and summary are required.")
-        await self._require_profile(to_agent)
+        destination = await self._require_profile(to_agent)
+        if params.get("requires_file_read"):
+            if (destination.get("runtime") == "antigravity"
+                    or destination.get("permission_mode") == "communication_only"):
+                raise HandoffBusError(
+                    "file_read_unverified",
+                    "This profile has no verified unattended file access. "
+                    "Use a file-capable reviewer or supply approved evidence inline.",
+                    agent_id=to_agent,
+                )
         plan = await self.get_plan(plan_id)
         if plan is None:
             raise HandoffBusError("plan_not_found", f"No plan {plan_id!r}.", plan_id=plan_id)
@@ -686,7 +695,7 @@ class HandoffBus:
 
     async def claim(self, handoff_id: str, *, runtime: str | None = None,
                     session_id: str | None = None,
-                    lease_seconds: int | None = None) -> ClaimResult | None:
+                    lease_seconds: int | None = None, failover_rules: dict | None = None) -> ClaimResult | None:
         """PENDING -> DISPATCHED with a fresh attempt and lease token, or None if lost.
 
         `session_id` is the session the attempt resumes; None starts a fresh one.
@@ -695,6 +704,12 @@ class HandoffBus:
         handoff = await self.get_handoff(handoff_id)
         if handoff is None or handoff.get("status") != "PENDING":
             return None
+        if handoff.get("original_agent") or handoff.get("from_agent") == "agent:FailoverRouter":
+            from campy.brain.thalamus.handoff_failover import authorized_claim
+            if not await authorized_claim(self, handoff, failover_rules or {}, runtime, session_id):
+                if failover_rules is not None:
+                    await self.fail_to_needs_human(handoff_id, "failover_profile_changed")
+                return None
         drift, head = await self.basis_drift(handoff)
         now = self.clock()
         captured = handoff.get("basis_captured_at")
@@ -906,6 +921,11 @@ class HandoffBus:
                     "handoffs": [_as_dict(h) for h in chain or []]}
         raise HandoffBusError("missing_field", "Pass plan_id or handoff_id.")
 
+    async def fail_to_needs_human(self, handoff_id: str, reason: str) -> None:
+        """Refuse an unsafe route only while its card is still pending."""
+        await self._run("handoff_bus.expire_pending", handoff_id=handoff_id,
+                        cutoff=self.clock() + timedelta(days=36500), reason=reason)
+
     async def human_retry(self, handoff_id: str, *, reset_rounds: bool = False) -> dict:
         """§4/§4.2 human exit from NEEDS_HUMAN (`campy handoff retry`).
 
@@ -915,6 +935,8 @@ class HandoffBus:
         handoff = await self.get_handoff(handoff_id)
         if handoff is None:
             raise HandoffBusError("handoff_not_found", f"No handoff {handoff_id!r}.")
+        if await self._run("review.managed", hid=handoff_id):
+            raise HandoffBusError("managed_review", "Review cards cannot be restarted independently.")
         if handoff.get("status") != "NEEDS_HUMAN":
             raise HandoffBusError(
                 "not_needs_human",

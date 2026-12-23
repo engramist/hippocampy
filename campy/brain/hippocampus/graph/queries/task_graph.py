@@ -456,11 +456,20 @@ TASK_GRAPH_QUERIES = [
     NamedQuery(
         name="task_graph.get_graph_metadata",
         cypher="""
-        MATCH (g:TaskGraph {graph_id: $gid}) RETURN g.label, g.status, g.version
+        MATCH (g:TaskGraph {graph_id: $gid})
+        RETURN g.label,
+               CASE WHEN g.status = 'active'
+                    AND EXISTS { MATCH (:TaskNode)-[:TASK_OF]->(g) }
+                    AND NOT EXISTS {
+                        MATCH (t:TaskNode)-[:TASK_OF]->(g)
+                        WHERE t.status IS NULL OR t.status NOT IN ['complete', 'skipped']
+                    }
+                    THEN 'completed' ELSE g.status END AS status,
+               g.version
         """,
         params=("gid",),
         mutating=False,
-        description="Fetch TaskGraph metadata",
+        description="Fetch TaskGraph metadata with completion derived from TaskNode status",
         sparql="""
             PREFIX campy: <https://campy.dev/ns#>
 
@@ -469,8 +478,18 @@ TASK_GRAPH_QUERIES = [
               ?g a campy:TaskGraph ;
                  campy:graph_id ?gid ;
                  campy:label ?label ;
-                 campy:status ?status ;
+                 campy:status ?stored_status ;
                  campy:version ?version .
+              BIND(IF(
+                ?stored_status = "active"
+                && EXISTS { ?member a campy:TaskNode ; campy:TASK_OF ?g }
+                && NOT EXISTS {
+                  ?task a campy:TaskNode ; campy:TASK_OF ?g .
+                  OPTIONAL { ?task campy:status ?task_status }
+                  FILTER(!BOUND(?task_status) || ?task_status NOT IN ("complete", "skipped"))
+                },
+                "completed", ?stored_status
+              ) AS ?status)
             }
         """,
     ),
@@ -505,7 +524,7 @@ TASK_GRAPH_QUERIES = [
         cypher="""
         MATCH (t1:TaskNode)-[:DEPENDS_ON]->(t2:TaskNode)
         MATCH (t1)-[:TASK_OF]->(g:TaskGraph {graph_id: $gid})
-        RETURN t1.task_id, t2.task_id
+        RETURN t1.task_id AS task_id1, t2.task_id AS task_id2
         """,
         params=("gid",),
         mutating=False,
@@ -518,10 +537,9 @@ TASK_GRAPH_QUERIES = [
               ?g a campy:TaskGraph ; campy:graph_id ?gid .
               ?t1 a campy:TaskNode ;
                   campy:TASK_OF ?g ;
-                  campy:task_id ?task_id1 ;
                   campy:DEPENDS_ON ?t2 .
-              ?t2 a campy:TaskNode ;
-                  campy:task_id ?task_id2 .
+              OPTIONAL { ?t1 campy:task_id ?task_id1 }
+              OPTIONAL { ?t2 a campy:TaskNode ; campy:task_id ?task_id2 }
             }
         """,
     ),

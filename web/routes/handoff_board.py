@@ -129,9 +129,47 @@ def register_handoff_board_routes(app: FastAPI, db: Any, config: dict | None = N
                                         backstop_hours=settings.backstop_hours)
         rem = remote_snapshot(db, config=cfg)
         attach_remote_deliveries(snapshot, rem.get("deliveries") or [])
+        from campy.brain.thalamus.review_routes import view
+        bus = _bus()
+        plans = {plan["plan_id"]: plan for plan in snapshot["plans"]}
+        for row in await bus._run("review.context", pid=None, pending=False):
+            if row["plan_id"] in plans:
+                plan = plans[row["plan_id"]]
+                plan["a2a"] = await view(bus, row)
+                if plan["a2a"]["state"] in ("completed", "canceled"):
+                    plan["open"] = 0
         snapshot["dispatcher_enabled"] = settings.enabled
         snapshot["remote_transport"] = rem.get("transport")
         return JSONResponse(_json_safe(snapshot), headers=API_HEADERS)
+
+    @app.post("/api/handoffs/a2a")
+    async def local_review(request: Request):
+        """Local text-only A2A subset. Same write protections as the board."""
+        _check_request(request, write=True)
+        from campy.brain.thalamus import review_routes as reviews
+        from campy.brain.thalamus.handoff_bus import HandoffBusError
+        from campy.brain.brainstem.handoff_dispatcher import request_wake
+        bus = _bus()
+        reply = {"jsonrpc": "2.0", "id": None}
+        try:
+            data = await request.json()
+            if not isinstance(data, dict) or data.get("jsonrpc") != "2.0":
+                raise ValueError("Invalid JSON-RPC request")
+            reply["id"] = data["id"]
+            if data["method"] == "message/send":
+                if not settings.enabled:
+                    raise ValueError("Dispatcher disabled")
+                row = await reviews.start(bus, data["params"]["message"])
+                reply["result"] = await reviews.as_task(bus, row)
+                request_wake()
+            elif data["method"] == "tasks/get":
+                reply["result"] = await reviews.get_task(bus, data["params"]["id"])
+            else:
+                return JSONResponse({**reply, "error": {"code": -32601, "message": "Unsupported method"}},
+                                    headers=API_HEADERS)
+        except (ValueError, KeyError, TypeError, AttributeError, HandoffBusError) as exc:
+            reply["error"] = {"code": -32602, "message": str(exc)[:200]}
+        return JSONResponse(_json_safe(reply), headers=API_HEADERS)
 
     @app.get("/api/handoffs/active")
     async def handoff_board_active(request: Request, agent: str):

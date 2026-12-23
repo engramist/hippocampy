@@ -5,8 +5,8 @@ scripts/generate_migration_fixture.py — B411 Exhaustive Migration Fixture Gene
 Derives schema coverage directly by importing `campy/brain/hippocampus/schema.py`
 (reusing B406 three-source derivation: NODE_TABLES, REL_TABLES, and SCHEMA_MIGRATIONS).
 Generates an exhaustive JSONL graph fixture covering:
-- All 65 node tables (with every declared property populated)
-- All 135 edge types (122 classified + 13 verified unclassified escalated)
+- All 69 node tables (with every declared property populated)
+- All 142 edge types (129 classified + 13 verified unclassified escalated)
 - Multiple occurrences per (s,p,o) for all 15 occurrence types
 - Plain triples and quoted annotations for all 30 star types
 - All §3.1 datatypes (STRING[], TIMESTAMP, DOUBLE, FLOAT[384])
@@ -104,7 +104,7 @@ def derive_schema() -> tuple[dict[str, dict[str, str]], dict[str, dict[str, Any]
 
     # Sanity checks against schema.py
     assert len(node_schemas) == 69, f"Expected 69 node tables, got {len(node_schemas)}"
-    assert len(rel_schemas) == 137, f"Expected 137 rel tables, got {len(rel_schemas)}"
+    assert len(rel_schemas) == 142, f"Expected 142 rel tables, got {len(rel_schemas)}"
 
     return node_schemas, rel_schemas
 
@@ -250,7 +250,7 @@ def verify_conformance(
     rel_rows: list[dict[str, Any]],
 ) -> None:
     """Assert all B411 acceptance criteria programmatically."""
-    # 1. 65/65 node tables covered
+    # 1. All node tables covered
     covered_nodes = {r["_table"] for r in node_rows if r["_type"] == "node"}
     assert covered_nodes == set(node_schemas.keys()), (
         f"Missing node tables in fixture: {set(node_schemas.keys()) - covered_nodes}"
@@ -367,7 +367,7 @@ def main() -> None:
     print(f"  Edges: {sum(r['_type'] == 'rel' for r in rel_rows)} rows across "
           f"{len(set(r['_table'] for r in rel_rows if r['_type'] == 'rel'))} tables")
     print(f"  Reifiers: {sum(r['_type'] == 'reifier' for r in rel_rows)} rows (B570: steward annotations)")
-    print(f"  Classified reification: 15 occurrence (multiple occurrences), 30 star (plain+quoted), 77 plain")
+    print("  Classified reification: 15 occurrence (multiple occurrences), 30 star (plain+quoted), 84 plain")
     print(f"  Unclassified tables: 13 verified to raise in classify_edge()")
 
 

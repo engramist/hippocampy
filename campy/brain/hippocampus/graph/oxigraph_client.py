@@ -293,6 +293,11 @@ EDGE_REIFICATION: dict[str, EdgeReification] = {
     # Handoff Bus Phase 1: property-free per schema.py REL_TABLES DDL; every
     # writer is a compare-and-set update in queries/handoff_bus.py that
     # asserts the plain triple.
+    "REVIEW_FOR": "plain",
+    "PRIMARY_REVIEW": "plain",
+    "FALLBACK_REVIEW": "plain",
+    "REVIEW_RETURN": "plain",
+    "ORIGINALLY_ASSIGNED_TO": "plain",
     "HANDOFF_FOR_PLAN": "plain",
     "REPLIES_TO": "plain",
     "HANDED_OFF_BY": "plain",
