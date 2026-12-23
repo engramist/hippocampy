@@ -568,7 +568,16 @@ class HandoffBus:
         if not (to_agent and from_agent and plan_id and summary.strip()):
             raise HandoffBusError("missing_field",
                                   "to_agent, from_agent, plan_id and summary are required.")
-        await self._require_profile(to_agent)
+        destination = await self._require_profile(to_agent)
+        if params.get("requires_file_read"):
+            if (destination.get("runtime") == "antigravity"
+                    or destination.get("permission_mode") == "communication_only"):
+                raise HandoffBusError(
+                    "file_read_unverified",
+                    "This profile has no verified unattended file access. "
+                    "Use a file-capable reviewer or supply approved evidence inline.",
+                    agent_id=to_agent,
+                )
         plan = await self.get_plan(plan_id)
         if plan is None:
             raise HandoffBusError("plan_not_found", f"No plan {plan_id!r}.", plan_id=plan_id)
@@ -915,6 +924,8 @@ class HandoffBus:
         handoff = await self.get_handoff(handoff_id)
         if handoff is None:
             raise HandoffBusError("handoff_not_found", f"No handoff {handoff_id!r}.")
+        if await self._run("review.managed", hid=handoff_id):
+            raise HandoffBusError("managed_review", "Review cards cannot be restarted independently.")
         if handoff.get("status") != "NEEDS_HUMAN":
             raise HandoffBusError(
                 "not_needs_human",

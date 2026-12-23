@@ -55,6 +55,8 @@ _HANDOFF_COLUMNS = """
               OPTIONAL { ?h campy:status ?status }
               OPTIONAL { ?h campy:needs_human_reason ?needs_human_reason }
               OPTIONAL { ?h campy:summary ?summary }
+              OPTIONAL { ?h campy:ORIGINALLY_ASSIGNED_TO ?original_profile .
+                         ?original_profile campy:agent_id ?original_agent }
               OPTIONAL { ?h campy:expected_action ?expected_action }
               OPTIONAL { ?h campy:artifact_refs_json ?artifact_refs_json }
               OPTIONAL { ?h campy:response_refs_json ?response_refs_json }
@@ -94,7 +96,7 @@ _HANDOFF_COLUMNS = """
 
 _HANDOFF_SELECT = (
     "?handoff_id ?plan_id ?from_agent ?to_agent ?status ?needs_human_reason ?summary "
-    "?expected_action ?artifact_refs_json ?response_refs_json ?reply_to_handoff_id "
+    "?original_agent ?expected_action ?artifact_refs_json ?response_refs_json ?reply_to_handoff_id "
     "?round_num ?round_limit ?outcome ?response_summary ?reviewed_commit "
     "?verdict_basis_current ?completion_source ?follow_up_handoff_id ?payload_hash "
     "?origin_kind ?identity_verified ?basis_plan_hash ?basis_branch ?basis_commit "
@@ -656,12 +658,14 @@ HANDOFF_BUS_QUERIES = [
         description=("Handoff Bus §6.1: PENDING handoffs whose target session has no running "
                      "attempt and no live process, past any back-off, oldest first"),
         sparql="""
-            SELECT DISTINCT ?handoff_id ?to_agent ?plan_id ?runtime ?session_id ?binding_id
+            SELECT DISTINCT ?handoff_id ?to_agent ?plan_id ?runtime ?session_id ?binding_id ?original_agent ?reply_to_handoff_id
                    ?created_at ?pending_since WHERE {
               ?h a campy:Handoff ; campy:status "PENDING" ; campy:handoff_id ?handoff_id ;
                  campy:to_agent ?to_agent ; campy:created_at ?created_at .
               OPTIONAL { ?h campy:plan_id ?plan_id }
               OPTIONAL { ?h campy:pending_since ?pending_since }
+              OPTIONAL { ?h campy:ORIGINALLY_ASSIGNED_TO ?original . ?original campy:agent_id ?original_agent }
+              OPTIONAL { ?h campy:reply_to_handoff_id ?reply_to_handoff_id }
               OPTIONAL { ?h campy:dispatch_after ?dispatch_after }
               FILTER(!BOUND(?dispatch_after) || ?dispatch_after <= ?now)
               OPTIONAL { ?prof a campy:AgentProfile ; campy:agent_id ?to_agent ; campy:runtime ?runtime }
@@ -1278,6 +1282,59 @@ HANDOFF_BUS_QUERIES = [
               OPTIONAL { ?h campy:created_at ?created }
               OPTIONAL { ?h campy:needs_human_reason ?old_reason }
               FILTER(COALESCE(?since, ?created) < ?cutoff)
+            }
+        """,
+    ),
+    NamedQuery(
+        name="handoff_bus.pending_failover_returns", params=(), mutating=False,
+        cypher="// Unacknowledged replacement results",
+        description="Find completed local replacements without a return card",
+        sparql="""
+            SELECT ?hid ?original_agent ?requester ?worker ?pid WHERE {
+              ?card campy:ORIGINALLY_ASSIGNED_TO ?original ; campy:handoff_id ?hid ;
+                    campy:plan_id ?pid ; campy:to_agent ?worker ; campy:from_agent ?requester ;
+                    campy:status "COMPLETED" ; campy:completion_source "mcp" ; campy:outcome "done" .
+              ?original campy:agent_id ?original_agent .
+              FILTER NOT EXISTS { ?reply campy:REPLIES_TO ?card }
+              FILTER NOT EXISTS { ?card campy:follow_up_handoff_id ?next }
+            }
+        """,
+    ),
+    NamedQuery(
+        name="handoff_bus.transfer_once",
+        cypher="// Compare-and-set a failed local handoff onto a preapproved alternate",
+        params=("hid", "source_agent", "target_agent", "why", "now"),
+        mutating=True,
+        description="Keep task identity and attempt history while changing the local assignee once",
+        sparql="""
+            DELETE {
+              ?card campy:to_agent ?source_agent ; campy:HANDED_OFF_TO ?old ;
+                    campy:status "NEEDS_HUMAN" ; campy:needs_human_reason ?why ;
+                    campy:dispatch_after ?delay .
+            }
+            INSERT {
+              ?card campy:to_agent ?target_agent ; campy:HANDED_OFF_TO ?new ;
+                    campy:ORIGINALLY_ASSIGNED_TO ?old ; campy:status "PENDING" ;
+                    campy:dispatch_after ?now .
+            }
+            WHERE {
+              ?card a campy:Handoff ; campy:handoff_id ?hid ; campy:status "NEEDS_HUMAN" ;
+                    campy:to_agent ?source_agent ; campy:needs_human_reason ?why ;
+                    campy:HANDED_OFF_TO ?old ; campy:HANDOFF_FOR_PLAN ?plan .
+              ?old campy:agent_id ?source_agent ; campy:cwd ?folder .
+              ?new a campy:AgentProfile ; campy:agent_id ?target_agent ; campy:cwd ?folder .
+              FILTER (?new != ?old)
+              FILTER NOT EXISTS { ?card campy:ORIGINALLY_ASSIGNED_TO ?previous }
+              FILTER NOT EXISTS { ?card campy:notified_at ?notified }
+              FILTER NOT EXISTS { ?card campy:outcome ?finished }
+              FILTER NOT EXISTS { ?card campy:DELIVERED_VIA ?delivery }
+              FILTER NOT EXISTS { ?plan campy:source ?src FILTER(STRSTARTS(STR(?src), "remote:")) }
+              FILTER NOT EXISTS { ?graph campy:REVIEW_FOR ?plan }
+              FILTER NOT EXISTS {
+                ?attempt a campy:HandoffAttempt ; campy:handoff_id ?hid .
+                FILTER NOT EXISTS { ?attempt campy:process_ended_at ?ended }
+              }
+              OPTIONAL { ?card campy:dispatch_after ?delay }
             }
         """,
     ),

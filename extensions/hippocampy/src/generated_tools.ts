@@ -62,6 +62,7 @@ export const GENERATED_TOOL_DEFINITIONS: GeneratedToolDefinition[] = [
     summary: Type.String({ description: "What you did and what you need." }),
     expected_action: Type.Optional(Type.String({ description: "What the receiver should do." })),
     artifact_refs: Type.Optional(Type.Array(Type.Object({}, { additionalProperties: true }), { description: "Files, each a path or {path, ref}; refs resolve to full SHAs." })),
+    requires_file_read: Type.Optional(Type.Boolean({ description: "Set true when the recipient must open local files. Reject known incompatible headless routes before enqueueing. Never grants access." })),
     reply_to_handoff_id: Type.Optional(Type.String({ description: "Optional: the handoff this answers." })),
     idempotency_key: Type.Optional(Type.String({ description: "Optional: your retry key." })),
     lease_token: Type.Optional(Type.String({ description: "Only if you hold one (then use complete_handoff)." })),

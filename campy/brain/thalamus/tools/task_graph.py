@@ -363,7 +363,7 @@ async def get_task_graph(params: dict, db: KuzuClient, config: dict) -> dict:
         if rows:
             row = rows[0]
             label = row.get("g.label") if hasattr(row, "get") else row[0]
-            status = row.get("g.status") if hasattr(row, "get") else row[1]
+            status = row.get("status") if hasattr(row, "get") else row[1]
             version = row.get("g.version") if hasattr(row, "get") else row[2]
     except Exception:
         pass
@@ -384,18 +384,19 @@ async def get_task_graph(params: dict, db: KuzuClient, config: dict) -> dict:
     except Exception:
         pass
         
-    # Get edges
+    # A missing endpoint must not look like an independent task.
     edges = []
-    try:
-        rows = gw.run_sync("task_graph.get_graph_edges", gid=graph_id)
-        for row in rows:
-            edges.append({
-                "from": row.get("t1.task_id") if hasattr(row, "get") else row[0],
-                "to": row.get("t2.task_id") if hasattr(row, "get") else row[1],
-            })
-    except Exception:
-        pass
-        
+    rows = gw.run_sync("task_graph.get_graph_edges", gid=graph_id)
+    for row in rows:
+        if hasattr(row, "get"):
+            source = row.get("task_id1")
+            target = row.get("task_id2")
+        else:
+            source, target = row[0], row[1]
+        if not source or not target:
+            raise ValueError("Incomplete task dependency in graph readback")
+        edges.append({"from": source, "to": target})
+
     return {
         "graph_id": graph_id,
         "label": label,

@@ -539,6 +539,39 @@ def discover_runtime_binaries(runtime: str, *, path: str = DEFAULT_PATH) -> list
 # Exit classification (§6.3)
 # ---------------------------------------------------------------------------
 
+def _agy_review_blocker(text: str, session_id: str | None) -> str | None:
+    """Use the terminal CLI envelope only. Never infer a retry from quoted text."""
+    last = next((line.strip() for line in reversed(text.splitlines()) if line.strip()), "")
+    try:
+        event = json.loads(last)
+    except ValueError:
+        return None
+    if not isinstance(event, dict) or event.get("response"):
+        return None
+    sid = event.get("conversation_id")
+    if not sid or (session_id and sid != session_id):
+        return None
+    missing = f"failed to send message: not_found: trajectory not found: {sid}: not found"
+    if (session_id and event.get("status") == "ERROR" and event.get("num_turns") == 0
+            and event.get("error") == missing):
+        return "agy_session_unavailable: CLI cannot resume this chat. Verify the binding before retrying."
+    if event.get("status") == "ERROR" and str(event.get("error")).startswith("Individual quota reached"):
+        for line in text.splitlines():
+            if not line.startswith("AGY_ERROR: "):
+                continue
+            try:
+                detail = json.loads(line[len("AGY_ERROR: "):])
+            except ValueError:
+                continue
+            if (isinstance(detail, dict) and detail.get("error_code") == 429
+                    and detail.get("status") == "RESOURCE_EXHAUSTED"):
+                return "agy_quota_exhausted: confirmed individual quota limit."
+    denied = event.get("denied_actions")
+    if isinstance(denied, list) and any(isinstance(x, dict) and x.get("action") == "read_file" for x in denied):
+        return "agy_read_denied: supply approved evidence inline or select a file-capable reviewer."
+    return None
+
+
 def classify_exit(*, completed: bool, returncode: int | None, output_tail: str, runtime: str,
                   resumed: bool, session_missing_patterns: Iterable[str] = ()) -> str:
     """One of EXIT_CLASSES. `returncode` is None for an adopted process whose
@@ -819,10 +852,17 @@ class HandoffDispatcher:
         if not self._reconciled:
             await self.reconcile()
         await self.watchdog()
+        try:
+            from campy.brain.thalamus.review_routes import reconcile_reviews
+            await reconcile_reviews(self.bus, self.settings.output_dir)
+        except Exception:
+            _logger.exception("Review reconciliation failed")
         await self.dispatch_pending()
         if self.file_exchange_driver is not None:
             await self.file_exchange_driver.tick()
         await self.notify_needs_human()
+        from campy.brain.thalamus.handoff_failover import return_results
+        await return_results(self.bus, (self.config.get("handoff") or {}).get("failover") or {})
         await self.notify_approved()
         await self.maybe_sweep_outputs()
 
@@ -1025,6 +1065,17 @@ class HandoffDispatcher:
                                       {"handoff_id": follow, "session_id": sender_session})
             self.activity("handoff_completed", self.config, _ids(row), "ok")
         elif status == "running":
+            blocker = _agy_review_blocker(text, session_in) if runtime == "antigravity" else None
+            from campy.brain.thalamus.handoff_failover import structured_quota
+            if structured_quota(runtime, text):
+                blocker = "provider_quota_exhausted: structured provider limit."
+            if blocker:
+                # A desktop binding can still be valid. Never rotate it or retry in a new chat.
+                await self._end(token, row, attempt_status="failed_permanent",
+                                handoff_status="NEEDS_HUMAN", reason=blocker, exit_code=returncode,
+                                exit_class="failed_permanent", session_id_out=session_out)
+                await self._process_ended(row)
+                return
             settings = self.settings.runtimes.get(runtime) or RuntimeSettings()
             klass = classify_exit(completed=False, returncode=returncode, output_tail=tail,
                                   runtime=runtime, resumed=bool(session_in),
@@ -1205,6 +1256,19 @@ class HandoffDispatcher:
             key = f"{runtime}|{session_id}" if session_id else None
             if key and key in keys_taken:
                 continue
+            if row.get("original_agent"):
+                from campy.brain.thalamus.handoff_failover import eligible
+                rules = (self.config.get("handoff") or {}).get("failover") or {}
+                rule = rules.get(row["original_agent"]) or {}
+                if (rule.get("to") != row["to_agent"] or session_id != rule.get("session")
+                        or not await eligible(self.bus, row["original_agent"], row["plan_id"], rule)):
+                    await self._refuse(hid, "failover_profile_changed")
+                    continue
+            if str(row.get("plan_id") or "").startswith("pln_") and len(row["plan_id"]) == 36:
+                from campy.brain.thalamus.review_routes import validate_dispatch
+                if not await validate_dispatch(self.bus, row):
+                    await self._refuse(hid, "review_route_changed")
+                    continue
             claim = await self.bus.claim(hid, runtime=runtime, session_id=session_id)
             if claim is None:
                 continue  # lost the CAS, or the session became busy
@@ -1327,6 +1391,11 @@ class HandoffDispatcher:
         sent = 0
         for row in await self.bus.gw.run("handoff_bus.list_needs_human_unnotified", {}) or []:
             hid = row["handoff_id"]
+            rules = (self.config.get("handoff") or {}).get("failover") or {}
+            if rules:
+                from campy.brain.thalamus.handoff_failover import try_transfer
+                if await try_transfer(self.bus, row, rules) in ("moved", "wait"):
+                    continue
             now = self.clock()
             await self.bus.gw.run("handoff_bus.mark_notified", {"handoff_id": hid, "now": now})
             after = await self.bus.get_handoff(hid) or {}

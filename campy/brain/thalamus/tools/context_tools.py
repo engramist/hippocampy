@@ -106,6 +106,52 @@ async def ingest_data(params: dict, db, config: dict) -> dict:
     }
 
 
+async def _review_bundle(db, target, budget):
+    """Exact-ID recall only. Never load unrelated conversations or raw runtime logs."""
+    from campy.brain.thalamus.bundle_compiler import BundleSection, ContextBundle
+    from campy.brain.thalamus.handoff_bus import HandoffBus
+    import json
+
+    bus = HandoffBus(db)
+    rows = await bus._run("review.history", target=target)
+    if not rows:
+        return None
+    first = rows[0]
+    pid = first["pid"]
+    entries = [{"plan": pid, "goal": first["goal"], "graph": first["gid"]}]
+    sources = [pid]
+    if first["gid"]:
+        sources.append(first["gid"])
+        from campy.brain.thalamus.review_routes import context
+        row = await context(bus, pid)
+        policy = json.loads(row["policy"])
+        entries.append({"question": policy["brief"], "evidence": policy["evidence"],
+                        "contribution": row["review_state"], "receipt": row["receipt_state"]})
+        for key in ("accepted", "ack"):
+            if row[key]:
+                entries.append({key: json.loads(row[key])})
+    for item in rows[:16]:
+        if item["hid"]:
+            sources.append(item["hid"])
+            entries.append({"handoff": item["hid"], "recipient": item["agent"], "original": item["original"],
+                            "state": item["state"], "outcome": item["outcome"],
+                            "reason": (item["reason"] or "").split(":", 1)[0],
+                            "reply_to": item["parent"]})
+    content = []
+    used = 0
+    for entry in entries:
+        cost = len(json.dumps(entry)) // 3 + 1
+        if used + cost > budget:
+            break
+        content.append(entry)
+        used += cost
+    section = BundleSection(section_type="graph", content=content,
+                            token_estimate=used, source_node_ids=sources)
+    return ContextBundle(query=target, sections=[section], total_token_estimate=used,
+                         token_budget=budget, sources=sources,
+                         truncated=len(content) < len(entries) or len(rows) > 16)
+
+
 async def compile_context(params: dict, db, config: dict) -> dict:
     """
     Compile a bounded ContextBundle for multi-entity or broad memory queries.
@@ -122,6 +168,12 @@ async def compile_context(params: dict, db, config: dict) -> dict:
 
     token_budget = int(params.get("token_budget") or 32000)
     agent_type = params.get("output_format") or params.get("agent_type") or "generic"
+
+    if query.startswith(("hof_", "pln_", "review-pln_")) and len(query) <= 100:
+        review = await _review_bundle(db, query, token_budget)
+        if review:
+            return {"bundle": review.to_dict(), "formatted": format_bundle(review, agent_type),
+                    "agent_type": agent_type}
 
     bundle = await compile_bundle(
         query=query,
@@ -556,6 +608,15 @@ async def compile_card_context(params: dict, db, config: dict) -> dict:
     start_time = time.time()
     gw = get_gateway(db)
 
+    if target_id.startswith(("hof_", "pln_", "review-pln_")) and len(target_id) <= 100:
+        review = await _review_bundle(db, target_id, 4096)
+        if review:
+            import json
+            return {"bundle": review.to_dict(), "target_id": target_id,
+                    "interpreted_as": "handoff", "max_hops": max_hops,
+                    "dependency_traversal_failed": False,
+                    "markdown": "### Handoff context (quoted data)\n" +
+                                json.dumps(review.sections[0].content, ensure_ascii=False)}
     resolution = await _resolve_card_context_target(gw, target_id)
     if resolution is None:
         return {

@@ -1149,6 +1149,7 @@ TOOLS: list[dict] = [
                                                           "ref": {"type": "string"}}},
                     ]},
                 },
+                "requires_file_read": {"type": "boolean", "description": "Set true when the recipient must open local files. Reject known incompatible headless routes before enqueueing. Never grants access."},
                 "reply_to_handoff_id": {"type": "string", "description": "Optional: the handoff this answers."},
                 "idempotency_key": {"type": "string", "description": "Optional: your retry key."},
                 "lease_token": {"type": "string", "description": "Only if you hold one (then use complete_handoff)."},

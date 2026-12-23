@@ -27,6 +27,7 @@ from campy.brain.hippocampus.graph.queries.retrieval import RETRIEVAL_QUERIES
 from campy.brain.hippocampus.graph.queries.working_memory import WORKING_MEMORY_QUERIES
 from campy.brain.hippocampus.graph.queries.capture import CAPTURE_QUERIES
 from campy.brain.hippocampus.graph.queries.ingest import INGEST_QUERIES
+from campy.brain.hippocampus.graph.queries.review_routes import REVIEW_QUERIES
 from campy.brain.hippocampus.graph.queries.task_graph import TASK_GRAPH_QUERIES
 from campy.brain.hippocampus.graph.queries.web import WEB_QUERIES
 from campy.brain.hippocampus.graph.queries.basal_ganglia import BASAL_GANGLIA_QUERIES
@@ -71,6 +72,7 @@ REGISTRY.register_all(WORKING_MEMORY_QUERIES)
 REGISTRY.register_all(CAPTURE_QUERIES)
 REGISTRY.register_all(INGEST_QUERIES)
 REGISTRY.register_all(TASK_GRAPH_QUERIES)
+REGISTRY.register_all(REVIEW_QUERIES)
 REGISTRY.register_all(WEB_QUERIES)
 REGISTRY.register_all(BASAL_GANGLIA_QUERIES)
 REGISTRY.register_all(EXPLORE_QUERIES)

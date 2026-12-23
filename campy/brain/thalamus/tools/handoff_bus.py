@@ -29,7 +29,7 @@ def _json_safe(obj: Any) -> Any:
 
 # The only params each tool reads; anything else in the request is ignored.
 _HANDOFF_TO_KEYS = ("to_agent", "plan_id", "summary", "expected_action", "artifact_refs",
-                    "reply_to_handoff_id", "idempotency_key", "from_agent", "lease_token")
+                    "requires_file_read", "reply_to_handoff_id", "idempotency_key", "from_agent", "lease_token")
 _COMPLETE_KEYS = ("handoff_id", "lease_token", "outcome", "summary", "artifact_refs",
                   "reviewed_commit", "next_agent", "next_expected_action")
 

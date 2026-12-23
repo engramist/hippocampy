@@ -120,7 +120,7 @@ CONTENT_HASH_TABLES = tuple(t for t in PROVENANCE_TABLES if not t.startswith("Ar
 #     runs `_MIGRATIONS` afterward to bring the restored database up to date.
 # ---------------------------------------------------------------------------
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 # ---------------------------------------------------------------------------
 # B323 — Task dependency graph, agent provenance, card/branch context bundle
@@ -1934,6 +1934,11 @@ REL_TABLES = [
     # there. EMITTED_IN (Handoff -> the sender's Session) came with Phase 2:
     # the dispatcher writes it once a dispatched sender's session id is known,
     # and the handoff reads give the sender's app through it.
+    "CREATE REL TABLE IF NOT EXISTS REVIEW_FOR (FROM TaskGraph TO Plan)",
+    "CREATE REL TABLE IF NOT EXISTS PRIMARY_REVIEW (FROM TaskNode TO Handoff)",
+    "CREATE REL TABLE IF NOT EXISTS FALLBACK_REVIEW (FROM TaskNode TO Handoff)",
+    "CREATE REL TABLE IF NOT EXISTS REVIEW_RETURN (FROM TaskNode TO Handoff)",
+    "CREATE REL TABLE IF NOT EXISTS ORIGINALLY_ASSIGNED_TO (FROM Handoff TO AgentProfile)",
     "CREATE REL TABLE IF NOT EXISTS HANDOFF_FOR_PLAN (FROM Handoff TO Plan)",
     "CREATE REL TABLE IF NOT EXISTS REPLIES_TO (FROM Handoff TO Handoff)",
     "CREATE REL TABLE IF NOT EXISTS HANDED_OFF_BY (FROM Handoff TO AgentProfile)",

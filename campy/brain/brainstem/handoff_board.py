@@ -80,6 +80,7 @@ def _handoff_view(row: dict, attempts: list[dict], now: datetime, backstop: time
         "completion_source": row.get("completion_source"),
         "from_agent": row.get("from_agent"),
         "to_agent": row.get("to_agent"),
+        "original_agent": row.get("original_agent"),
         "round_num": row.get("round_num"),
         "round_limit": row.get("round_limit"),
         "reply_to_handoff_id": row.get("reply_to_handoff_id"),
