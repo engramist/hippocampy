@@ -3,6 +3,27 @@ from campy.brain.hippocampus.graph.gateway import NamedQuery
 
 REVIEW_QUERIES = [
     NamedQuery(
+        name="review.assignment", params=("target",), mutating=False,
+        description="Resolve the exact handoff plan, graph and same-plan predecessor before claim",
+        cypher="// Assignment context from the graph",
+        sparql="""
+        SELECT DISTINCT ?pid ?goal ?domain ?skills ?graph ?parent ?state ?outcome ?quest ?file_read WHERE {
+          ?h a campy:Handoff ; campy:handoff_id ?target ; campy:HANDOFF_FOR_PLAN ?plan .
+          ?plan a campy:Plan ; campy:plan_id ?pid .
+          OPTIONAL { ?h campy:requires_file_read ?file_read }
+          OPTIONAL { ?plan campy:goal ?goal }
+          OPTIONAL { ?plan campy:domain ?domain }
+          OPTIONAL { ?plan campy:skills_json ?skills }
+          OPTIONAL { ?plan campy:TARGETS ?q . ?q campy:quest_id ?quest }
+          OPTIONAL { ?g campy:REVIEW_FOR ?plan ; campy:graph_id ?graph }
+          OPTIONAL {
+            ?h campy:REPLIES_TO ?prior .
+            ?prior campy:HANDOFF_FOR_PLAN ?plan ; campy:handoff_id ?parent ; campy:status ?state .
+            OPTIONAL { ?prior campy:outcome ?outcome }
+          }
+        } LIMIT 2
+        """),
+    NamedQuery(
         name="review.history", params=("target",), mutating=False,
         description="Resolve a local plan, handoff or parent task to its bounded delivery history",
         cypher="// Read graph context anchored at a plan or card",
@@ -35,13 +56,14 @@ REVIEW_QUERIES = [
         """),
     NamedQuery(
         name="review.start", params=("plan", "pid", "graph", "gid", "review", "rid", "receipt",
-                                    "cid", "goal", "policy", "now", "owner"), mutating=True,
+                                    "cid", "goal", "policy", "now", "owner", "domain", "skills"), mutating=True,
         description="Atomically anchor an authorized review and receipt dependency on a new plan",
         cypher="// Initialize review graph, its contribution, and return receipt only once",
         sparql="""
         INSERT {
           ?plan a campy:Plan ; campy:plan_id ?pid ; campy:goal ?goal ; campy:status "active" ;
-                campy:source "handoff_board" ; campy:created_at ?now .
+                campy:source "handoff_board" ; campy:created_at ?now ;
+                campy:domain ?domain ; campy:skills_json ?skills .
           ?graph a campy:TaskGraph ; campy:graph_id ?gid ; campy:label ?goal ; campy:version 1 ;
                  campy:owner ?owner ; campy:status "active" ; campy:created_at ?now ;
                  campy:REVIEW_FOR ?plan .

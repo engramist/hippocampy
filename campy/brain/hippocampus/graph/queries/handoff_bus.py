@@ -533,7 +533,7 @@ HANDOFF_BUS_QUERIES = [
         CREATE (h:Handoff {handoff_id: $handoff_id})
         """,
         params=("h", "handoff_id", "plan_id", "pl", "from_agent", "fp", "to_agent", "tp",
-                "summary", "expected_action", "artifact_refs_json", "reply_to_handoff_id", "rt",
+                "summary", "expected_action", "artifact_refs_json", "reply_to_handoff_id", "rt", "requires_file_read",
                 "round_limit", "payload_hash", "content_hash", "origin_kind", "identity_verified",
                 "basis_plan_hash", "basis_branch", "basis_commit", "basis_captured_at", "now",
                 "source", "source_version", "evidence_ref"),
@@ -546,7 +546,7 @@ HANDOFF_BUS_QUERIES = [
                  campy:from_agent ?from_agent ; campy:to_agent ?to_agent ;
                  campy:status ?new_status ; campy:needs_human_reason ?new_reason ;
                  campy:summary ?summary ; campy:expected_action ?expected_action ;
-                 campy:artifact_refs_json ?artifact_refs_json ;
+                 campy:artifact_refs_json ?artifact_refs_json ; campy:requires_file_read ?requires_file_read ;
                  campy:reply_to_handoff_id ?reply_to_handoff_id ;
                  campy:round_num ?new_round ; campy:round_limit ?round_limit ;
                  campy:payload_hash ?payload_hash ; campy:content_hash ?content_hash ;
@@ -732,7 +732,7 @@ HANDOFF_BUS_QUERIES = [
         """,
         params=("h", "handoff_id", "a", "attempt_id", "lease_token", "runtime", "session_key",
                 "session_id_in", "now", "lease_expires_at", "basis_drift", "context_age_s",
-                "basis_head_seen"),
+                "basis_head_seen", "assigned_to", "assigned_plan", "assigned_domain", "assigned_skills"),
         mutating=True,
         description=("Handoff Bus §4.3: claim a PENDING handoff (new attempt + lease token), "
                      "single-flight per session"),
@@ -753,6 +753,12 @@ HANDOFF_BUS_QUERIES = [
             }
             WHERE {
               ?h a campy:Handoff ; campy:handoff_id ?handoff_id ; campy:status "PENDING" .
+              ?h campy:to_agent ?assigned_to ; campy:HANDOFF_FOR_PLAN ?assignment_plan .
+              ?assignment_plan campy:plan_id ?assigned_plan .
+              OPTIONAL { ?assignment_plan campy:domain ?current_domain }
+              OPTIONAL { ?assignment_plan campy:skills_json ?current_skills }
+              FILTER(COALESCE(STR(?current_domain), "") = ?assigned_domain &&
+                     COALESCE(STR(?current_skills), "") = ?assigned_skills)
               FILTER NOT EXISTS {
                 ?busy a campy:HandoffAttempt ; campy:status "running" ; campy:session_key ?session_key .
               }

@@ -24,6 +24,7 @@ from typing import Protocol
 
 from campy.brain.brainstem.secret_scrubber import scrub_secrets
 
+MAX_REQUEST_BYTES = 4096
 MAX_RESPONSE_BYTES = 64 * 1024
 MAX_NEXT_EXPECTED_ACTION_CHARS = 2000
 _SCHEMA_VERSION = 1
@@ -63,6 +64,10 @@ class FileExchangeError(ValueError):
     """A context, filesystem entry, or completed envelope failed validation."""
 
 
+class FileExchangeRequestTooLarge(FileExchangeError):
+    """The full request would exceed the desktop reader's byte limit."""
+
+
 def generate_challenge() -> str:
     """Mint a new challenge for a fresh attempt."""
     return secrets.token_urlsafe(32)
@@ -93,6 +98,7 @@ class FileExchangeContext:
     allowed_followup_agents: frozenset[str] = frozenset()
     supervised: bool = False
     active: bool = True
+    assignment: str = field(default="", repr=False)
 
 
 @dataclass(frozen=True)
@@ -297,19 +303,28 @@ class CopilotDesktopAdapter:
             hash_challenge(ctx.challenge), self._verifier(ctx),
         ):
             raise FileExchangeError("Export requires the challenge matching the stored verifier")
+        summary = _text(ctx.summary, "summary")
+        expected_action = _text(ctx.expected_action, "expected_action", required=False)
+        assignment = _text(ctx.assignment, "assignment", required=False)
+        # The desktop reader uses summary to route work and requires an empty action for PING.
+        if assignment and not is_connectivity_check(summary, expected_action):
+            assignment = f"Compiled handoff assignment\n{assignment}"
+            expected_action = f"{expected_action}\n\n{assignment}" if expected_action else assignment
         request = {
             "schema_version": _SCHEMA_VERSION,
             **self._identifiers(ctx),
             "from_agent": _text(ctx.from_agent, "from_agent"),
             "to_agent": ctx.agent_id,
             "capability": _text(ctx.capability, "capability"),
-            "summary": _scrub(_text(ctx.summary, "summary")),
-            "expected_action": _scrub(_text(ctx.expected_action, "expected_action", required=False)),
+            "summary": _scrub(summary),
+            "expected_action": _scrub(expected_action),
             "challenge": ctx.challenge,
             "created_at": created_at.isoformat(timespec="microseconds"),
             "expires_at": expires_at.isoformat(timespec="microseconds"),
         }
         payload = json.dumps(request, ensure_ascii=False).encode("utf-8")
+        if len(payload) > MAX_REQUEST_BYTES:
+            raise FileExchangeRequestTooLarge(f"Exchange request exceeds {MAX_REQUEST_BYTES} bytes")
         with _filesystem_errors(), self._attempt_dir(ctx, create=True) as (fd, parent, attempt):
             fcntl.flock(fd, fcntl.LOCK_EX)
             self._confirm_attempt_dir(fd, parent, attempt)
