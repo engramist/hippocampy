@@ -1,7 +1,6 @@
 """Compile trusted instructions at the shared claim boundary. Never read a card-supplied path."""
 import json
 from pathlib import Path
-import re
 
 CATALOG = Path.home() / ".campy" / "handoff-skills.json"
 CORE = ("campy-handoff: Use only the assigned scope and configured permissions. "
@@ -37,7 +36,9 @@ def catalog():
     if not isinstance(local, dict):
         raise AssignmentError("invalid_catalog")
     for key, spec in local.items():
-        if (not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", key) or key in BASE or key == "campy-handoff"
+        valid_name = (1 <= len(key) <= 64 and key.isascii() and key[0].isalnum()
+                      and key == key.lower() and all(c.isalnum() or c in "_-" for c in key))
+        if (not valid_name or key in BASE or key == "campy-handoff"
                 or not isinstance(spec, dict) or set(spec) - {"text", "domains", "tools"}
                 or not isinstance(spec.get("text"), str) or not spec["text"].strip()):
             raise AssignmentError("invalid_catalog")
