@@ -1256,20 +1256,13 @@ class HandoffDispatcher:
             key = f"{runtime}|{session_id}" if session_id else None
             if key and key in keys_taken:
                 continue
-            if row.get("original_agent"):
-                from campy.brain.thalamus.handoff_failover import eligible
-                rules = (self.config.get("handoff") or {}).get("failover") or {}
-                rule = rules.get(row["original_agent"]) or {}
-                if (rule.get("to") != row["to_agent"] or session_id != rule.get("session")
-                        or not await eligible(self.bus, row["original_agent"], row["plan_id"], rule)):
-                    await self._refuse(hid, "failover_profile_changed")
-                    continue
             if str(row.get("plan_id") or "").startswith("pln_") and len(row["plan_id"]) == 36:
                 from campy.brain.thalamus.review_routes import validate_dispatch
                 if not await validate_dispatch(self.bus, row):
                     await self._refuse(hid, "review_route_changed")
                     continue
-            claim = await self.bus.claim(hid, runtime=runtime, session_id=session_id)
+            claim = await self.bus.claim(hid, runtime=runtime, session_id=session_id,
+                                         failover_rules=(self.config.get("handoff") or {}).get("failover") or {})
             if claim is None:
                 continue  # lost the CAS, or the session became busy
             if key:

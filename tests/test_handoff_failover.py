@@ -43,7 +43,8 @@ class OrdinaryFailover(IsolatedAsyncioTestCase):
         self.assertEqual(pending['original_agent'],'agent:one')
         self.assertEqual(pending['to_agent'],'agent:two')
         self.assertEqual((await b.handoff_to(self.msg))['handoff_id'],self.hid)
-        c=await b.claim(self.hid,session_id="two")
+        self.assertIsNone(await b.claim(self.hid, session_id="two",runtime="claude"))
+        c=await b.claim(self.hid,session_id="two",runtime="claude",failover_rules=self.rule)
         await b.complete_handoff(dict(lease_token=c.lease_token,handoff_id=self.hid,outcome="done",summary="My findings"))
         await b._run("handoff_bus.record_session_out",attempt_id=c.attempt_id,session_id_out="two")
         await return_results(b,self.rule)
@@ -61,6 +62,11 @@ class OrdinaryFailover(IsolatedAsyncioTestCase):
         info = result['metadata']['campyHandoff']
         self.assertEqual(info['originalAgent'],'agent:one')
         self.assertEqual(len(info['attemptIds']),2)
+        receipt=cards[-1]["handoff_id"]
+        self.assertIsNone(await b.claim(receipt,session_id="three",runtime="codex"))
+        await b.bind_session(agent_id="agent:three",plan_id=None,session_id="other",app="codex")
+        self.assertIsNone(await b.claim(receipt,session_id="other",runtime="codex",failover_rules=self.rule))
+        self.assertEqual((await b.get_handoff(receipt))["needs_human_reason"],"failover_profile_changed")
 
     async def test_disabled_wrong_binding_or_cancel(self):
         row=await self.fail()
@@ -80,3 +86,13 @@ class OrdinaryFailover(IsolatedAsyncioTestCase):
             self.assertTrue(structured_quota(runtime,json.dumps(event)))
             self.assertFalse(structured_quota(runtime, 'quota exceeded'))
             self.assertFalse(structured_quota(runtime,json.dumps(dict(event,type="message"))))
+
+    async def test_changed_source_never_replayed(self):
+        row=await self.fail()
+        await self.bus.set_profile_session_state(agent_id="agent:one",session_state="active")
+        self.assertEqual(await try_transfer(self.bus,row,self.rule),"hold")
+
+    async def test_incompatible_before_launch(self):
+        await self.bus.fail_to_needs_human(self.hid,"antigravity_cli_incompatible: upgrade required")
+        row,=await self.bus._run("handoff_bus.list_needs_human_unnotified")
+        self.assertEqual(await try_transfer(self.bus,row,self.rule),"moved")

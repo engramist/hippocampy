@@ -695,7 +695,7 @@ class HandoffBus:
 
     async def claim(self, handoff_id: str, *, runtime: str | None = None,
                     session_id: str | None = None,
-                    lease_seconds: int | None = None) -> ClaimResult | None:
+                    lease_seconds: int | None = None, failover_rules: dict | None = None) -> ClaimResult | None:
         """PENDING -> DISPATCHED with a fresh attempt and lease token, or None if lost.
 
         `session_id` is the session the attempt resumes; None starts a fresh one.
@@ -704,6 +704,12 @@ class HandoffBus:
         handoff = await self.get_handoff(handoff_id)
         if handoff is None or handoff.get("status") != "PENDING":
             return None
+        if handoff.get("original_agent") or handoff.get("from_agent") == "agent:FailoverRouter":
+            from campy.brain.thalamus.handoff_failover import authorized_claim
+            if not await authorized_claim(self, handoff, failover_rules or {}, runtime, session_id):
+                if failover_rules is not None:
+                    await self.fail_to_needs_human(handoff_id, "failover_profile_changed")
+                return None
         drift, head = await self.basis_drift(handoff)
         now = self.clock()
         captured = handoff.get("basis_captured_at")
@@ -914,6 +920,11 @@ class HandoffBus:
             return {"plan_id": plan_id, "rounds": int((rounds or {}).get("rounds") or 0),
                     "handoffs": [_as_dict(h) for h in chain or []]}
         raise HandoffBusError("missing_field", "Pass plan_id or handoff_id.")
+
+    async def fail_to_needs_human(self, handoff_id: str, reason: str) -> None:
+        """Refuse an unsafe route only while its card is still pending."""
+        await self._run("handoff_bus.expire_pending", handoff_id=handoff_id,
+                        cutoff=self.clock() + timedelta(days=36500), reason=reason)
 
     async def human_retry(self, handoff_id: str, *, reset_rounds: bool = False) -> dict:
         """§4/§4.2 human exit from NEEDS_HUMAN (`campy handoff retry`).

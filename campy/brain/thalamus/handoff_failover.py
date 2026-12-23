@@ -38,7 +38,7 @@ async def eligible(bus, source, pid, rule):
     if not old or not new or old.get("cwd") != new.get("cwd"):
         return False
     # Never expand unattended permissions or delegate to an unpinned worker.
-    if (new.get("runtime") not in ("claude", "codex") or
+    if (new.get("delivery_mode") == "desktop_file_exchange" or new.get("runtime") not in ("claude", "codex") or
             not new.get("require_linked_session") or new.get("session_state") != "active"
             or not 0 < (new.get("max_run_minutes") or 0) <= 30):
         return False
@@ -60,18 +60,22 @@ async def try_transfer(bus, row, rules):
     source, hid, pid = row.get("to_agent"), row["handoff_id"], row.get("plan_id")
     rule = rules.get(source)
     reason = row.get("needs_human_reason") or ""
+    if reason.startswith("antigravity_cli_incompatible:"):
+        before = True
+    else:
+        before = reason in BEFORE_START
     if not rule or not pid or row.get("outcome") or not (
-            reason in BEFORE_START or reason.startswith(CONFIRMED)):
+            before or reason.startswith(CONFIRMED)):
         return "hold"
     if not await eligible(bus, source, pid, rule):
         return "hold"
     detail = await bus.status(handoff_id=hid)
     h, attempts = detail["handoff"], detail["attempts"]
-    if h.get("original_agent") or h["status"] != "NEEDS_HUMAN" or h.get("response_summary"):
+    if h.get("from_agent") == "agent:FailoverRouter" or h.get("original_agent") or h["status"] != "NEEDS_HUMAN" or h.get("response_summary"):
         return "hold"
     if h["from_agent"] == rule["to"] or h.get("follow_up_handoff_id"):
         return "hold"
-    if reason in BEFORE_START:
+    if before:
         if attempts:
             return "hold"
     else:
@@ -83,6 +87,11 @@ async def try_transfer(bus, row, rules):
         if a.get("session_id_in") and a.get("session_id_in") != a.get("session_id_out"):
             return "hold"
         profile = await bus.get_profile(source)
+        # The launch snapshot predates claim(). Refuse if the profile has been
+        # replaced at any point since the card was created, even before claim.
+        updated, created = profile.get("updated_at"), h.get("created_at")
+        if not isinstance(updated, datetime) or not isinstance(created, datetime) or updated > created:
+            return "hold"
         if profile.get("permission_mode") not in ("read-only", "plan", "communication_only"):
             return "hold"
     await bus._run("handoff_bus.transfer_once", hid=hid, source_agent=source, target_agent=rule["to"],
@@ -120,3 +129,29 @@ async def return_results(bus, rules):
                 expected_action="Acknowledge the result and assess its main finding via complete_handoff. No other actions."))
         except HandoffBusError:
             continue
+
+async def authorized_claim(bus, card, rules, runtime, sid):
+    """Transfers and automatic returns must use the dispatcher and the configured session."""
+    source = card.get("original_agent")
+    pid = card.get("plan_id")
+    if source:
+        rule = rules.get(source) or {}
+    elif card.get("from_agent") == "agent:FailoverRouter":
+        parent = await bus.get_handoff(card.get("reply_to_handoff_id") or "")
+        if not parent or parent.get("plan_id") != pid or parent.get("status") != "COMPLETED":
+            return False
+        original = parent.get("original_agent")
+        route = rules.get(original) or {}
+        source = parent.get("to_agent")
+        if source != route.get("to") or parent.get("from_agent") != card["to_agent"]:
+            return False
+        rule = {"to":route.get("return_to"), "session":route.get("return_session")}
+    else:
+        return True
+    if not sid or sid != rule.get("session") or card["to_agent"] != rule.get("to"):
+        return False
+    profile = await bus.get_profile(card["to_agent"]) or {}
+    if runtime != profile.get("runtime") or (not card.get("original_agent")
+                                            and profile.get("permission_mode") != "communication_only"):
+        return False
+    return await eligible(bus,source,pid,rule)
