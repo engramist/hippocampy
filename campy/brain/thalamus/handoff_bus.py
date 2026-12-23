@@ -198,6 +198,7 @@ class ClaimResult:
     basis_drift: str
     context_age_s: int | None
     basis_head_seen: str | None
+    assignment: str = ""
 
 
 @dataclass
@@ -487,6 +488,10 @@ class HandoffBus:
             lease_seconds=86400,  # 24h lease for Desktop/MCP pull agents without a daemon heartbeat
         )
         if claim is None:
+            latest = await self.get_handoff(hid) or {}
+            reason = latest.get("needs_human_reason") or ""
+            if reason.startswith("assignment_"):
+                raise HandoffBusError("assignment_blocked", reason, handoff_id=hid)
             raise HandoffBusError("claim_conflict", f"Could not claim {hid} (already claimed or busy).")
         return {
             "handoff_id": hid,
@@ -494,6 +499,9 @@ class HandoffBus:
             "attempt_no": claim.attempt_no,
             "lease_token": claim.lease_token,
             "basis_drift": claim.basis_drift,
+            "assignment": claim.assignment,
+            "summary": handoff.get("summary"),
+            "expected_action": handoff.get("expected_action"),
         }
 
     async def session_binding(self, agent_id: str, plan_id: str | None) -> dict | None:
@@ -604,19 +612,21 @@ class HandoffBus:
             identity_verified=False,
             source_version="unknown",
             evidence_ref=f"session:{client or 'unknown'}:{session or 'unknown'}",
-            repo=repo,
+            repo=repo, requires_file_read=bool(params.get("requires_file_read")),
         )
 
     async def _create(self, *, plan: dict, plan_id: str, from_agent: str, to_agent: str,
                       summary: str, expected_action: str | None, refs: list[dict],
                       reply_to: str | None, idempotency_key: str | None, origin_kind: str,
                       identity_verified: bool, source_version: str, evidence_ref: str,
-                      repo: str | None) -> dict:
+                      repo: str | None, requires_file_read: bool = False) -> dict:
         key = self._dedupe_key(from_agent=from_agent, to_agent=to_agent, plan_id=plan_id,
                                reply_to=reply_to, summary=summary, idempotency_key=idempotency_key)
         payload = self._payload_hash(from_agent=from_agent, to_agent=to_agent, plan_id=plan_id,
                                      reply_to=reply_to, summary=summary,
                                      expected_action=expected_action, refs=refs)
+        if requires_file_read:
+            payload = hashlib.sha256(("requires_file_read:" + payload).encode()).hexdigest()
         existing = await self._existing(key, payload)
         if existing is not None:
             return existing
@@ -631,7 +641,7 @@ class HandoffBus:
             fp=mint_uri("AgentProfile", from_agent) if from_profile else None,
             to_agent=to_agent, tp=mint_uri("AgentProfile", to_agent),
             summary=summary, expected_action=expected_action,
-            artifact_refs_json=json.dumps(refs, sort_keys=True),
+            artifact_refs_json=json.dumps(refs, sort_keys=True), requires_file_read=requires_file_read,
             reply_to_handoff_id=reply_to,
             rt=mint_uri("Handoff", reply_to) if reply_to else None,
             round_limit=await self._round_limit(plan, from_agent, to_agent),
@@ -710,6 +720,12 @@ class HandoffBus:
                 if failover_rules is not None:
                     await self.fail_to_needs_human(handoff_id, "failover_profile_changed")
                 return None
+        from campy.brain.thalamus.handoff_assignment import compile_assignment, AssignmentError
+        try:
+            assignment, domain, skills = await compile_assignment(self, handoff, runtime)
+        except AssignmentError as exc:
+            await self.fail_to_needs_human(handoff_id, "assignment_" + str(exc))
+            return None
         drift, head = await self.basis_drift(handoff)
         now = self.clock()
         captured = handoff.get("basis_captured_at")
@@ -720,6 +736,8 @@ class HandoffBus:
         ttl = self.lease_seconds if lease_seconds is None else int(lease_seconds)
         await self._run(
             "handoff_bus.claim",
+            assigned_to=handoff["to_agent"], assigned_plan=handoff["plan_id"],
+            assigned_domain=domain, assigned_skills=skills,
             h=mint_uri("Handoff", handoff_id), handoff_id=handoff_id,
             a=mint_uri("HandoffAttempt", attempt_id), attempt_id=attempt_id,
             lease_token=token, runtime=runtime, session_key=session_key,
@@ -733,7 +751,7 @@ class HandoffBus:
         return ClaimResult(handoff_id=handoff_id, attempt_id=attempt_id,
                            attempt_no=mine.get("attempt_no"), lease_token=token,
                            session_key=session_key, basis_drift=drift, context_age_s=age,
-                           basis_head_seen=head)
+                           basis_head_seen=head, assignment=assignment)
 
     async def renew_lease(self, lease_token: str) -> datetime:
         now = self.clock()

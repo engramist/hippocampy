@@ -24,6 +24,7 @@ from campy.brain.brainstem.handoff_file_exchange import (
     FileExchangeAdapter,
     FileExchangeContext,
     FileExchangeError,
+    FileExchangeRequestTooLarge,
     generate_challenge,
     hash_challenge,
     is_bare_receipt_only,
@@ -155,6 +156,7 @@ class FileExchangeDriver:
                 challenge_hash=ch_hash,
                 allowed_followup_agents=allowlist,
                 active=True,
+                assignment=getattr(claim, "assignment", ""),
             )
             expected_dir = ""
             if hasattr(self.adapter, "exchange_root"):
@@ -180,6 +182,8 @@ class FileExchangeDriver:
                 exported.append(hid)
             except Exception as exc:
                 _logger.warning("FileExchange export failed for %s: %s", hid, exc)
+                reason = ("file_exchange_request_too_large" if isinstance(exc, FileExchangeRequestTooLarge)
+                          else "file_exchange_export_failed")
                 try:
                     self.adapter.cleanup(ctx)
                 except Exception:
@@ -188,10 +192,10 @@ class FileExchangeDriver:
                     claim.lease_token,
                     attempt_status="failed_permanent",
                     handoff_status="NEEDS_HUMAN",
-                    needs_human_reason="file_exchange_export_failed",
+                    needs_human_reason=reason,
                     exit_class="failed_permanent",
                 )
-                blocked.append({"handoff_id": hid, "reason": "file_exchange_export_failed"})
+                blocked.append({"handoff_id": hid, "reason": reason})
         return {"exported": exported, "blocked": blocked}
 
     async def poll_active(self) -> dict[str, Any]:

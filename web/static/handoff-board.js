@@ -909,7 +909,7 @@ const reviewToggle = document.getElementById('nh-review');
 function setReviewMode() {
   populateHandoffAgentSelects(cachedProfiles);
   document.getElementById('nh-review-fields').classList.toggle('hidden', !reviewToggle.checked);
-  for (const name of ['nh-domain','nh-skills','nh-action']) {
+  for (const name of ['nh-require-read','nh-action']) {
     document.getElementById(name).disabled = reviewToggle.checked;
   }
 }
@@ -932,6 +932,7 @@ document.getElementById('new-handoff-form').addEventListener('submit', async (e)
     let payload = {goal, summary, to_agent:toAgent, from_agent:from,
       domain:document.getElementById('nh-domain').value.trim(),
       skills:document.getElementById('nh-skills').value.trim(),
+      requires_file_read:document.getElementById('nh-require-read').checked,
       expected_action:document.getElementById('nh-action').value.trim()};
     if (managed) {
       const fallback = document.getElementById('nh-alternate').value;
@@ -939,7 +940,8 @@ document.getElementById('new-handoff-form').addEventListener('submit', async (e)
       const primaryPlanId = cachedProfiles.find(p => p.agent_id === toAgent)?.active_session?.bound_plan_id;
       if (!fallback || !evidence || from === 'human:board' || new Set([toAgent, fallback, from]).size !== 3)
         throw new Error('Select three distinct agents and include evidence.');
-      const campyReview = {primary:toAgent, primaryPlanId, fallback, callback:from, goal, evidence};
+      const campyReview = {primary:toAgent, primaryPlanId, fallback, callback:from, goal, evidence,
+        domain:payload.domain, skills:payload.skills.split(',').map(s => s.trim()).filter(Boolean)};
       const key = JSON.stringify([summary, campyReview]);
       if (pendingReview?.key !== key) pendingReview = {key, id:crypto.randomUUID()};
       payload = {jsonrpc:'2.0', id:crypto.randomUUID(), method:'message/send',

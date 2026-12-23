@@ -1282,7 +1282,8 @@ class HandoffDispatcher:
         notes = await self._brief_notes(hid, claim.attempt_id, resuming=bool(session_id))
         from campy.brain.thalamus.handoff_brief import build_dispatch_brief
         brief = await build_dispatch_brief(self.bus, hid, lease_token=claim.lease_token,
-                                           session_id=session_id, notes=notes)
+                                           session_id=session_id, notes=notes,
+                                           assignment=getattr(claim, "assignment", ""))
         compiled_at = self.clock()
 
         folder = self.settings.output_dir / hid

@@ -403,6 +403,7 @@ def register_handoff_board_routes(app: FastAPI, db: Any, config: dict | None = N
                 "plan_id": plan_id,
                 "summary": summary,
                 "expected_action": expected_action,
+                "requires_file_read": body.get("requires_file_read") is True,
             }, _origin_kind="human_board")
         except HandoffBusError as exc:
             return JSONResponse(exc.to_dict(), status_code=400, headers=API_HEADERS)

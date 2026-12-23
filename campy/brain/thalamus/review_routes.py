@@ -51,6 +51,12 @@ async def start(bus, message):
     pid = "pln_" + uuid.uuid5(uuid.NAMESPACE_URL, "campy:review:" + mid).hex
     gid = "graph-" + pid
     policy = dict(messageId=mid, brief=brief, evidence=evidence)
+    domain, skills = meta.get("domain", ""), meta.get("skills", [])
+    require(isinstance(domain, str) and len(domain) <= 160 and isinstance(skills, list)
+            and len(skills) <= 16 and all(isinstance(v, str) and 0 < len(v) <= 64 for v in skills),
+            "Invalid assignment requirements")
+    if domain or skills:
+        policy.update(domain=domain, skills=skills)
     for role in STAGES:
         source = meta.get("primaryPlanId") if role == "primary" else None
         policy[role] = await binding(bus, meta[role], source or pid, role)
@@ -62,6 +68,7 @@ async def start(bus, message):
     await bus._run("review.start", pid=pid, plan=mint_uri("Plan", pid), gid=gid,
                    graph=mint_uri("TaskGraph", gid), review=mint_uri("TaskNode", rid), rid=rid,
                    receipt=mint_uri("TaskNode", cid), cid=cid, goal=goal,
+                   domain=domain or None, skills=json.dumps(skills) if skills else None,
                    policy=json.dumps(policy, sort_keys=True), now=bus.clock(), owner=meta["callback"])
     row = await context(bus, pid)
     require(json.loads(row["policy"]) == policy and row["goal"] == goal, "Conflicting message ID")

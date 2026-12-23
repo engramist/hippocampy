@@ -220,7 +220,7 @@
           <input id="nh-domain" name="domain" type="text" placeholder="e.g. Handoff Board, Paper 3, Backend">
         </div>
         <div class="field">
-          <label for="nh-skills">Skills (comma-separated, optional)</label>
+          <label for="nh-skills">Required skills (optional, comma-separated)</label>
           <input id="nh-skills" name="skills" type="text" placeholder="e.g. modern-web-guidance, tdd, campy-graph">
         </div>
       </div>
@@ -238,6 +238,7 @@
         <label for="nh-summary">Brief / Context <span aria-hidden="true">*</span></label>
         <textarea id="nh-summary" name="summary" rows="3" required placeholder="What context does the agent need?"></textarea>
       </div>
+      <label><input type="checkbox" id="nh-require-read"> Requires local file access</label>
       <label><input type="checkbox" id="nh-review"> A2A review with automatic failover</label>
       <div id="nh-review-fields" class="hidden">
         <p class="muted">Choose a read-only Antigravity assignee. Set From to the pinned agent that will acknowledge the result. All three agents must use different sessions in the same folder. The alternate reviews only the supplied evidence if the primary hits a confirmed quota, session or file-access failure.</p>

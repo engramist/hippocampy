@@ -1475,6 +1475,7 @@ NODE_TABLES = {
         summary                STRING,
         expected_action        STRING,
         artifact_refs_json     STRING,
+        requires_file_read     BOOLEAN,
         response_refs_json     STRING,
         reply_to_handoff_id    STRING,
         round_num              INT64,

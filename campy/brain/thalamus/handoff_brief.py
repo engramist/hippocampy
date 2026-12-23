@@ -67,6 +67,7 @@ async def build_dispatch_brief(
     lease_token: str,
     session_id: str | None = None,
     notes: list[str] | None = None,
+    assignment: str = "",
 ) -> str:
     """Markdown brief for one attempt of `handoff_id`.
 
@@ -230,6 +231,9 @@ async def build_dispatch_brief(
         for f in files:
             lines.append(f"- `{f.get('file_path')}`")
         lines.append("")
+
+    if assignment:
+        lines.extend(["## Assignment rules and graph context", assignment, ""])
 
     # -- how to finish --------------------------------------------------------------
     lines.append("## When you finish")
