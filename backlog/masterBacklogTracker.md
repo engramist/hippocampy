@@ -252,6 +252,9 @@ Generated from Backlog_Archive032726.md on 2026-03-27.
 | B583 | Deterministic Pass-2 SPARQL Bridge-Entity Expansion in compile_context / ask (#611) | P2 | ready | TBD | TBD | - | backlog/B583.md |
 | B584 | Isolated Tier-1 Provisional Graph for Zero-LLM Sub-Second Recency Recall (#612) | P2 | ready | TBD | TBD | - | backlog/B584.md |
 | B585 | Brain-Region Architectural Ablation Study (Year-Plan Claim Test) (#613) | P2 | ready | TBD | TBD | - | backlog/B585.md |
+| B586 | Automatic Session Capture Has Been Off Since 2026-08-26 | P1 | ready | TBD | TBD | - | backlog/B586.md |
+| B587 | Entity-Resolved Capture Does Not Work on Live Data | P1 | ready | TBD | TBD | B586 | backlog/B587.md |
+| B588 | Paper 3 and Its Companion Misstate Capture | P2 | ready | TBD | TBD | - | backlog/B588.md |
 | B6 | Claude Desktop Adapter (Full) | P3 | complete | TBD | TBD | backlog/plans/B-6-claude-desktop-adapter.md | backlog/B6.md |
 | B7 | ChatGPT Desktop Adapter (Stub → Full) | P3 | complete | TBD | TBD | backlog/plans/B-7-chatgpt-desktop-adapter.md | backlog/B7.md |
 | B8 | Gemini CLI Adapter — DONE | P3 | complete | TBD | TBD | - | backlog/B8.md |
