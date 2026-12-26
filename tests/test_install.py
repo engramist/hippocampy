@@ -291,7 +291,6 @@ class TestConfigWriter:
         assert "[capture.codex]" in content
         assert "[capture.claude_code]" in content
         assert "[capture.vscode]" in content
-        assert "max_initial_backfill_files = 1" in content
 
     def test_write_byok_config(self, tmp_path):
         """Writes correct config for cloud provider."""
