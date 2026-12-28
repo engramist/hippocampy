@@ -2,7 +2,7 @@
 tests/test_migration_fixture_conformance.py — B411 Acceptance Gate: Fixture conformance guard.
 
 Asserts:
-- Fixture covers all 69 node tables and all 142 edge types (129 classified + 13 verified unclassified).
+- Fixture covers all 69 node tables and all 143 edge types (130 classified + 13 verified unclassified).
 - Coverage asserted programmatically against schema.py, so newly added tables fail until represented.
 - Every occurrence type round-trips multiple occurrences on one (s, p, o).
 - Every star type has properties populated for plain triple and quoted annotation.
@@ -43,7 +43,7 @@ def test_schema_coverage_derivation():
     node_schemas, rel_schemas = derive_schema()
 
     assert len(node_schemas) == 69, f"Expected 69 node tables, got {len(node_schemas)}"
-    assert len(rel_schemas) == 142, f"Expected 142 rel tables, got {len(rel_schemas)}"
+    assert len(rel_schemas) == 143, f"Expected 143 rel tables, got {len(rel_schemas)}"
 
     all_props = get_all_table_properties()
     for t, cols in node_schemas.items():
@@ -82,7 +82,7 @@ def test_reification_classification_partition():
 
     assert occ_count == 15, f"Expected 15 occurrence tables, got {occ_count}"
     assert star_count == 30, f"Expected 30 star tables, got {star_count}"
-    assert plain_count == 84, f"Expected 84 plain tables, got {plain_count}"
+    assert plain_count == 85, f"Expected 85 plain tables, got {plain_count}"
 
 
 def test_exhaustive_migration_fixture_file_conformance():

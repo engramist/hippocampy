@@ -1712,6 +1712,9 @@ REL_TABLES = [
     "CREATE REL TABLE IF NOT EXISTS USED (FROM Session TO LLMProvider)",
     "CREATE REL TABLE IF NOT EXISTS IN_WORKSPACE (FROM Session TO Workspace)",
     "CREATE REL TABLE IF NOT EXISTS WORKING_ON (FROM Session TO MainQuest, FROM Session TO SideQuest)",
+    # B587: the Concept of the project a MainQuest works on (at most one), so "we use X" in a work chat has a
+    # subject. Property-free; written and read by queries/session_subjects.py.
+    "CREATE REL TABLE IF NOT EXISTS ABOUT_PROJECT (FROM MainQuest TO Concept)",
     "CREATE REL TABLE IF NOT EXISTS SENT_IN (FROM Message TO Session)",
     "CREATE REL TABLE IF NOT EXISTS FOLLOWED_BY (FROM Message TO Message, gap_seconds DOUBLE)",
     "CREATE REL TABLE IF NOT EXISTS ESTABLISHED_IN (FROM Decision TO Session, FROM Constraint TO Session, FROM Requirement TO Session, FROM ActionItem TO Session)",
@@ -2348,6 +2351,8 @@ SCHEMA_MIGRATIONS: list[tuple[str, str, str]] = [
     ("Observation", "certified_by", "STRING"),
     ("Observation", "certified_at", "TIMESTAMP"),
     ("Observation", "conflict_status", "STRING"),
+    # B587: lasting | one_off | unsure for a claim made in a project chat; NULL (every other claim) = not judged.
+    ("Observation", "durability", "STRING"),
     ("Decision", "certified_by", "STRING"),
     ("Decision", "certified_at", "TIMESTAMP"),
     ("Constraint", "certified_by", "STRING"),

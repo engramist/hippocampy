@@ -14,6 +14,9 @@ Ports the entity-resolved triple capture pipeline into `campy/` behind the
 - Grounded object Concept admission + SKOS ``INSTANCE_OF`` / ``BROADER`` linking
 - Speaker alias resolution via ``HAS_ALT_LABEL``
 - ``num_ctx=4096`` / ``think=False`` passed when supported by the LLM client
+- B587: a turn with no named speaker is the user's own ("I" is the User Concept); in a
+  session about one project the turn is read with the work-chat form (``work_chat``),
+  facts may be about the project, and each claim is marked lasting or one-off
 
 All graph reads and writes go strictly through ``GraphGateway`` NamedQueries and
 ``observations.record_observation`` (zero ``pyoxigraph``, zero ``execute_raw``,
@@ -43,6 +46,7 @@ from campy.brain.temporal_lobe.observations.extract import (
     predicate_lemma_key,
     salvage_cut_reply,
 )
+from campy.brain.temporal_lobe.observations import durability as dur, session_subjects as sess, work_chat
 from campy.brain.temporal_lobe.observations.timeparse import normalize_time
 
 _logger = logging.getLogger(__name__)
@@ -50,6 +54,8 @@ _logger = logging.getLogger(__name__)
 RULE_VERSION = "entity-resolved-1"
 DEFAULT_NUM_CTX = 4096
 DEFAULT_MAX_TOKENS = 2048
+MIN_OWN_WORDS = 3          # B587: fewer words of the user's own than this state nothing
+MAX_WORK_CLAIMS = 5        # per piece of the message
 
 CLOSED_PRONOUNS = frozenset(
     "i me my you your it its we us our they them their he she him her this that these those".split()
@@ -225,6 +231,92 @@ def ground_subject_entity(
     return cid, False
 
 
+_PROJECT_WORDS = frozenset({"project", "the project", "this project", "our project", "it", "this", "system"}) | _WE_WORDS
+_USER_WORDS = frozenset({"user", "the user"}) | (_FIRST_PERSON_SUBJECTS - _WE_WORDS)
+
+
+def is_proper_name(name: str, text: str) -> bool:
+    """`name` is written as a proper name somewhere in `text`: with a capital or a digit that is not just the start
+    of a sentence."""
+    for m in re.finditer(r"(?<!\w)" + re.escape(name) + r"(?!\w)", text, re.IGNORECASE):
+        said = m.group(0)
+        if any(c.isupper() or c.isdigit() for c in said[1:]):
+            return True
+        before = text[:m.start()].rstrip()
+        if said[:1].isupper() and before and before[-1] not in ".?!:\n\"'“”-*":
+            return True
+    return False
+
+
+def introduced_person(name: str, text: str) -> bool:
+    """The turn says who this new name is: "my sister Maya", "our dog, Biscuit", "Maya is my sister". The noun must
+    be a kind of person or animal, so "our database Postgres" introduces nobody."""
+    if not _valid_new_entity(name) or not is_proper_name(name, f". {text}") and not name[:1].isupper():
+        return False
+    n = re.escape(name)
+    m = (re.search(rf"\b(?:my|our)\s+((?:[\w'-]+\s+){{0,3}}[\w'-]+?),?\s+(?:(?:is\s+)?(?:named|called)\s+)?{n}(?!\w)", text, re.I)
+         or re.search(rf"(?<!\w){n}(?:,|\s+is|\s+was)\s+(?:my|our)\s+((?:[\w'-]+\s*){{1,4}})", text, re.I))
+    return bool(m) and _names_a_being(m.group(1))
+
+
+def _names_a_being(phrase: str) -> bool:
+    from campy.brain.temporal_lobe.lexicon import wordnet as wn_mod
+
+    wn = wn_mod._wn()
+    for word in re.findall(r"[A-Za-z]+", phrase):
+        lemma = (wn.morphy(word.lower(), "n") if wn is not None else None) or word.lower()
+        if wn_mod.first_sense_under(lemma, (*wn_mod.PERSON_ROOTS, "animal.n.01")):
+            return True
+    return False
+
+
+async def _admit_subject(gw: Any, name: str, message_id: str, *, person: bool, embedding_model: str) -> str:
+    cid = str(uuid.uuid4())
+    vec = await asyncio.to_thread(_safe_embed, name, model_name=embedding_model)
+    await gw.run("temporal_lobe.dict_create_concept", cid=cid, text=name, emb=vec,
+                 gist="Agent" if person else "Entity", stype="Person" if person else "Thing",
+                 now=datetime.now(timezone.utc))
+    await gw.run("concept_links.link_message_concept", mid=message_id, cid=cid)
+    return cid
+
+
+async def _work_subject(
+    gw: Any, subject: str, project: sess.Project, user_id: str, message_id: str, text: str, quote: str,
+    *, embedding_model: str,
+) -> tuple[str, str, str] | None:
+    """`(concept id, subject_text, shown name)` for a work-chat claim: the user, the session's project, or a Concept
+    the turn names. Anything else has no subject and is not stored."""
+    low = subject.casefold()
+    if low in _USER_WORDS:
+        return user_id, "I", sess.USER_LABEL
+    if low in _PROJECT_WORDS or low in {s.casefold() for s in project.surfaces()}:
+        said = next((w for w in (*project.surfaces(), "we", "our", "us") if _whole_word_in_text(w, quote)), project.name)
+        return project.concept_id, said, project.name
+    said = _whole_word_in_text(subject, quote)
+    if not said:
+        return None
+    cid = await find_existing_concept(gw, subject)
+    if cid:
+        return cid, said, subject
+    person = introduced_person(subject, text)
+    if not person and not (_valid_new_entity(subject) and is_proper_name(subject, text)):
+        return None
+    return await _admit_subject(gw, said, message_id, person=person, embedding_model=embedding_model), said, said
+
+
+def functional_attribute(kind: str | None) -> str | None:
+    """The single-valued attribute a kind names in the vocabulary ("job" -> "occupation"), or None."""
+    from campy.brain.hippocampus import attribute_properties as ap
+
+    tokens = ap.ok.content_tokens(kind)
+    if not tokens:
+        return None
+    for seed in ap.vocab().seeds.values():
+        if seed.functional and any(ap.ok.content_tokens(s) == tokens for s in (seed.pref, *seed.alts)):
+            return seed.pref
+    return None
+
+
 def _clean_str(val: Any) -> str | None:
     if val is None or isinstance(val, (dict, list, tuple, set, bool)):
         return None
@@ -271,6 +363,7 @@ async def _admit_object_concept(
     turn_text: str,
     *,
     embedding_model: str,
+    proper_only: bool = False,
 ) -> str | None:
     """Resolve `object_entity` to an existing Concept or admit a turn-grounded one with optional SKOS kind."""
     cid = await find_existing_concept(gw, object_entity)
@@ -285,6 +378,8 @@ async def _admit_object_concept(
     else:
         if not _valid_new_entity(object_entity) or not _span_in_text(object_entity, turn_text):
             return None
+        if proper_only and not is_proper_name(object_entity, turn_text):
+            return None             # B587: "the smoke test" in a work chat is a phrase, not an entity
         vec = await asyncio.to_thread(_safe_embed, object_entity, model_name=embedding_model)
         cid = str(uuid.uuid4())
         await gw.run(
@@ -615,30 +710,52 @@ async def extract_entity_resolved_observations(
             return 0
         occurred_at = msg_rows[0].get("occurred_at") or msg_rows[0].get("created_at")
 
+    # B587: nobody is named in this session, so the turn is the user's own.
+    own_turn = not (speaker or "").strip() and not speaker_id and not await sess.has_named_speaker(gw, message_id)
+    project = await sess.ensure_project(gw, message_id) if own_turn else None
+    said = text
+    if project is not None:
+        said = dur.own_words(text)
+        if dur.own_word_count(said) < MIN_OWN_WORDS:
+            return 0                      # nothing but pasted text
+
     turns, known_entities, known_persons, alt_labels_by_cid, resolved_speaker_id = await _load_known_context(
         gw, message_id=message_id, speaker=speaker, speaker_id=speaker_id, recent_turns=recent_turns
     )
+    if own_turn:
+        speaker = sess.USER_LABEL
+        resolved_speaker_id = await sess.ensure_user(gw, known_persons)
+        known_persons[speaker] = resolved_speaker_id
 
-    prompt = build_entity_resolved_prompt(
-        speaker,
-        text,
-        recent_turns=turns,
-        known_entities=known_entities,
-        occurred_at=str(occurred_at)[:10] if occurred_at else None,
-    )
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": prompt}]
+    date = str(occurred_at)[:10] if occurred_at else None
+    if project is not None:
+        known = [e for e in known_entities if _whole_word_in_text(re.sub(r" \([^)]*\)$", "", e), said)]
+        prior = [dur.own_words(t) for _, t in turns]
+        prompts = []
+        for piece in work_chat.pieces(said):
+            prompts.append(work_chat.build_prompt(project, piece, prior=prior, known=known, date=date))
+            prior = [*prior, piece]
+        system = work_chat.SYSTEM_PROMPT
+    else:
+        prompts = [build_entity_resolved_prompt(speaker, text, recent_turns=turns, known_entities=known_entities,
+                                                occurred_at=date)]
+        system = SYSTEM_PROMPT
 
-    if stats is not None and hasattr(stats, "llm_calls"):
-        stats.llm_calls += 1
-    try:
-        raw = await asyncio.to_thread(_call_llm_with_options, llm, messages)
-    except Exception:
-        if stats is not None and hasattr(stats, "llm_failed"):
-            stats.llm_failed += 1
-        _logger.warning("[EntityResolved] LLM call failed for msg=%s", message_id[:8], exc_info=True)
-        return 0
-
-    proposals = parse_entity_resolved_response(raw)
+    proposals: list[dict] = []
+    for prompt in prompts:
+        if stats is not None and hasattr(stats, "llm_calls"):
+            stats.llm_calls += 1
+        try:
+            raw = await asyncio.to_thread(
+                _call_llm_with_options, llm,
+                [{"role": "system", "content": system}, {"role": "user", "content": prompt}])
+        except Exception:
+            if stats is not None and hasattr(stats, "llm_failed"):
+                stats.llm_failed += 1
+            _logger.warning("[EntityResolved] LLM call failed for msg=%s", message_id[:8], exc_info=True)
+            continue
+        found = parse_entity_resolved_response(raw)
+        proposals += found if project is None else found[:MAX_WORK_CLAIMS]
     if not proposals:
         return 0
     if stats is not None and hasattr(stats, "proposed"):
@@ -650,7 +767,9 @@ async def extract_entity_resolved_observations(
         "observations": {**((config or {}).get("observations") or {}), "object_roles": True},
     }
 
+    nlp = await asyncio.to_thread(_load_nlp, config) if project is not None else None
     writes = obs.WriteStats()
+    drafts: list[obs.ObservationDraft] = []
     for p in proposals:
         draft = await _proposal_to_draft(
             gw,
@@ -658,7 +777,9 @@ async def extract_entity_resolved_observations(
             message_id=message_id,
             speaker=speaker,
             resolved_speaker_id=resolved_speaker_id,
-            text=text,
+            text=said,
+            project=project,
+            nlp=nlp,
             known_persons=known_persons,
             alt_labels_by_cid=alt_labels_by_cid,
             observed_at=observed_at,
@@ -668,20 +789,55 @@ async def extract_entity_resolved_observations(
         if draft is None:
             writes.record(obs.WriteResult("rejected", None, "malformed_proposal"))
             continue
-
-        result = await obs.record_observation(
-            db,
-            draft,
-            config=effective_config,
-            supersede=obs.observations_supersede_enabled(effective_config),
-        )
-        writes.record(result)
-        if result.ok and result.observation_id and draft.object_id:
-            await gw.run("observations.link_about_concept", oid=result.observation_id, cid=draft.object_id)
+        if project is None:
+            await _record(db, gw, draft, effective_config, writes)
+        else:
+            drafts.append(draft)
+    if drafts:
+        await _second_look(llm, said, drafts, stats)
+    for draft in drafts:
+        await _record(db, gw, draft, effective_config, writes)
 
     if stats is not None and hasattr(stats, "merge_write"):
         stats.merge_write(writes)
     return writes.created
+
+
+async def _second_look(llm: Any, said: str, drafts: list[obs.ObservationDraft], stats: Any) -> None:
+    """B587: a claim stays lasting when a rule sees a standing cue in its sentence, or when a separate closed question
+    about it agrees. One call for the turn's lasting claims, none when there are none; a failed call means `unsure`."""
+    doubtful = [d for d in drafts if d.durability == "lasting" and not dur.stated_as_standing(said, d.evidence_text)]
+    if not doubtful:
+        return
+    prompt = work_chat.build_check_prompt(said, [(d.evidence_text, d.text_raw or d.object_text) for d in doubtful])
+    if stats is not None and hasattr(stats, "llm_calls"):
+        stats.llm_calls += 1
+    try:
+        raw = await asyncio.to_thread(_call_llm_with_options, llm, [{"role": "user", "content": prompt}])
+    except Exception:
+        _logger.warning("[EntityResolved] second look failed", exc_info=True)
+        raw = None
+    for d, agrees in zip(doubtful, work_chat.parse_check(raw, len(doubtful))):
+        if not agrees:
+            d.durability = "unsure"
+
+
+async def _record(db: Any, gw: Any, draft: obs.ObservationDraft, config: dict, writes: obs.WriteStats) -> None:
+    result = await obs.record_observation(db, draft, config=config,
+                                          supersede=obs.observations_supersede_enabled(config))
+    writes.record(result)
+    if result.ok and result.observation_id and draft.object_id:
+        await gw.run("observations.link_about_concept", oid=result.observation_id, cid=draft.object_id)
+
+
+def _load_nlp(config: dict | None) -> Any:
+    try:
+        from campy.brain.temporal_lobe.loop.step1_ner import get_nlp
+
+        return get_nlp(((config or {}).get("nlp") or {}).get("spacy_model", "en_core_web_md"))
+    except Exception:
+        _logger.warning("[EntityResolved] no parser; instructions are not recognised", exc_info=True)
+        return None
 
 
 async def _proposal_to_draft(
@@ -697,6 +853,8 @@ async def _proposal_to_draft(
     observed_at: datetime | None,
     embedding_model: str,
     stats: Any,
+    project: sess.Project | None = None,
+    nlp: Any = None,
 ) -> obs.ObservationDraft | None:
     subj_raw = _clean_str(p.get("subject_entity") or p.get("subject"))
     pred_raw = (_clean_str(p.get("predicate")) or "").lower().replace(" ", "_")
@@ -729,6 +887,9 @@ async def _proposal_to_draft(
         return None
 
     span = obs.locate_quote(text, quote_raw)
+    if span is None and project is not None:
+        m = re.search(r"\s+".join(re.escape(w) for w in quote_raw.split()), text, re.IGNORECASE)
+        span = m.span() if m else None      # same words in another case; the turn's own spelling is what is stored
     if span is None:
         return None
     matched_quote = text[span[0]:span[1]]
@@ -737,8 +898,15 @@ async def _proposal_to_draft(
     if is_stopword_only(obj_text) or obj_text.startswith(("{", "[")):
         return None
 
-    subject_id, is_first_person = ground_subject_entity(subj_raw, speaker, text, known_persons)
-    if is_first_person:
+    subject_id, is_first_person = (
+        ground_subject_entity(subj_raw, speaker, text, known_persons) if project is None else (None, False))
+    if project is not None:
+        found = await _work_subject(gw, subj_raw, project, resolved_speaker_id or "", message_id, text, matched_quote,
+                                    embedding_model=embedding_model)
+        if found is None:
+            return None
+        subject_id, draft_subject_text, display_subject = found
+    elif is_first_person:
         if not subject_id:
             subject_id = resolved_speaker_id
         if not subject_id:
@@ -750,6 +918,9 @@ async def _proposal_to_draft(
         else:
             draft_subject_text = "I"
     else:
+        if not subject_id and introduced_person(subj_raw, text) and await find_existing_concept(gw, subj_raw) is None:
+            subject_id = await _admit_subject(gw, subj_raw, message_id, person=True, embedding_model=embedding_model)
+            known_persons[subj_raw] = subject_id
         if not subject_id:
             return None
         display_subject = subj_raw
@@ -775,6 +946,7 @@ async def _proposal_to_draft(
             message_id,
             text,
             embedding_model=embedding_model,
+            proper_only=project is not None,
         )
         if object_id == subject_id:
             object_id = None
@@ -782,6 +954,9 @@ async def _proposal_to_draft(
     resolved_time = normalize_time(time_text, observed_at) if time_text else None
     attr_name: str | None = None
     attr_value: str | None = None
+    if pred_raw == "is_a" and polarity == "asserted" and functional_attribute(obj_kind) == "occupation":
+        # B587: a job has one current value, so it is written as the attribute that a newer job replaces
+        pred_raw, obj_text = "has_attribute", f"occupation: {obj_entity or obj_text}"
     if pred_raw == "has_attribute" and ":" in obj_text:
         k_part, v_part = obj_text.split(":", 1)
         pair, _ = attribute_names.validate_structured(
@@ -810,6 +985,8 @@ async def _proposal_to_draft(
         observed_at=observed_at,
         attr_name=attr_name,
         attr_value=attr_value,
+        durability=None if project is None else dur.decide(
+            p.get("durability"), text=text, quote=matched_quote, polarity=polarity, nlp=nlp),
     )
     shown = obs.ObservationDraft(**{**draft.__dict__, "subject_text": display_subject})
     draft.text_raw = obs.render_observation_text(shown)
