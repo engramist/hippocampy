@@ -38,7 +38,7 @@ from campy.brain.hippocampus.graph.vector_store import mint_uri
 from campy.brain.hippocampus.provenance import content_hash as _content_hash
 from campy.brain.hippocampus.provenance import resolve_dedupe_key
 
-RUNTIMES = frozenset({"claude", "codex", "antigravity", "copilot_desktop"})
+RUNTIMES = frozenset({"claude", "codex", "antigravity", "copilot_desktop", "ollama"})
 APPS = frozenset({"claude-desktop", "codex-desktop", "antigravity", "copilot-desktop", "cli"})
 OUTCOMES = frozenset({"approved", "changes_requested", "done", "blocked"})
 VERDICT_OUTCOMES = frozenset({"approved", "changes_requested"})
