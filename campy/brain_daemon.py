@@ -24,6 +24,9 @@ import json
 import logging
 import logging.handlers
 import os
+
+# B590: Ensure ONNX Runtime telemetry is disabled before any model/embedder import.
+os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
 import random
 import re
 import resource
