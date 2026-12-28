@@ -1553,8 +1553,12 @@ Replays on kept stores (DMR 50, LoCoMo-10 conv-26 60), 26B judge with 3 votes.
 - **Decision:** Keep `vector_concept_resolution = True`; keep `pass2_bridge_expansion = False` (OFF by default — extra 2-hop turns diluted top-K `multi-session` slots rather than lifting them).
 - **Lesson:** Structured capture (`+8.25 pts`) + `advice_routing` (`+1.50 pts`) + `vector_concept_resolution` (protecting `multi-session`) are the verified high-leverage regions at ~108k tokens; naive 2-hop turn injection dilutes the prompt window unless ranked more strictly.
 
-
-
-
-
+### 2026-12-25 Entity-Resolved Capture on Real Personal Messages (30-message trial on a store clone)
+- **Why:** The capture method behind the n=400 gain is off by default. Can the daemon use it day to day?
+- **What ran (`main` @ `835451e8`):** 30 real user messages (2026-05 to 09, 25-600 characters, seed 20261225; at least 3 were benchmark fixtures) on clones of the personal store. A: the daemon's own settings (`llama3.1:8b`). B: `entity_resolved_capture` + `evergreen_taxonomy`, `gemma4:e4b`, messages as stored (first 12). C: as B on all 30, with the speaker set to "User".
+- **Lines set before the run:** switch on only if C has at least as many right facts as A, at least A's share right, and a median of 10 s or less. If B stores nothing, the flag alone cannot be switched on. Right means true to its quote and clear on its own.
+- **Result:** A stored 2 facts, 0 right (median 1.5 s). B stored 0 of 10 proposals: no stored user Message has a speaker. C stored 22, 8 right (36%, median 2.8 s). The hand check was one pass by the agent that ran the trial, not blind.
+- **Decision:** Do not switch on. C met the written lines only because A scored 0, so the lines were too weak: they set no minimum for precision or usefulness. C's 8 right facts were one-off requests, not lasting decisions.
+- **Also found:** automatic session capture has been off since 2026-08-26 (B586).
+- **Lesson:** a capture method tuned on personal-chat benchmarks does not carry over to project work. Set an absolute floor, not only a comparison with the control. Filed B586, B587 and B588.
 
