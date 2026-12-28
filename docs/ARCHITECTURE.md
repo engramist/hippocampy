@@ -124,6 +124,34 @@ evidence came in).
 
 The core invention is the **Gated Consolidation Loop** — an active cognitive processing engine modeled on human biomimetic heuristics (Kahneman System 1/2, Representativeness, Availability) that transforms passive AI memory into a self-correcting, auditable knowledge graph structured around a Main Quest / Side Quest paradigm.
 
+### Architectural North Star: Baking Memory Into Logic (Post-Von Neumann Agent Architecture)
+
+Most agent memory stacks treat storage like external DRAM in a von Neumann computer: they store flat text or embeddings separately and repeatedly shuttle chunks across a narrow context-window bus so an LLM can do all the filtering, counting, and state resolution. Even structured fact capture alone (which delivered `+8.25` of our `+11.0`-point lift on `n=400` LongMemEval-S) only reaches the software equivalent of **2.5D HBM stacking** — cleaner, closer facts, still hauled across the prompt bus.
+
+HippoCampy's architectural north star is **baking memory into the logic itself** (collocated memory and computation, asynchronous event-driven execution, and zero idle power):
+
+| Dimension | Von Neumann Prompt-Bus Memory (Flat RAG) | Neuromorphic Graph-as-Logic (HippoCampy Target) |
+|---|---|---|
+| **Organization** | Separated storage & LLM logic (filing cabinet) | **Collocated logic & memory:** Oxigraph computes supersession, counts, certified locks, valence blocks, and handoff leases directly |
+| **Timing** | Synchronous prompt injection on every turn | **Asynchronous & event-driven:** Layer Cake hooks, `wake-needed` markers, and pre-capture quiet gating (`B587`) |
+| **Energy / Token Profile** | Continuous token drain on every turn | **Zero idle power:** zero LLM calls on empty polls (`launchd` watcher) and bare/one-off chatter |
+| **Compute Routing** | Hard-coded single model or binary switch | **Continuous System 1 ↔ System 2 spectrum:** graph state (freshness, confidence, certified conflicts, `check_answerable`) dials compute from 0-token SPARQL → small local model (`e4b`/`8b`/`26b`) → frontier / multi-agent Handoff Bus escalation |
+| **Closed-Loop Learning** | Repeats failed hypotheses once out of context | **Scientific Ledger & Pre-Execution Filter:** `Plan`, `Lesson`, `DEPRECATED_BY`, and negative valence block doomed plans before burning compute, compounding across quests |
+
+This also defines the combined research hypothesis linking all three pillars of the project: *can a team of small local models (including an Ollama Handoff Bus worker), sharing one graph-as-logic memory and handing work to each other, approach a frontier model without paid-credit dependence?*
+
+### Three-Pillar Vision & System 1 Gating Principle (Binding Direction)
+
+Every agent working in this repository should treat the following three pillars as **jointly essential** — do not collapse HippoCampy into "just capture", "just RAG", or "just a handoff board":
+
+1. **Human-Style Biomimetic Memory:** Structured, rule-verified capture (Gated Consolidation Loop) plus knowing when to stay quiet on noisy raw streams (`B587`).
+2. **Memory Baked Into Logic (Graph as Control Plane):** Moving from 2.5D filing-cabinet retrieval to collocated logic & memory in Oxigraph — structural supersession, deterministic SPARQL computation, certified locks, valence reflexes, and a continuous System 1 ↔ System 2 compute spectrum.
+3. **Coordinated Multi-Agent Execution Over Shared Graph:** Using the Handoff Bus (including local Ollama workers) so specialized local models share one auditable graph state and compound across runs rather than starting from zero.
+
+**Empirical System 1 Gating Rule (Closed-Set Probability Gating):**
+- Do **not** rely on zero-shot tiny encoder classifiers to replace System 2 on subtle conversational or governance judgments — they tend to saturate or collapse onto a single class.
+- Use **closed-set probability gating** (a small calibrated generative/decision model emitting bounded probabilities over an external schema with zero free text, calibrated at strict zero-loss on a held-out split — as demonstrated in Campy's `ND-17` 2B checker at `0.79` AUC / `+4.3 pts` end-to-end LoCoMo lift and `+17.1 pts` abstention lift) **in front of raw, unfiltered streams** (like developer chat where ~80% of messages are one-off commands) and **between System 1 and System 2**, escalating only the uncertain middle band to heavier reasoning while deterministic graph rules make the final commit.
+
 ## Repository Scope After ARC_AGI Extraction
 
 `hippocampy` is the local graph-native memory engine. ARC solver/runtime code, benchmark orchestration, and submission/compliance flows live in the sibling `ARC_AGI` repository.

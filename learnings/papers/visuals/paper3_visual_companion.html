@@ -369,7 +369,7 @@
 
               <div class="grid grid-cols-1 md:grid-cols-5 gap-2 items-stretch">
                 ${[
-                  ["1. Filler Filter", "Pre-Capture Filter", "temporal_lobe/observations/", "Instantly skips empty chatter (<em>\"ok thanks\"</em>, <em>\"sounds good\"</em>) in &lt;0.01 ms before spending any AI compute.", "var(--muted-foreground)"],
+                  ["1. Filler Filter", "Pre-Capture Filter", "temporal_lobe/observations/", "Instantly skips bare chatter (<em>\"thanks\"</em>, <em>\"ok\"</em>) in &lt;0.01 ms before spending any AI compute.", "var(--muted-foreground)"],
                   ["2. Context Extraction", "Observation Extractor", "temporal_lobe/observations/extract.py", "Reads each message alongside surrounding turns so <em>\"it\"</em> and <em>\"there\"</em> stay clear, extracting <strong>who, action, what, when &amp; exact quote</strong>.", "var(--chart-1)"],
                   ["3. Rule Validation Gate", "SHACL &amp; Rule Validator", "hippocampus/observations.py", "Checks every candidate fact against strict rules: must tie to a real subject and carry an exact source quote (no quote = rejected).", "var(--warning)"],
                   ["4. Link &amp; Archive", "SKOS Taxonomy &amp; Links", "hippocampus/kinds.py", "Connects entities into categories (<em>Coach bag → handbag</em>) and marks outdated facts as <strong>archived</strong> when something changes.", "var(--chart-2)"],
@@ -392,10 +392,10 @@
       {
         short: "3. The Blind Test",
         kicker: "Does the Map Actually Help?",
-        title: "Most of the Gain Comes From HippoCampy's Retrieval and Routing, Not Just the Fact Notes",
+        title: "Structured Capture Drives Most of the +11-Point Win — With Graph & Routing Adding +2.75 More",
         story: [
-          "To check this wasn't luck, we tested HippoCampy on 70 book-length conversations held out from tuning at the time (later audited for debugging, so a fresh pre-registered 400-question run is now underway) using the exact same local Gemma 4 (26B) model for every test.",
-          "Skeptics fairly ask: 'Before building the graph, Gemma 4 reads each chat and writes short fact notes (like \"Joined SaveMart 1% cashback — Mar\"). Maybe those notes alone explain the win, not the graph?' So we tested that! Letting Standard AI Search (Flat-RAG) search those exact same AI-written fact notes as a flat list only added +3 pts. Turning on HippoCampy's retrieval and routing stack added another +8.6 pts (about three-quarters of the total gain; a cleaner split of pure graph retrieval vs. advice routing is running in the pre-registered 400-question study)."
+          "To check this wasn't luck, we ran a pre-registered 4-arm blind test across 400 never-touched book-length conversations (~108k tokens each) using on-device Gemma 4 (e4b) for capture, local Gemma 4 (26B) as the reader, and an independent judge (Claude Sonnet).",
+          "Skeptics fairly ask: 'Is the win coming from the structured fact notes or from the graph lookup?' Our 4-arm split gives an honest answer: structured entity-resolved capture accounts for +8.25 of the +11.0 points (64.5% → 72.8%, p = 0.000038). Adding HippoCampy's advice routing and graph traversal lifts that another +2.75 points to 75.5% (p = 0.043), with pure graph lookup alone contributing +1.25 points (p = 0.359, not yet statistically significant at 108k tokens)."
         ],
         takeaway: "In our pre-registered 400-question unseen test graded by an independent AI (Claude), HippoCampy beat standard Flat-RAG by +11.0 points (p < 0.000001) and beat Equal-Compute Flat-RAG by +2.75 points (p = 0.043) — while honestly showing that at 108k tokens, structured fact capture drives 75% of the gain (+8.25 pts) and pure graph traversal adds +1.25 pts (p = 0.359).",
         tech: "Pre-registered LongMemEval-S n=400 (0 overlap with n=30/n=70, frozen commit d914544f, on-device gemma4:e4b capture, local gemma4:26b reader with identical PR #591 retry, orthogonal claude-sonnet judge): Arm A Message-Only Flat 258/400 (64.5%) → Arm B Equal-Compute Flat (e4b Obs) 291/400 (72.75%, H4a +8.25 pts, p=0.000038) → Arm C Eq-Flat + advice_routing 297/400 (74.25%, H4b +1.50 pts, p=0.070) → Arm D Full Campy main 302/400 (75.50%; H3 vs A +11.0 pts, p<1e-6; H2 vs B +2.75 pts, p=0.0433; H1 pure graph D vs C +1.25 pts, +12/-7, p=0.359, not significant at 108k tokens).",
@@ -731,13 +731,81 @@
 
               <div class="p-3.5 rounded-xl bg-[var(--secondary)] border border-dashed border-[var(--border)] space-y-1.5">
                 <div class="font-bold text-[var(--primary)]">What We're Honest About &amp; Testing Next (v2.1 §7)</div>
-                <div class="text-[var(--muted-foreground)]">• <strong>Pre-registered 400-question blind test (Running now):</strong> 4-arm ablation on all 400 never-touched LME-S chats (separating pure graph retrieval from advice routing, with equal empty-answer retries).</div>
+                <div class="text-[var(--muted-foreground)]">• <strong>Pre-registered 400-question blind test (Complete):</strong> 75.5% vs 64.5% Flat-RAG (+11.0 pts, p &lt; 10⁻⁶); capture drives +8.25 pts, pure graph lookup +1.25 pts (p = 0.359, n.s. at 108k).</div>
                 <div class="text-[var(--muted-foreground)]">• <strong>Short-history crossover (Measured):</strong> On short ~6k-token distractor-free chats (Oracle), Raw Opus gets 91% vs Campy 83% — retrieval earns its keep at 100k–1.2M tokens.</div>
-                <div class="text-[var(--muted-foreground)]">• <strong>Open next:</strong> Larger million-token sample (beyond n=12 pilot), external memory competitors (Mem0/Zep/MemOS), and long-chat on-device capture.</div>
+                <div class="text-[var(--muted-foreground)]">• <strong>Open next:</strong> Million-token n=60 overnight run, real project-chat capture &amp; quiet gating (B587), and baking memory directly into logic (Slide 8).</div>
               </div>
             </div>
           `;
         }
+      },
+      {
+        short: "8. Next Frontier",
+        kicker: "From Filing Cabinet to Control Plane",
+        title: "Baking Memory Into the Logic: Post-Von Neumann Agent Architecture",
+        story: [
+          "Our 400-question result revealed the exact architectural frontier: structured capture already delivers +8.25 points (like 2.5D HBM stacking — cleaner, closer facts), but as long as answers are still shuttled across a narrow prompt bus to an LLM reader, pure graph lookup only adds +1.25 points.",
+          "The next leap is baking memory directly into the logic — collocating state and computation inside Oxigraph, staying at zero idle power on noise, dialing compute smoothly across a System 1 ↔ System 2 spectrum, and testing whether small local models sharing one graph + Handoff Bus can rival a frontier model."
+        ],
+        takeaway: "Don't build a bigger filing cabinet for a von Neumann prompt bus — make the graph the compute substrate for supersession, reflexes, routing, and multi-agent coordination.",
+        tech: "Architecture North Star (docs/ARCHITECTURE.md & Paper 3 §7 items 8–9): (1) Collocated logic & memory — structural supersession, deterministic SPARQL aggregates, certified locks, valence blocks, handoff leases; (2) Asynchronous zero-idle-power operation — Layer Cake hooks, B587 quiet gating on ~80% one-off chat commands, zero-LLM launchd A2A polling; (3) Continuous System 1↔2 compute dial — 0-token SPARQL → small local model (e4b/8b/26b) → frontier / multi-agent escalation on conflict or staleness; (4) Pre-execution hypothesis filtering & Ollama Handoff Bus worker to test local-model teams vs. frontier.",
+        renderVisual: () => `
+          <div class="space-y-3 text-xs">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-1.5">
+                <div class="font-bold text-[var(--muted-foreground)]">Von Neumann Prompt-Bus RAG (Today's Industry)</div>
+                <div class="text-[11px] text-[var(--foreground)]/80">• Separated storage &amp; LLM logic (passive filing cabinet)</div>
+                <div class="text-[11px] text-[var(--foreground)]/80">• Synchronous prompt dumps on every turn</div>
+                <div class="text-[11px] text-[var(--foreground)]/80">• Continuous token drain even on noise</div>
+                <div class="text-[11px] text-[var(--foreground)]/80">• Repeats failed hypotheses once out of context</div>
+              </div>
+              <div class="p-3 rounded-xl bg-[var(--background)] border-2 border-[var(--success)]/60 space-y-1.5">
+                <div class="font-bold text-[var(--success)]">Neuromorphic Graph-as-Logic (HippoCampy Target)</div>
+                <div class="text-[11px] text-[var(--foreground)]/90">• <strong>Collocated logic &amp; memory:</strong> Oxigraph computes supersession, counts, locks &amp; leases</div>
+                <div class="text-[11px] text-[var(--foreground)]/90">• <strong>Asynchronous &amp; event-driven:</strong> hooks, wake markers &amp; B587 quiet gating</div>
+                <div class="text-[11px] text-[var(--foreground)]/90">• <strong>Zero idle power:</strong> 0 LLM calls on empty polls &amp; bare chatter</div>
+                <div class="text-[11px] text-[var(--foreground)]/90">• <strong>Scientific ledger:</strong> blocks doomed plans via valence before execution</div>
+              </div>
+            </div>
+
+            <div class="p-3 rounded-xl bg-[var(--secondary)] border border-[var(--border)] space-y-2">
+              <div class="font-bold text-[var(--primary)]">Continuous System 1 ↔ System 2 Compute Spectrum</div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+                  <div class="font-bold text-[var(--success)]">0 Tokens (System 1)</div>
+                  <div class="text-[11px] text-[var(--muted-foreground)] mt-0.5">Fresh, certified Oxigraph fact or deterministic SPARQL aggregate</div>
+                </div>
+                <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+                  <div class="font-bold text-[var(--chart-2)]">Low Voltage (Local)</div>
+                  <div class="text-[11px] text-[var(--muted-foreground)] mt-0.5">Small local model (e4b / 8b / 26b) on tight graph-prepared context</div>
+                </div>
+                <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+                  <div class="font-bold text-[var(--chart-1)]">High Voltage (System 2)</div>
+                  <div class="text-[11px] text-[var(--muted-foreground)] mt-0.5">Certified conflict, stale/missing evidence, or multi-agent Handoff Bus review</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-3 rounded-xl bg-[var(--background)] border border-dashed border-[var(--primary)]/50 space-y-2">
+              <div class="font-bold text-[var(--primary)]">Three-Pillar Vision &amp; System 1 Gating Principle</div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
+                <div class="p-2 rounded-lg bg-[var(--secondary)] border border-[var(--border)]">
+                  <div class="font-bold text-[var(--foreground)]">1. Biomimetic Memory</div>
+                  <div class="text-[var(--muted-foreground)] mt-0.5">Rule-verified capture + quiet gating on raw noisy streams (B587)</div>
+                </div>
+                <div class="p-2 rounded-lg bg-[var(--secondary)] border border-[var(--border)]">
+                  <div class="font-bold text-[var(--foreground)]">2. Graph-as-Logic</div>
+                  <div class="text-[var(--muted-foreground)] mt-0.5">Supersession, SPARQL math, certified locks &amp; valence reflexes inside Oxigraph</div>
+                </div>
+                <div class="p-2 rounded-lg bg-[var(--secondary)] border border-[var(--border)]">
+                  <div class="font-bold text-[var(--foreground)]">3. Local Agent Teams</div>
+                  <div class="text-[var(--muted-foreground)] mt-0.5">Small local models (Ollama) + shared graph + Handoff Bus vs. frontier</div>
+                </div>
+              </div>
+              <p class="text-[11px] leading-relaxed text-[var(--foreground)]/85"><strong>System 1 Gating Rule:</strong> Use calibrated <em>closed-set probability gates</em> (small decision models over a fixed schema, like Campy's ND-17 2B checker at <strong>0.79 AUC</strong> / +17.1 pts abstention lift) in front of raw unfiltered streams — not zero-shot tiny encoders, which saturate on subtle judgments — with deterministic graph rules making the final commit.</p>
+            </div>
+          </div>
+        `
       }
     ];
 
