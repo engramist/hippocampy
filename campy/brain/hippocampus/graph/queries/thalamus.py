@@ -2614,5 +2614,103 @@ GRAPH_VOTE_QUERIES: list[NamedQuery] = [
             }
             """,
     ),
+    NamedQuery(
+        name="thalamus.subject_computed_count",
+        cypher=(
+            "MATCH (s:Concept {concept_id: $sid})<-[:HAS_SUBJECT]-(o:Observation)-[:EVIDENCED_BY]->(m:Message) "
+            "WHERE o.archived = false AND NOT (o)-[:DEPRECATED_BY]->(:Observation) "
+            "RETURN count(DISTINCT o.object_id) AS distinct_items, count(DISTINCT m) AS distinct_turns, count(DISTINCT o) AS total_observations"
+        ),
+        params=("sids", "kind_ids", "ent_ids", "need_kind"),
+        mutating=False,
+        description=(
+            "Pillar 2 Graph-as-Logic: subject-anchored SPARQL COUNT(DISTINCT ?item_key) over live "
+            "Observations matching resolved kind closure (HAS_OBJECT/INSTANCE_OF/BROADER*) or named "
+            "entities (OBSERVATION_ABOUT). Deduplicates resolved Concept IRIs inside Oxigraph."
+        ),
+        sparql="""
+            SELECT (COUNT(DISTINCT ?item_key) AS ?distinct_items)
+                   (COUNT(DISTINCT ?m) AS ?distinct_turns)
+                   (COUNT(DISTINCT ?o) AS ?total_observations) WHERE {
+              VALUES ?sid { }
+              ?s a campy:Concept ; campy:concept_id ?sid .
+              ?o a campy:Observation ; campy:HAS_SUBJECT ?s ; campy:EVIDENCED_BY ?m .
+              FILTER NOT EXISTS { ?o campy:archived true }
+              FILTER NOT EXISTS { ?o campy:DEPRECATED_BY ?_newer }
+              OPTIONAL { ?o campy:HAS_OBJECT ?obj_node }
+              OPTIONAL { ?o campy:object_text ?obj_text }
+              OPTIONAL {
+                VALUES ?kind_id { }
+                ?kc a campy:Concept ; campy:concept_id ?kind_id .
+                ?o campy:HAS_OBJECT ?e . ?e campy:INSTANCE_OF ?k . ?k campy:BROADER* ?kc .
+                FILTER(?e != ?s)
+                BIND(1 AS ?kh)
+              }
+              OPTIONAL {
+                VALUES ?ent_id { }
+                ?ec a campy:Concept ; campy:concept_id ?ent_id .
+                ?o campy:OBSERVATION_ABOUT ?ec .
+                FILTER(?ec != ?s)
+                BIND(1 AS ?eh)
+              }
+              BIND(COALESCE(?kh, 0) AS ?kind_hit)
+              BIND(COALESCE(?eh, 0) AS ?ent_hit)
+              FILTER(?kind_hit + ?ent_hit > 0 && ?kind_hit >= ?need_kind)
+              BIND(COALESCE(?obj_node, ?obj_text, ?o) AS ?item_key)
+            }
+            """,
+    ),
+    NamedQuery(
+        name="thalamus.subject_computed_timeline",
+        cypher=(
+            "MATCH (s:Concept {concept_id: $sid})<-[:HAS_SUBJECT]-(o:Observation)-[:EVIDENCED_BY]->(m:Message) "
+            "WHERE o.archived = false RETURN o.observation_id, o.predicate, o.object_text, o.observed_at, m.message_id "
+            "ORDER BY o.observed_at ASC LIMIT 25"
+        ),
+        params=("sids", "kind_ids", "ent_ids", "need_kind", "include_history"),
+        mutating=False,
+        description=(
+            "Pillar 2 Graph-as-Logic: subject-anchored chronological Observation timeline ordered "
+            "inside Oxigraph (ORDER BY ASC(?event_at)) with exact EVIDENCED_BY message provenance, "
+            "for multi-session listing and temporal-reasoning before/after ordering."
+        ),
+        sparql="""
+            SELECT DISTINCT ?obs_id ?predicate ?object_text ?object_id ?event_at ?msg_id ?evidence_text WHERE {
+              VALUES ?sid { }
+              ?s a campy:Concept ; campy:concept_id ?sid .
+              ?o a campy:Observation ; campy:HAS_SUBJECT ?s ; campy:EVIDENCED_BY ?m .
+              FILTER NOT EXISTS { ?o campy:archived true }
+              FILTER(?include_history = 1 || NOT EXISTS { ?o campy:DEPRECATED_BY ?_newer })
+              OPTIONAL { ?o campy:observation_id ?obs_id }
+              OPTIONAL { ?o campy:predicate ?predicate }
+              OPTIONAL { ?o campy:object_text ?object_text }
+              OPTIONAL { ?o campy:object_id ?object_id }
+              OPTIONAL { ?o campy:observed_at ?obs_at }
+              OPTIONAL { ?o campy:evidence_text ?evidence_text }
+              OPTIONAL { ?m campy:message_id ?msg_id }
+              OPTIONAL { ?m campy:occurred_at ?msg_at }
+              OPTIONAL {
+                VALUES ?kind_id { }
+                ?kc a campy:Concept ; campy:concept_id ?kind_id .
+                ?o campy:HAS_OBJECT ?e . ?e campy:INSTANCE_OF ?k . ?k campy:BROADER* ?kc .
+                FILTER(?e != ?s)
+                BIND(1 AS ?kh)
+              }
+              OPTIONAL {
+                VALUES ?ent_id { }
+                ?ec a campy:Concept ; campy:concept_id ?ent_id .
+                ?o campy:OBSERVATION_ABOUT ?ec .
+                FILTER(?ec != ?s)
+                BIND(1 AS ?eh)
+              }
+              BIND(COALESCE(?kh, 0) AS ?kind_hit)
+              BIND(COALESCE(?eh, 0) AS ?ent_hit)
+              FILTER(?kind_hit + ?ent_hit > 0 && ?kind_hit >= ?need_kind)
+              BIND(COALESCE(?obs_at, ?msg_at) AS ?event_at)
+            }
+            ORDER BY ASC(?event_at) ?obs_id
+            LIMIT 25
+            """,
+    ),
 ]
 THALAMUS_QUERIES = list(THALAMUS_QUERIES) + GRAPH_VOTE_QUERIES
