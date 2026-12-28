@@ -14,6 +14,7 @@ from campy.brain.hippocampus.graph.queries import REGISTRY
 from campy.brain.temporal_lobe.observations import durability as dur
 from campy.brain.temporal_lobe.observations import entity_resolved as er
 from campy.brain.temporal_lobe.observations import session_subjects as sess
+from campy.brain.temporal_lobe.observations import work_chat
 
 VEC = [1.0] + [0.0] * 383
 CFG = {"observations": {"entity_resolved_capture": True, "owl_properties": True, "shacl_gate": True}}
@@ -43,17 +44,23 @@ def repo(tmp_path):
 
 
 class LLM:
-    """Replies with the given claims, and with `check` to the second look."""
+    """Replies with the given claims, and to the second look with the letter that kind `check` has in that prompt.
+    `flip` is the number of the question that gets kind "F" instead."""
 
-    def __init__(self, *facts, check="A"):
-        self.facts, self.check, self.prompts = list(facts), check, []
+    def __init__(self, *facts, check="A", flip=None):
+        self.facts, self.check, self.flip, self.prompts = list(facts), check, flip, []
 
     def chat(self, messages, **kwargs):
         self.prompts.append(messages[-1]["content"])
-        if len(self.prompts) > 1:
-            return self.check if self.check is None or len(self.check) > 1 else json.dumps(
-                {str(n): self.check for n in range(1, 5)})
-        return json.dumps(self.facts)
+        if "pick the ONE letter" not in self.prompts[-1]:
+            return json.dumps([f for f in self.facts if f["quote"].lower() in self.prompts[-1].lower()])
+        asked = sum("pick the ONE letter" in p for p in self.prompts)
+        kind = "F" if asked == self.flip else self.check
+        if kind not in work_chat.CHECK_KINDS:
+            return kind
+        wording = work_chat.CHECK_KINDS[kind][1]
+        line = next(x for x in self.prompts[-1].splitlines() if x[1:] == f": {wording}")
+        return json.dumps({"1": line[0]})
 
 
 async def _turn(gw, mid, text, *, folder=None, session="s1", speaker=None, day=1):
@@ -82,7 +89,7 @@ def _fact(quote, subject="user", predicate="prefers", obj="results in percent", 
 
 
 async def _run(db, mid, text, *facts, **kw):
-    llm = LLM(*facts, check=kw.pop("check", "A"))
+    llm = LLM(*facts, check=kw.pop("check", "A"), flip=kw.pop("flip", None))
     n = await er.extract_entity_resolved_observations(db, llm, message_id=mid, speaker=kw.pop("speaker", ""),
                                                       speaker_id="", text=text, config=CFG, **kw)
     return n, llm
@@ -205,6 +212,21 @@ def nlp():
     ("lasting", "run the smoke test again", "run the smoke test again", "one_off"),
     ("lasting", "ok, please push it", "push it", "one_off"),
     ("lasting", "can you fix the tracker", "fix the tracker", "one_off"),
+    ("lasting", "do the second one, use smaller models", "use smaller models", "one_off"),
+    ("lasting", "write it up, and it also needs a cache", "it also needs a cache", "lasting"),
+    ("lasting", "small, quiet fan", "small, quiet fan", "lasting"),
+    ("lasting", "why was the pump always failing", "why was the pump always failing", "unsure"),
+    ("lasting", "I'm off, keep the pump running", "keep the pump running", "one_off"),
+    ("lasting", "open a ticket for each of these faults", "open a ticket for each of these faults", "one_off"),
+    ("lasting", "(look at the old drawings again)", "(look at the old drawings again)", "one_off"),
+    ("lasting", "our goal is a quiet pump so is this test helping?", "our goal is a quiet pump", "lasting"),
+    ("lasting", "our goal is a quiet pump so is this test helping?", "is this test helping?", "unsure"),
+    ("lasting", "should the pump be quiet and small so it fits?", "the pump be quiet and small", "unsure"),
+    ("lasting", "rule 3 - build it in passes", "build it in passes", "lasting"),
+    ("lasting", "you review the drawings", "you review the drawings", "one_off"),
+    ("lasting", "you should always ask before deleting", "you should always ask before deleting", "lasting"),
+    ("lasting", "friendly, round handle", "friendly, round handle", "lasting"),
+    ("lasting", "yes, draw it, and it will need to have two doors", "need to have two doors", "lasting"),
     ("lasting", "run the tests after every change", "run the tests after every change", "lasting"),
     ("lasting", "from now on show me percentages", "show me percentages", "lasting"),
     ("lasting", "are we using Oxigraph?", "we using Oxigraph", "unsure"),
@@ -213,6 +235,21 @@ def nlp():
 ])
 def test_a_rule_may_only_lower_the_models_judgement(nlp, proposed, text, quote, expected):
     assert dur.decide(proposed, text=text, quote=quote, nlp=nlp) == expected
+
+
+@pytest.mark.parametrize("claim,quote,expected", [
+    ("results given in percentages", "can you give them in persentages", True),
+    ("graph database: Oxigraph", "we store everything in Oxigraph", True),
+    ("focused on product visualisation and camera moves", "acme/render-skills", False),
+])
+def test_a_claim_must_be_in_its_own_quote(claim, quote, expected):
+    assert dur.supported(claim, quote) is expected
+
+
+def test_a_quotation_inside_a_quotation_is_still_quoted():
+    text = 'write it up: "this is the "pump first, valve later" order the report describes" because we ship in May'
+    said = dur.own_words(text)
+    assert "pump first" not in said and "report" not in said and "we ship in May" in said
 
 
 async def test_one_off_claims_are_kept_but_not_recalled(db, gw, repo):
@@ -232,7 +269,7 @@ async def test_a_lasting_claim_needs_the_second_look_to_agree(db, gw, repo, chec
     text = "I prefer percent"
     await _turn(gw, "m1", text, folder=repo)
     n, llm = await _run(db, "m1", text, _fact(text), check=check)
-    assert n == 1 and len(llm.prompts) == 2
+    assert n == 1 and len(llm.prompts) == (4 if kept else 2)
     assert bool(await _lasting(gw, sess.USER_CONCEPT_ID)) is kept
 
 
@@ -302,3 +339,33 @@ async def test_a_claim_from_pasted_text_is_rejected(db, gw, repo):
     await _turn(gw, "m1", text, folder=repo)
     n, _ = await _run(db, "m1", text, _fact("I prefer results in percent"))
     assert n == 0
+
+
+async def test_the_second_look_must_agree_in_every_order(db, gw, repo):
+    text = "The pump controller stores its schedule in Redis."
+    for turn, flip in enumerate((None, 1, 2, 3), 1):
+        await _turn(gw, f"m{turn}", text, folder=str(repo), session=f"s{turn}")
+        _, llm = await _run(db, f"m{turn}", text, _fact(text, "project", "has_attribute", "schedule store: Redis"), flip=flip)
+        assert len(llm.prompts) == 1 + (flip or 3)          # the first "no" ends the questions
+
+
+async def test_a_long_message_is_read_in_pieces(db, gw, repo):
+    filler = "The weather was nice and we walked around the lake for a while before lunch. " * 8
+    last = "We keep the pump schedule in Redis."
+    await _turn(gw, "m1", filler + last, folder=str(repo))
+    n, llm = await _run(db, "m1", filler + last, _fact(last, "project", "has_attribute", "schedule store: Redis"))
+    read = [p for p in llm.prompts if "pick the ONE letter" not in p]
+    assert n == 1 and len(read) == len(work_chat.pieces(filler + last)) > 1
+
+
+@pytest.mark.parametrize("predicate,obj,expected", [
+    ("negated", "drawings: in the shared folder", ("has_attribute", "negated")),
+    ("negated", "drawings: not in the shared folder", ("has_attribute", "asserted")),
+    ("planned", "drawings in the shared folder", ("plans", "planned")),
+])
+async def test_a_polarity_written_as_the_predicate_is_put_back(db, gw, repo, predicate, obj, expected):
+    text = "I don't want the drawings in the shared folder."
+    await _turn(gw, "m1", text, folder=str(repo))
+    await _run(db, "m1", text, _fact(text, "project", predicate, obj))
+    row = dict((await gw.run("observations.for_message", mid="m1"))[0])
+    assert (row["predicate"], row["polarity"]) == expected

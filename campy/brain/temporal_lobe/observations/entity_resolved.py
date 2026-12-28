@@ -803,23 +803,29 @@ async def extract_entity_resolved_observations(
     return writes.created
 
 
+_NEGATIVE_RE = re.compile(r"\b(?:no|not|never|none|without)\b|n't\b", re.IGNORECASE)
+
+
 async def _second_look(llm: Any, said: str, drafts: list[obs.ObservationDraft], stats: Any) -> None:
     """B587: a claim stays lasting when a rule sees a standing cue in its sentence, or when a separate closed question
-    about it agrees. One call for the turn's lasting claims, none when there are none; a failed call means `unsure`."""
-    doubtful = [d for d in drafts if d.durability == "lasting" and not dur.stated_as_standing(said, d.evidence_text)]
-    if not doubtful:
-        return
-    prompt = work_chat.build_check_prompt(said, [(d.evidence_text, d.text_raw or d.object_text) for d in doubtful])
-    if stats is not None and hasattr(stats, "llm_calls"):
-        stats.llm_calls += 1
-    try:
-        raw = await asyncio.to_thread(_call_llm_with_options, llm, [{"role": "user", "content": prompt}])
-    except Exception:
-        _logger.warning("[EntityResolved] second look failed", exc_info=True)
-        raw = None
-    for d, agrees in zip(doubtful, work_chat.parse_check(raw, len(doubtful))):
-        if not agrees:
-            d.durability = "unsure"
+    about it gets a lasting answer in every order of the answers. No call when a turn has no lasting claim, and a
+    claim's first "no" ends its questions; a failed call is a no."""
+    for d in drafts:
+        if d.durability != "lasting" or dur.stated_as_standing(said, d.evidence_text):
+            continue
+        sentence = dur.sentence_of(said, d.evidence_text)
+        for order in work_chat.CHECK_ORDERS:
+            prompt = work_chat.build_check_prompt(sentence, d.evidence_text, d.text_raw or d.object_text, order)
+            if stats is not None and hasattr(stats, "llm_calls"):
+                stats.llm_calls += 1
+            try:
+                raw = await asyncio.to_thread(_call_llm_with_options, llm, [{"role": "user", "content": prompt}])
+            except Exception:
+                _logger.warning("[EntityResolved] second look failed", exc_info=True)
+                raw = None
+            if not work_chat.says_lasting(raw, order):
+                d.durability = "unsure"
+                break
 
 
 async def _record(db: Any, gw: Any, draft: obs.ObservationDraft, config: dict, writes: obs.WriteStats) -> None:
@@ -875,6 +881,12 @@ async def _proposal_to_draft(
     if not (subj_raw and pred_raw and obj_text and quote_raw):
         return None
 
+    if project is not None and pred_raw in obs.POLARITIES:
+        # the small model sometimes writes the polarity in the predicate's place; both are closed lists, so it can be
+        # told apart and put back
+        if pred_raw != "negated" or not _NEGATIVE_RE.search(obj_text):
+            polarity = pred_raw
+        pred_raw = "plans" if pred_raw == "planned" else "has_attribute"
     if pred_raw not in obs.PREDICATES:
         mapped = predicate_by_lemma().get(predicate_lemma_key(pred_raw))
         if not mapped:
@@ -896,6 +908,8 @@ async def _proposal_to_draft(
     if len(matched_quote) > obs.MAX_EVIDENCE_CHARS or len(obj_text) > obs.MAX_OBJECT_CHARS:
         return None
     if is_stopword_only(obj_text) or obj_text.startswith(("{", "[")):
+        return None
+    if project is not None and not dur.supported(obj_text, matched_quote):
         return None
 
     subject_id, is_first_person = (

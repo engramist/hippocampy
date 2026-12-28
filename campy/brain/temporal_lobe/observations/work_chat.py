@@ -9,7 +9,6 @@ the model's judgement. Used only when the turn's session works on exactly one pr
 
 from __future__ import annotations
 
-import json
 import re
 
 from campy.brain.temporal_lobe.observations.durability import PASTE_MARK
@@ -97,29 +96,29 @@ Never turn a question into a claim. Never guess what the user probably thinks. I
 JSON array:"""
 
 
-def build_check_prompt(own_text: str, claims: list[tuple[str, str]]) -> str:
-    """The second look: which kind of statement each (quote, claim) is, from a closed list."""
-    kinds = "\n".join(f"{k}: {text}" for k, (_, text) in CHECK_KINDS.items())
-    listed = "\n".join(f"{n}. claim: {_line(claim)} | words: {_line(quote)}" for n, (quote, claim) in enumerate(claims, 1))
+# The second look asks the same closed question with the answers listed in three orders. A small model leans on the
+# position of an answer when it is not sure, so a claim it is sure of gets a lasting kind in every order.
+CHECK_ORDERS = ("ABCDEFGHI", "IHGFEDCBA", "EAFBGCHDI")
+
+
+def build_check_prompt(sentence: str, quote: str, claim: str, order: str) -> str:
+    """Which kind of statement one claim is, from a closed list shown in `order` and lettered afresh. It sees only the
+    sentence the claim was taken from: a question elsewhere in the message made plain statements look like questions."""
+    kinds = "\n".join(f"{letter}: {CHECK_KINDS[kind][1]}" for letter, kind in zip(CHECK_ORDERS[0], order))
     return f"""A user typed this message to an AI assistant while working on a project:
-\"\"\"{_line(own_text)}\"\"\"
+\"\"\"{_line(sentence)}\"\"\"
 
-These claims were taken from it:
-{listed}
+This claim was taken from it:
+1. claim: {_line(claim)} | words: {_line(quote)}
 
-For each claim, pick the ONE letter that fits best:
+For the claim, pick the ONE letter that fits best:
 {kinds}
 
-Reply with only a JSON object from claim number to letter, for example {{"1": "E", "2": "A"}}.
+Reply with only a JSON object from claim number to letter, for example {{"1": "E"}}.
 JSON:"""
 
 
-def parse_check(raw: str | None, count: int) -> list[bool]:
-    """Per claim: did the second look call it lasting? Anything unreadable is a no."""
-    m = re.search(r"\{.*?\}", raw or "", re.DOTALL)
-    try:
-        got = json.loads(m.group(0)) if m else {}
-    except ValueError:
-        got = {}
-    letters = [str(got.get(str(n)) or "").strip()[:1].upper() for n in range(1, count + 1)]
-    return [CHECK_KINDS.get(letter, (False, ""))[0] for letter in letters]
+def says_lasting(raw: str | None, order: str) -> bool:
+    """Did this answer pick a lasting kind? Anything unreadable is a no."""
+    m = re.search(r"\"1\"\s*:\s*\"([A-I])\"", raw or "")
+    return bool(m) and CHECK_KINDS[order[CHECK_ORDERS[0].index(m.group(1))]][0]
