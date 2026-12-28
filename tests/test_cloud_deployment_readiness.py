@@ -91,6 +91,7 @@ def test_every_documented_override_applies():
         "CAMPY_TRIM_ASSISTANT_TURNS": "1",
         "CAMPY_GRAPH_VOTE": "1",
         "CAMPY_PASS2_BRIDGE_EXPANSION": "1",
+        "CAMPY_GRAPH_COMPUTE": "1",
         "CAMPY_TIER1_PROVISIONAL": "1",
         "CAMPY_CERTIFIED_LOCK": "0",
         "CAMPY_TURN_RERANK": "1",
