@@ -130,27 +130,27 @@ Most agent memory stacks treat storage like external DRAM in a von Neumann compu
 
 HippoCampy's architectural north star is **baking memory into the logic itself** (collocated memory and computation, asynchronous event-driven execution, and zero idle power):
 
-| Dimension | Von Neumann Prompt-Bus Memory (Flat RAG) | Neuromorphic Graph-as-Logic (HippoCampy Target) |
+| Dimension | Von Neumann Prompt-Bus Memory (Flat RAG) | Collocated / Event-Driven Graph-as-Logic (HippoCampy) |
 |---|---|---|
-| **Organization** | Separated storage & LLM logic (filing cabinet) | **Collocated logic & memory:** Oxigraph computes supersession, counts, certified locks, valence blocks, and handoff leases directly |
-| **Timing** | Synchronous prompt injection on every turn | **Asynchronous & event-driven:** Layer Cake hooks, `wake-needed` markers, and pre-capture quiet gating (`B587`) |
-| **Energy / Token Profile** | Continuous token drain on every turn | **Zero idle power:** zero LLM calls on empty polls (`launchd` watcher) and bare/one-off chatter |
-| **Compute Routing** | Hard-coded single model or binary switch | **Continuous System 1 ↔ System 2 spectrum:** graph state (freshness, confidence, certified conflicts, `check_answerable`) dials compute from 0-token SPARQL → small local model (`e4b`/`8b`/`26b`) → frontier / multi-agent Handoff Bus escalation |
-| **Closed-Loop Learning** | Repeats failed hypotheses once out of context | **Scientific Ledger & Pre-Execution Filter:** `Plan`, `Lesson`, `DEPRECATED_BY`, and negative valence block doomed plans before burning compute, compounding across quests |
+| **Organization** | Separated storage & LLM logic (filing cabinet) | **`[Shipped]`** Oxigraph computes supersession (`DEPRECATED_BY`), certified locks, valence blocks, and handoff leases directly; **`[Target]`** SPARQL aggregation (`COUNT`/sum) and temporal ordering/date deltas for `multi-session` & `temporal-reasoning` |
+| **Timing** | Synchronous prompt injection on every turn | **`[Shipped]`** Layer Cake hooks, `wake-needed` markers, and pre-capture filler filter; **`[Target]`** `B587` real-chat quiet gating on ~80% one-off commands |
+| **Energy / Token Profile** | Continuous token drain on every turn | **`[Shipped]`** Zero LLM calls on empty polls (`launchd` A2A watcher) and bare filler chatter |
+| **Compute Routing** | Hard-coded single model or binary switch | **`[Shipped]`** `escalate_on_abstention`, 3-state `check_answerable`, and `ND-17` 2B checker (flagged); **`[Target]`** continuous System 1 ↔ System 2 dial driven by graph freshness, conflict, and confidence |
+| **Closed-Loop Learning** | Repeats failed hypotheses once out of context | **`[Shipped]`** `Plan`, `Lesson`, `DEPRECATED_BY`, and ARC hypothesis confirm/contradict; **`[Target]`** generalized pre-execution hypothesis filter across all quests |
 
-This also defines the combined research hypothesis linking all three pillars of the project: *can a team of small local models (including an Ollama Handoff Bus worker), sharing one graph-as-logic memory and handing work to each other, approach a frontier model without paid-credit dependence?*
-
-### Three-Pillar Vision & System 1 Gating Principle (Binding Direction)
+### Three-Pillar Vision, Falsifiable Gates & System 1 Gating Principle (Binding Direction)
 
 Every agent working in this repository should treat the following three pillars as **jointly essential** — do not collapse HippoCampy into "just capture", "just RAG", or "just a handoff board":
 
 1. **Human-Style Biomimetic Memory:** Structured, rule-verified capture (Gated Consolidation Loop) plus knowing when to stay quiet on noisy raw streams (`B587`).
 2. **Memory Baked Into Logic (Graph as Control Plane):** Moving from 2.5D filing-cabinet retrieval to collocated logic & memory in Oxigraph — structural supersession, deterministic SPARQL computation, certified locks, valence reflexes, and a continuous System 1 ↔ System 2 compute spectrum.
-3. **Coordinated Multi-Agent Execution Over Shared Graph:** Using the Handoff Bus (including local Ollama workers) so specialized local models share one auditable graph state and compound across runs rather than starting from zero.
+   - **Pre-registered Pillar 2 Gate (informed by `n=400` LME-S category breakdown):** On `d914544f` (`n=400`), 100% of pure graph lift (`+5` net, `H1`) came from `single-session-preference` (`+12.5 pts`), `knowledge-update` (`+3.2 pts`), `single-session-user` (`+1.9 pts`), and `abstention` (`+7.1 pts`), while **`multi-session` (`n=113`, `59.3%`) and `temporal-reasoning` (`n=113`, `68.1%`) were dead flat (`0.0 pts` across `56.5%` of the benchmark)**. Gate: computing multi-session counts/lists and temporal ordering/date deltas inside Oxigraph SPARQL (with dedicated bonus slots so graph evidence never evicts Pass-1 turns) must beat `Arm C` (`144/226 = 63.7%` combined on `multi-session` + `temporal-reasoning`) by **`>= +5.0 pts` (McNemar `p < 0.05`)** with zero regression on updates, preferences, or abstention.
+3. **Coordinated Multi-Agent Execution Over Shared Graph:** Using the Handoff Bus (including a local Ollama worker) so specialized local models share one auditable graph state and compound across runs rather than starting from zero.
+   - **Pre-registered Pillar 3 Gate:** After adding an Ollama worker adapter to `HandoffDispatcher`, run a controlled 3-arm evaluation on the same held-out benchmark split (`single local small model alone` vs. `single local small model + Campy graph` vs. `local small-model team via Handoff Bus over shared Oxigraph`, with a frontier model as reference). Gate: the coordinated local team must beat the single local model + Campy by **`>= +3.0 pts` (McNemar `p < 0.05`)** with zero paid API calls.
 
 **Empirical System 1 Gating Rule (Closed-Set Probability Gating):**
 - Do **not** rely on zero-shot tiny encoder classifiers to replace System 2 on subtle conversational or governance judgments — they tend to saturate or collapse onto a single class.
-- Use **closed-set probability gating** (a small calibrated generative/decision model emitting bounded probabilities over an external schema with zero free text, calibrated at strict zero-loss on a held-out split — as demonstrated in Campy's `ND-17` 2B checker at `0.79` AUC / `+4.3 pts` end-to-end LoCoMo lift and `+17.1 pts` abstention lift) **in front of raw, unfiltered streams** (like developer chat where ~80% of messages are one-off commands) and **between System 1 and System 2**, escalating only the uncertain middle band to heavier reasoning while deterministic graph rules make the final commit.
+- Use **closed-set probability gating** (a small calibrated generative/decision model emitting bounded probabilities over an external schema with zero free text, calibrated at strict zero-loss on a held-out split) **in front of raw, unfiltered streams** (such as developer chat where ~80% of messages are one-off commands) and **between System 1 and System 2**, escalating only the uncertain middle band to heavier reasoning while deterministic graph rules make the final commit. *(Analogical evidence in this repo: Campy's `ND-17` 2B checker measured `P(answer-correct)` for answer-quality routing at `0.79` AUC, yielding `+4.3 pts` end-to-end LoCoMo lift and `+17.1 pts` abstention lift; applying the same closed-set probability principle to stream durability filtering in `B587` is an informed transfer that still requires its own held-out gate.)*
 
 ## Repository Scope After ARC_AGI Extraction
 
