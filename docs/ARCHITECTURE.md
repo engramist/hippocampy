@@ -841,6 +841,7 @@ When Step 4 classifies a Concept at >90% confidence as a specific artifact type,
 
 # Observations (B472 Phase 3a)
 (Observation)-[OBSERVATION_ABOUT]->(Concept)
+(MainQuest)-[ABOUT_PROJECT]->(Concept)
 (Observation)-[EVIDENCED_BY]->(Message)
 
 # Dataset provenance and linkage (B249)
@@ -3027,7 +3028,8 @@ the same way `vmmap`-based diagnosis did here.
 This section summarizes the capture, retrieval, answering, and inspection upgrades shipped to `main` between late November and December 2026 (all default-ON as of `main` @ `0e9bbaeb`). All persistent state remains exclusively in Oxigraph (`vectors.db` remains a non-authoritative retrieval index; zero shadow stores).
 
 ### 1. Capture & Taxonomy (`temporal_lobe` / `hippocampus`)
-- **3-Turn Entity-Resolved Capture (`campy/brain/temporal_lobe/observations/entity_resolved.py`):** Extracts source-grounded `Observation` triples (`HAS_SUBJECT`, `HAS_OBJECT`, `EVIDENCED_BY`, `DEPRECATED_BY`) using a 3-turn sliding conversation window plus the store's closed Concept/speaker lexicon, resolving cross-turn coreference before writing to Oxigraph.
+- **3-Turn Entity-Resolved Capture (`campy/brain/temporal_lobe/observations/entity_resolved.py`):** Extracts source-grounded `Observation` triples (`HAS_SUBJECT`, `HAS_OBJECT`, `EVIDENCED_BY`, `DEPRECATED_BY`) using a 3-turn sliding conversation window plus the store's closed Concept/speaker lexicon, resolving cross-turn coreference before writing to Oxigraph. Off by default.
+- **Work-Chat Capture (B587, `observations/work_chat.py`, `durability.py`, `session_subjects.py`; same flag, off by default):** When a turn's session works on exactly one project folder, claims are read with a form that offers two subjects by role: the user (`person:user`) and the project, a Concept reached by `MainQuest -[ABOUT_PROJECT]-> Concept` (worktrees and subfolders fold into one project). Pasted and quoted text is masked first. Every claim is stored, and `Observation.durability` tags it `lasting`, `one_off` or `unsure`. The model proposes the tag and rules can only lower it: a request, a question or an instruction is never lasting unless its sentence states a standing rule. Any other lasting claim must also get a lasting answer to a closed question asked in three answer orders. `one_off` facts are skipped by bundle assembly and by the current-fact queries; `observations.lasting_facts_about` reads the lasting ones for a subject.
 - **Evergreen SKOS Taxonomy (`campy/brain/hippocampus/evergreen_taxonomy.py`):** Deterministic CPU-only consolidation sweep linking `Concept` nodes via WordNet hypernym closure (`INSTANCE_OF`, `BROADER`) and morphological `HAS_ALT_LABEL` variants without GPU/LLM calls.
 - **Deterministic Pre-Capture Filler Filter (`[observations] pre_capture_filter = True`, env `CAMPY_PRE_CAPTURE_FILTER`, PR #571):** Skips bare acknowledgments and generic impersonal task/lookup prompts in `< 0.01 ms/turn` before invoking the capture LLM (`8.9%` fewer capture calls on LongMemEval-S with `0/44` evidence turns lost).
 

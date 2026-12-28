@@ -274,6 +274,8 @@ _DEFAULT_CONFIG = {
         # Entity-resolved typed capture (default OFF; env CAMPY_ENTITY_RESOLVED_CAPTURE=1; in no profile
         # until gated): 3-turn coreference window, closed entity list, P8 person-anchored subject
         # grounding, image-caption stripping, and grounded object Concept + SKOS kind admission.
+        # B587: a session that works on one project folder is read with the work-chat form instead: subjects are the
+        # user or the project, and each fact is tagged lasting / one_off / unsure (one_off is not recalled).
         "entity_resolved_capture": False,
     },
     "compression": {
