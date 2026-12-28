@@ -8,6 +8,7 @@ import platform
 import subprocess
 import sys
 import tomllib
+from datetime import datetime, timedelta, timezone
 from importlib import resources
 from pathlib import Path
 
@@ -40,6 +41,7 @@ class DoctorChecker:
         self._check_daemon()
         self._check_activity_log()
         self._check_fail_open_state()
+        self._check_session_capture()
         self._check_launchd()
         self._check_mcp_clients()
         self._check_plugin_status()
@@ -172,6 +174,34 @@ class DoctorChecker:
                     path.touch(mode=0o600)
         except Exception as exc:
             self.checks.append(("Activity Log", False, f"Error: {exc}"))
+
+    def _check_session_capture(self) -> None:
+        """B586: capture can be on in the config while nothing scans. That went
+        unnoticed for four months, so compare the setting with the last scan."""
+        try:
+            from campy.brain.brainstem.config import load_config
+            from campy.brain.sensory_cortex.capture import CaptureJournal
+
+            capture = load_config().get("capture") or {}
+            sources = [s for s in ("codex", "claude_code", "vscode")
+                       if (capture.get(s) or {}).get("enabled", True)]
+            if not capture.get("enabled", False) or not sources:
+                self.checks.append(("Session Capture", True, "off in config"))
+                return
+            journal = CaptureJournal(capture.get("journal_dir") or None)
+            now = datetime.now(timezone.utc)
+            stale = [s for s in sources
+                     if (last := journal.last_scan(s)) is None or now - last > timedelta(hours=1)]
+            if stale:
+                self.checks.append((
+                    "Session Capture", False,
+                    f"on in config, but no scan in the last hour: {', '.join(stale)}. "
+                    "Is the daemon running and up to date?",
+                ))
+            else:
+                self.checks.append(("Session Capture", True, f"scanning {', '.join(sources)}"))
+        except Exception as exc:
+            self.checks.append(("Session Capture", False, f"Error: {exc}"))
 
     def _check_fail_open_state(self) -> None:
         """B318: surface how many consecutive implicit calls (recall, hooks,

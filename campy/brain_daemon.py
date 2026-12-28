@@ -141,6 +141,13 @@ from campy.brain.brainstem.handoff_dispatcher import (
     handle_admin_call as handle_handoff_admin_call,
 )
 from campy.brain.hippocampus.graph.oxigraph_client import OxigraphClient
+from campy.brain.sensory_cortex.capture import (
+    CaptureEvent,
+    CaptureJournal,
+    ClaudeCodeSessionConnector,
+    CodexSessionConnector,
+    VSCodeChatSessionConnector,
+)
 from campy.brain.hippocampus.graph import embeddings as emb
 from campy.brain.hippocampus.graph.router import WorkspaceRouter
 from campy.brain.hippocampus.schema import init_schema
@@ -189,6 +196,12 @@ _WANTS_PRINCIPAL = {
 # B315 Task 5 — forbidden-key guard. Re-exported from campy.brain.auth (the
 # canonical set) under the name the card's pseudocode uses at the call site.
 _FORBIDDEN_PARAM_KEYS = FORBIDDEN_PARAM_KEYS
+
+_CAPTURE_CONNECTORS = {
+    "codex": CodexSessionConnector,
+    "claude_code": ClaudeCodeSessionConnector,
+    "vscode": VSCodeChatSessionConnector,
+}
 
 
 class ForbiddenParamError(Exception):
@@ -877,6 +890,26 @@ class BrainDaemon:
             lambda t: _restart_on_failure(t, self._start_web_server, web_port)
         )
 
+        # B586: durable passive capture. Tails the transcripts of clients that
+        # do not reliably call notify_turn. B365 dropped this by accident; the
+        # test that guards it goes through start(). One journal for all
+        # sources: each instance rewrites the whole state file.
+        capture_cfg = self.config.get("capture") or {}
+        if capture_cfg.get("enabled", False):
+            journal = CaptureJournal(capture_cfg.get("journal_dir") or None)
+            for source_name, connector_cls in _CAPTURE_CONNECTORS.items():
+                if not (capture_cfg.get(source_name) or {}).get("enabled", True):
+                    continue
+                capture_task = asyncio.create_task(
+                    self._background_capture(source_name, connector_cls, journal),
+                    name=f"{source_name}_capture",
+                )
+                capture_task.add_done_callback(
+                    lambda t, s=source_name, c=connector_cls: _restart_on_failure(
+                        t, self._background_capture, s, c, journal
+                    )
+                )
+
         # Start IPC server
         await self._run_ipc_server()
 
@@ -1286,6 +1319,42 @@ class BrainDaemon:
 
             # Associative Hooks: recompile trigger manifest
             await self._compile_trigger_manifest()
+
+    async def _background_capture(self, source_name: str, connector_cls, journal: CaptureJournal):
+        """Tail one client's transcripts into notify_turn, from now on (B586)."""
+        source_cfg = (self.config.get("capture") or {}).get(source_name) or {}
+        interval = float(source_cfg.get("scan_interval_seconds", 10))
+        connector = connector_cls(
+            sessions_root=source_cfg.get("sessions_root") or None,
+            journal=journal,
+            max_events_per_scan=int(source_cfg.get("max_events_per_scan", 50)),
+            live_only=True,
+        )
+        principal = await self._principal_resolver.resolve(
+            TransportContext(transport="session-capture", peer_credential=None)
+        )
+
+        async def ingest(event: CaptureEvent) -> None:
+            params = {
+                **event.notify_params(),
+                "source_app": event.source_app,
+                "source_session_id": event.source_session_id,
+                "occurred_at": event.timestamp,
+                "agent_source": event.source_app,
+            }
+            await route_tool_call("notify_turn", params, self.db, self.config, principal)
+
+        while True:
+            try:
+                summary = await connector.scan_once(ingest=ingest)
+                if summary["ingested"]:
+                    emit_activity("capture", config=self.config, lane="write", status="ok",
+                                  details={"source": source_name, **summary})
+            except Exception as e:  # noqa: BLE001 - one bad scan must not stop capture
+                emit_activity("capture", config=self.config, lane="write", status="error",
+                              details={"source": source_name, "error": str(e)[:160]})
+                _logger.exception("[Capture:%s] scan failed", source_name)
+            await asyncio.sleep(interval)
 
     async def _periodic_checkpoint(self, interval_seconds: int):
         """
