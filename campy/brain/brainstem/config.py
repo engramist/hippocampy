@@ -72,6 +72,10 @@ _DEFAULT_CONFIG = {
         # retrieved turns (default OFF until gated on held-out LongMemEval-S; env
         # CAMPY_PASS2_BRIDGE_EXPANSION=1).
         "pass2_bridge_expansion": False,
+        # Pillar 2 Graph-as-Logic: subject-anchored SPARQL COUNT + chronological timeline
+        # section in ContextBundle (default OFF until gated on multi-session + temporal-reasoning
+        # >= +5.0 pts, p < 0.05; env CAMPY_GRAPH_COMPUTE=1).
+        "graph_compute": False,
         # #612 (B584): isolated Tier-1 zero-LLM provisional named graph on ingest
         # (default ON after 25/25 100% recency / 0.99ms write / 0-leak gate; env
         # CAMPY_TIER1_PROVISIONAL=0 turns it off).
@@ -482,6 +486,7 @@ ENV_OVERRIDES: dict[str, tuple[str, str, object]] = {
     # Subject-anchored `prefers` Observation vote on recommendation/suggestion queries.
     "CAMPY_PREFERENCE_GRAPH_VOTE": ("retrieval", "preference_graph_vote", _parse_bool),
     "CAMPY_PASS2_BRIDGE_EXPANSION": ("retrieval", "pass2_bridge_expansion", _parse_bool),
+    "CAMPY_GRAPH_COMPUTE": ("retrieval", "graph_compute", _parse_bool),
     "CAMPY_TIER1_PROVISIONAL": ("retrieval", "tier1_provisional", _parse_bool),
     # Read-only Vector -> RDF Concept resolution in question_analysis (advisory, never mutates graph).
     "CAMPY_VECTOR_CONCEPT_RESOLUTION": ("retrieval", "vector_concept_resolution", _parse_bool),
