@@ -6,7 +6,7 @@ Derives schema coverage directly by importing `campy/brain/hippocampus/schema.py
 (reusing B406 three-source derivation: NODE_TABLES, REL_TABLES, and SCHEMA_MIGRATIONS).
 Generates an exhaustive JSONL graph fixture covering:
 - All 69 node tables (with every declared property populated)
-- All 142 edge types (129 classified + 13 verified unclassified escalated)
+- All 143 edge types (130 classified + 13 verified unclassified escalated)
 - Multiple occurrences per (s,p,o) for all 15 occurrence types
 - Plain triples and quoted annotations for all 30 star types
 - All §3.1 datatypes (STRING[], TIMESTAMP, DOUBLE, FLOAT[384])
@@ -104,7 +104,7 @@ def derive_schema() -> tuple[dict[str, dict[str, str]], dict[str, dict[str, Any]
 
     # Sanity checks against schema.py
     assert len(node_schemas) == 69, f"Expected 69 node tables, got {len(node_schemas)}"
-    assert len(rel_schemas) == 142, f"Expected 142 rel tables, got {len(rel_schemas)}"
+    assert len(rel_schemas) == 143, f"Expected 143 rel tables, got {len(rel_schemas)}"
 
     return node_schemas, rel_schemas
 

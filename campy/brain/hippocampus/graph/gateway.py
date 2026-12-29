@@ -1647,6 +1647,7 @@ class GraphGateway:
         lexical-only hit must match two query content words, as in the
         conversation stage. Archived rows are dropped; superseded rows are dropped
         unless `include_superseded` (B499: they are then returned with `superseded_by`/`superseded_at`).
+        Claims judged `one_off` (B587: a request for this chat only) stay in the graph but are not recalled.
 
         Returns up to `limit` rows, best first, each carrying the claim
         (subject/predicate/object/event/time/polarity/speaker/confidence), the
@@ -1700,6 +1701,7 @@ class GraphGateway:
                 VALUES ?o {{ {" ".join(f"<{u}>" for u in ranked)} }}
                 ?o a {ns}Observation> ; {" ; ".join(f"{ns}{c}> ?{c}" for c in req)} .
                 {" ".join(f"OPTIONAL {{ ?o {ns}{c}> ?{c} }}" for c in opt)}
+                FILTER NOT EXISTS {{ ?o {ns}durability> "one_off" }}
             }}""")
         need = min(2, len(terms) or 1)
         concept_set, fts_set = set(concept_hits), set(fts_hits)

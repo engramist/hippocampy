@@ -61,6 +61,7 @@ _READ_COLUMNS: tuple[tuple[str, bool], ...] = (
     ("certified_by", False),
     ("certified_at", False),
     ("conflict_status", False),
+    ("durability", False),
     ("authority", False),
     ("content_hash", False),
     ("created_at", True),
@@ -276,6 +277,46 @@ OBSERVATION_QUERIES: tuple[NamedQuery, ...] = (
               BIND(IRI(CONCAT("{_NODE_BASE}", ENCODE_FOR_URI(STR(?observation_id)))) AS ?o)
             }}
             """,
+    ),
+    NamedQuery(
+        name="observations.set_durability",
+        cypher="""
+        MATCH (o:Observation {observation_id: $oid})
+        WHERE o.durability IS NULL OR ($durability = 'lasting' AND o.durability <> 'lasting')
+        SET o.durability = $durability
+        """,
+        params=("oid", "durability"),
+        mutating=True,
+        description=("B587: record whether a claim is lasting | one_off | unsure. The first judgement stands, except "
+                     "that a restatement judged lasting raises it; it is never lowered"),
+        sparql="""
+            DELETE { ?o campy:durability ?old }
+            INSERT { ?o campy:durability ?durability }
+            WHERE {
+              ?o a campy:Observation ; campy:observation_id ?oid .
+              OPTIONAL { ?o campy:durability ?old }
+              FILTER(!BOUND(?old) || (STR(?durability) = "lasting" && STR(?old) != "lasting"))
+            }
+            """,
+    ),
+    NamedQuery(
+        name="observations.lasting_facts_about",
+        cypher=f"""
+        MATCH (o:Observation)-[:HAS_SUBJECT]->(c:Concept {{concept_id: $sid}})
+        WHERE o.archived = false AND o.superseded_by IS NULL AND o.durability = 'lasting'
+        RETURN {_CYPHER_RETURN}
+        ORDER BY o.observed_at DESC
+        LIMIT $limit
+        """,
+        params=("sid", "limit"),
+        mutating=False,
+        description="B587: what is worth knowing about a person or project: its live lasting facts, newest first",
+        sparql=_read_sparql(
+            "?o campy:HAS_SUBJECT ?c . ?c a campy:Concept ; campy:concept_id ?sid . "
+            "FILTER NOT EXISTS { ?o campy:DEPRECATED_BY ?newer }",
+            "ORDER BY DESC(?observed_at) ?observation_id",
+            lead='campy:archived false ; campy:durability "lasting" ;',
+        ),
     ),
     NamedQuery(
         name="observations.link_evidenced_by",

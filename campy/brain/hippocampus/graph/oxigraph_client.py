@@ -354,6 +354,8 @@ EDGE_REIFICATION: dict[str, EdgeReification] = {
     # (observations.link_about_concept). The subject/object role is on the
     # node (subject_id/object_id), not on the edge.
     "OBSERVATION_ABOUT": "plain",
+    # B587: MainQuest -> its project Concept; property-free (session_subjects.link_project).
+    "ABOUT_PROJECT": "plain",
     # B522: subject / object role of an Observation's Concept; property-free, MERGE writers
     # (observations.link_subject / link_object).
     "HAS_SUBJECT": "plain",

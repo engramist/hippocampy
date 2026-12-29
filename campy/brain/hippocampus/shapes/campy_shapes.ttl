@@ -172,6 +172,11 @@ campy:ObservationShape a sh:NodeShape ;
         sh:path campy:group_subject ; sh:name "group_subject" ;
         sh:maxCount 1 ; sh:datatype xsd:boolean ;
     ] ;
+    # B587: whether the claim is worth recalling in a later chat; absent when nobody judged it.
+    sh:property [
+        sh:path campy:durability ; sh:name "durability" ;
+        sh:maxCount 1 ; sh:in ( "lasting" "one_off" "unsure" ) ;
+    ] ;
     # B509: an attribute Observation states a value of at most one attribute property.
     sh:property [
         sh:path campy:HAS_PROPERTY ; sh:name "HAS_PROPERTY" ;

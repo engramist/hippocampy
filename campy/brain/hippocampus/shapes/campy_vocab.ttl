@@ -118,6 +118,14 @@ campy:group_subject a owl:DatatypeProperty, owl:FunctionalProperty ;
     rdfs:domain campy:Observation ; rdfs:range xsd:boolean ;
     rdfs:comment "True when the subject is the speaker as one of a group (\"we\"), not the speaker alone." .
 
+campy:durability a owl:DatatypeProperty, owl:FunctionalProperty ;
+    rdfs:domain campy:Observation ; rdfs:range xsd:string ;
+    rdfs:comment "lasting | one_off | unsure: still useful in a different chat weeks later? Absent = not judged (B587)." .
+
+campy:ABOUT_PROJECT a owl:ObjectProperty, owl:FunctionalProperty ;
+    rdfs:domain campy:MainQuest ; rdfs:range campy:Concept ;
+    rdfs:comment "The project a MainQuest works on, taken from its recorded folder; at most one (B587)." .
+
 campy:DEPRECATED_BY a owl:ObjectProperty ;
     rdfs:domain campy:Observation ; rdfs:range campy:Observation ;
     rdfs:comment "Older Observation -> the newer one that replaced it (B499/B509)." .
@@ -144,3 +152,8 @@ prop:weight a owl:DatatypeProperty, owl:FunctionalProperty ; skos:prefLabel "wei
 prop:height a owl:DatatypeProperty, owl:FunctionalProperty ; skos:prefLabel "height" .
 prop:salary a owl:DatatypeProperty, owl:FunctionalProperty ; skos:prefLabel "salary" ;
     skos:altLabel "income" , "annual salary" .
+# B587: single-valued facts about a software project.
+prop:graph_database a owl:DatatypeProperty, owl:FunctionalProperty ; skos:prefLabel "graph database" ;
+    skos:altLabel "graph store" , "graph db" .
+prop:license a owl:DatatypeProperty, owl:FunctionalProperty ; skos:prefLabel "license" ;
+    skos:altLabel "licence" , "software license" .

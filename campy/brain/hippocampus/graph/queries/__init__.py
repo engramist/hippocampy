@@ -53,6 +53,7 @@ from campy.brain.hippocampus.graph.queries.turn_mentions import TURN_MENTION_QUE
 from campy.brain.hippocampus.graph.queries.turn_origin import TURN_ORIGIN_QUERIES
 from campy.brain.hippocampus.graph.queries.question_analysis import QUESTION_ANALYSIS_QUERIES
 from campy.brain.hippocampus.graph.queries.query_hits import QUERY_HIT_QUERIES
+from campy.brain.hippocampus.graph.queries.session_subjects import SESSION_SUBJECT_QUERIES
 from campy.brain.hippocampus.graph.queries.subjects import SUBJECT_QUERIES
 from campy.brain.hippocampus.graph.queries.entity_hygiene import ENTITY_HYGIENE_QUERIES
 from campy.brain.hippocampus.graph.queries.provisional import PROVISIONAL_QUERIES
@@ -98,6 +99,7 @@ REGISTRY.register_all(TURN_ORIGIN_QUERIES)
 REGISTRY.register_all(QUESTION_ANALYSIS_QUERIES)
 REGISTRY.register_all(QUERY_HIT_QUERIES)
 REGISTRY.register_all(SUBJECT_QUERIES)
+REGISTRY.register_all(SESSION_SUBJECT_QUERIES)
 REGISTRY.register_all(ENTITY_HYGIENE_QUERIES)
 REGISTRY.register_all(PROVISIONAL_QUERIES)
 
