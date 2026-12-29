@@ -104,6 +104,8 @@ _SECTION_DESCRIPTIONS: dict[str, str] = {
                    "one per line as [fact] person · relation · object (kind) · when · said <date of the turn> · "
                    "\"the words it came from\"; a [computed: ...] line, when present, is the count, list, latest or "
                    "yes/no worked out from those rows",
+    "graph_computed": "computed directly by Oxigraph SPARQL for the asked subject: distinct live item count and "
+                      "chronologically ordered (earliest to latest) dated facts, each linked to its source turn",
     "assistant_said": "what the assistant (you) said earlier on this, oldest first — your own past words, quoted to answer a question about them; they are not facts the user stated",
     "graph": "graph relationships connecting the entities above",
     "tabular": "structured tabular data",

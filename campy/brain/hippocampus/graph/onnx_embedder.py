@@ -162,7 +162,11 @@ class OnnxTextEmbedder:
         cache_dir: Optional[str] = None,
         threads: Optional[int] = None,
     ) -> None:
+        os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
         import onnxruntime as ort
+
+        if hasattr(ort, "disable_telemetry_events"):
+            ort.disable_telemetry_events()
 
         self.model_name = model_name
         self.model_dir = resolve_model_dir(model_name, local_files_only, cache_dir)

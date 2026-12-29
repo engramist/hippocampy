@@ -124,6 +124,36 @@ evidence came in).
 
 The core invention is the **Gated Consolidation Loop** — an active cognitive processing engine modeled on human biomimetic heuristics (Kahneman System 1/2, Representativeness, Availability) that transforms passive AI memory into a self-correcting, auditable knowledge graph structured around a Main Quest / Side Quest paradigm.
 
+### Architectural North Star: Baking Memory Into Logic (Post-Von Neumann Agent Architecture)
+
+Most agent memory stacks treat storage like external DRAM in a von Neumann computer: they store flat text or embeddings separately and repeatedly shuttle chunks across a narrow context-window bus so an LLM can do all the filtering, counting, and state resolution. Even structured fact capture alone (which delivered `+8.25` of our `+11.0`-point lift on `n=400` LongMemEval-S) only reaches the software equivalent of **2.5D HBM stacking** — cleaner, closer facts, still hauled across the prompt bus.
+
+HippoCampy's architectural north star is **baking memory into the logic itself** (collocated memory and computation, asynchronous event-driven execution, and zero idle power):
+
+| Dimension | Von Neumann Prompt-Bus Memory (Flat RAG) | Collocated / Event-Driven Graph-as-Logic (HippoCampy) |
+|---|---|---|
+| **Organization** | Separated storage & LLM logic (filing cabinet) | **`[Shipped]`** Oxigraph computes supersession (`DEPRECATED_BY`), certified locks, valence blocks, and handoff leases directly; **`[Flagged — v1 failed gate; v2 judging pending]`** SPARQL aggregation (`COUNT`/sum) and temporal ordering/date deltas (`[retrieval] graph_compute`, default OFF) for `multi-session` & `temporal-reasoning` |
+| **Timing** | Synchronous prompt injection on every turn | **`[Shipped]`** Layer Cake hooks, `wake-needed` markers, and pre-capture filler filter; **`[In progress — unseen test queued]`** `B587` real-chat quiet gating on ~80% one-off commands; **`[Untested]`** `B591` closed-set probability stream gate |
+| **Energy / Token Profile** | Continuous token drain on every turn | **`[Shipped]`** Zero LLM calls on empty polls (`launchd` A2A watcher) and bare filler chatter |
+| **Compute Routing** | Hard-coded single model or binary switch | **`[Shipped]`** `escalate_on_abstention`, 3-state `check_answerable`, and `ND-17` 2B checker (flagged); **`[Target — Untested]`** continuous System 1 ↔ System 2 dial driven by graph freshness, conflict, and confidence |
+| **Closed-Loop Learning** | Repeats failed hypotheses once out of context | **`[Shipped]`** `Plan`, `Lesson`, `DEPRECATED_BY`, and ARC hypothesis confirm/contradict; **`[Target — Untested]`** generalized pre-execution hypothesis filter across all quests and two-axis Intent (`user_certified`) vs. Code-Reality (`code_verified`) drift checks |
+
+### Three-Pillar Vision, Falsifiable Gates & System 1 Gating Principle (Binding Direction)
+
+Every agent working in this repository should treat the following three pillars as **jointly essential** — do not collapse HippoCampy into "just capture", "just RAG", or "just a handoff board":
+
+1. **Human-Style Biomimetic Memory:** Structured, rule-verified capture (Gated Consolidation Loop) plus knowing when to stay quiet on noisy raw streams (`B587` — **`[In progress — unseen 200-message test queued]`**; `B591` closed-set probability pre-filter — **`[Untested]`**).
+2. **Memory Baked Into Logic (Graph as Control Plane):** Moving from 2.5D filing-cabinet retrieval to collocated logic & memory in Oxigraph — structural supersession, deterministic SPARQL computation, certified locks, valence reflexes, and a continuous System 1 ↔ System 2 compute spectrum.
+   - **Pre-registered Pillar 2 Gate (informed by `n=400` LME-S category breakdown):** On `d914544f` (`n=400`), 100% of pure graph lift (`+5` net, `H1`) came from `single-session-preference` (`+12.5 pts`), `knowledge-update` (`+3.2 pts`), `single-session-user` (`+1.9 pts`), and `abstention` (`+7.1 pts`), while **`multi-session` (`n=113`, `59.3%`) and `temporal-reasoning` (`n=113`, `68.1%`) were dead flat (`0.0 pts` across `56.5%` of the benchmark)**. Gate: computing multi-session counts/lists and temporal ordering/date deltas inside Oxigraph SPARQL (with dedicated bonus slots so graph evidence never evicts Pass-1 turns) must beat `Arm C` (`144/226 = 63.7%` combined on `multi-session` + `temporal-reasoning`) by **`>= +5.0 pts` (McNemar `p < 0.05`)** with zero regression on updates, preferences, or abstention.
+   - **Current gate status:** **`[v1 failed gate; v2 judging pending]`** — Pillar 2 v1 (`3b7018f1`, `CAMPY_GRAPH_COMPUTE=1`, default OFF) scored `147/226 (65.04%)` vs. `144/226 (63.72%)` (`+1.33 pts`, `p = 0.375`, did not clear `+5.0 pts`). Pillar 2 v2 (`06af028d`, wider timeline-only SPARQL coverage `123/226`) answering is complete and awaiting orthogonal `claude-sonnet` judging; the flag remains OFF by default.
+3. **Coordinated Multi-Agent Execution Over Shared Graph:** Using the Handoff Bus (including a local Ollama worker) so specialized local models share one auditable graph state and compound across runs rather than starting from zero.
+   - **Pre-registered Pillar 3 Gate:** After adding an Ollama worker adapter to `HandoffDispatcher`, run a controlled 3-arm evaluation on the same held-out benchmark split (`single local small model alone` vs. `single local small model + Campy graph` vs. `local small-model team via Handoff Bus over shared Oxigraph`, with a frontier model as reference). Gate: the coordinated local team must beat the single local model + Campy by **`>= +3.0 pts` (McNemar `p < 0.05`)** with zero paid API calls.
+   - **Current gate status:** **`[Worker shipped; 3-arm benchmark gate untested]`** — the loopback-only Ollama Handoff Bus worker shipped (`9e80af3c`, live smoke test passed with 0 paid calls); the controlled `n=60` 3-arm benchmark gate has **not yet been run** (queued behind `B587`).
+
+**Empirical System 1 Gating Rule (Closed-Set Probability Gating — `B591` `[Untested]`):**
+- Do **not** rely on **zero-shot** tiny encoder classifiers to replace System 2 on subtle conversational or governance judgments — they tend to saturate or collapse onto a single class. *(Fine-tuned small encoders remain a valid low-latency candidate arm to test head-to-head against small closed-set generative models on labeled splits in `B591`.)*
+- Use **closed-set probability gating** (a small calibrated decision model — either a fine-tuned tiny encoder or a 1B–3B generative model emitting bounded probabilities over an external schema with zero free text, calibrated at strict zero-loss on a practice split and run strictly *after* deterministic regex/filler filtering) **in front of `e4b`-bound streams** and **between System 1 and System 2**, escalating only the uncertain middle band to heavier reasoning while deterministic graph rules make the final commit. *(**Not yet tested on raw capture streams:** tracked as [`backlog/B591.md`](../backlog/B591.md), queued behind `B587`. Analogical evidence in this repo: Campy's `ND-17` 2B checker measured `P(answer-correct)` for answer-quality routing at `0.79` AUC, yielding `+4.3 pts` end-to-end LoCoMo lift and `+17.1 pts` abstention lift; transfer to stream durability filtering is untested until `B591`'s held-out gate runs.)*
+
 ## Repository Scope After ARC_AGI Extraction
 
 `hippocampy` is the local graph-native memory engine. ARC solver/runtime code, benchmark orchestration, and submission/compliance flows live in the sibling `ARC_AGI` repository.
@@ -813,6 +843,7 @@ When Step 4 classifies a Concept at >90% confidence as a specific artifact type,
 
 # Observations (B472 Phase 3a)
 (Observation)-[OBSERVATION_ABOUT]->(Concept)
+(MainQuest)-[ABOUT_PROJECT]->(Concept)
 (Observation)-[EVIDENCED_BY]->(Message)
 
 # Dataset provenance and linkage (B249)
@@ -2999,7 +3030,8 @@ the same way `vmmap`-based diagnosis did here.
 This section summarizes the capture, retrieval, answering, and inspection upgrades shipped to `main` between late November and December 2026 (all default-ON as of `main` @ `0e9bbaeb`). All persistent state remains exclusively in Oxigraph (`vectors.db` remains a non-authoritative retrieval index; zero shadow stores).
 
 ### 1. Capture & Taxonomy (`temporal_lobe` / `hippocampus`)
-- **3-Turn Entity-Resolved Capture (`campy/brain/temporal_lobe/observations/entity_resolved.py`):** Extracts source-grounded `Observation` triples (`HAS_SUBJECT`, `HAS_OBJECT`, `EVIDENCED_BY`, `DEPRECATED_BY`) using a 3-turn sliding conversation window plus the store's closed Concept/speaker lexicon, resolving cross-turn coreference before writing to Oxigraph.
+- **3-Turn Entity-Resolved Capture (`campy/brain/temporal_lobe/observations/entity_resolved.py`):** Extracts source-grounded `Observation` triples (`HAS_SUBJECT`, `HAS_OBJECT`, `EVIDENCED_BY`, `DEPRECATED_BY`) using a 3-turn sliding conversation window plus the store's closed Concept/speaker lexicon, resolving cross-turn coreference before writing to Oxigraph. Off by default.
+- **Work-Chat Capture (B587, `observations/work_chat.py`, `durability.py`, `session_subjects.py`; same flag, off by default):** When a turn's session works on exactly one project folder, claims are read with a form that offers two subjects by role: the user (`person:user`) and the project, a Concept reached by `MainQuest -[ABOUT_PROJECT]-> Concept` (worktrees and subfolders fold into one project). Pasted and quoted text is masked first. Every claim is stored, and `Observation.durability` tags it `lasting`, `one_off` or `unsure`. The model proposes the tag and rules can only lower it: a request, a question or an instruction is never lasting unless its sentence states a standing rule. Any other lasting claim must also get a lasting answer to a closed question asked in three answer orders. `one_off` facts are skipped by bundle assembly and by the current-fact queries; `observations.lasting_facts_about` reads the lasting ones for a subject.
 - **Evergreen SKOS Taxonomy (`campy/brain/hippocampus/evergreen_taxonomy.py`):** Deterministic CPU-only consolidation sweep linking `Concept` nodes via WordNet hypernym closure (`INSTANCE_OF`, `BROADER`) and morphological `HAS_ALT_LABEL` variants without GPU/LLM calls.
 - **Deterministic Pre-Capture Filler Filter (`[observations] pre_capture_filter = True`, env `CAMPY_PRE_CAPTURE_FILTER`, PR #571):** Skips bare acknowledgments and generic impersonal task/lookup prompts in `< 0.01 ms/turn` before invoking the capture LLM (`8.9%` fewer capture calls on LongMemEval-S with `0/44` evidence turns lost).
 

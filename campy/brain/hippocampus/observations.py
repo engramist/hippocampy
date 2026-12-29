@@ -52,6 +52,8 @@ PREDICATES = frozenset({
     "relates_to", "prefers", "plans", "changed_to",
 })
 POLARITIES = frozenset({"asserted", "negated", "hypothetical", "planned"})
+# B587: is the claim still useful in a different chat weeks later? None = not judged.
+DURABILITIES = frozenset({"lasting", "one_off", "unsure"})
 TIME_PRECISIONS = frozenset({"day", "week", "month", "year", "unknown"})
 # 'deterministic' is reserved for Phase 4 rules.
 EXTRACTION_METHODS = frozenset({"pattern", "llm"})
@@ -74,6 +76,7 @@ REJECT_REASONS = (
     "bad_predicate",
     "bad_polarity",
     "bad_time_precision",
+    "bad_durability",
     "bad_extraction_method",
     "low_confidence",
     "subject_not_grounded",
@@ -233,6 +236,7 @@ class ObservationDraft:
     attr_cardinality: str | None = None  # B509: the extractor's advice, "one" | "many"; a candidate, never decides
     attr_name: str | None = None         # B511: the extractor's structured attribute, set only after
     attr_value: str | None = None        #       attribute_names.validate_structured passed
+    durability: str | None = None        # B587: one of DURABILITIES, decided by durability.decide; None = not judged
     anchor: Any = None                   # item 3: subjects.Anchor of a group or relation subject; not part of the claim
 
 
@@ -376,6 +380,8 @@ def _validate_shape(draft: ObservationDraft) -> str | None:
         return "bad_polarity"
     if draft.time_precision is not None and draft.time_precision not in TIME_PRECISIONS:
         return "bad_time_precision"
+    if draft.durability is not None and draft.durability not in DURABILITIES:
+        return "bad_durability"
     if draft.extraction_method not in EXTRACTION_METHODS:
         return "bad_extraction_method"
     if draft.confidence is None or draft.confidence < MIN_CONFIDENCE:
@@ -396,6 +402,15 @@ def _validate_shape(draft: ObservationDraft) -> str | None:
 async def _concept_exists(gw: Any, concept_id: str) -> bool:
     rows = await gw.run("observations.get_concept", cid=concept_id)
     return bool(rows)
+
+
+async def _is_session_project(gw: Any, draft: ObservationDraft) -> bool:
+    """B587: the subject is the project the evidence turn's session works on. The graph states that
+    (SENT_IN / WORKING_ON / ABOUT_PROJECT), so the quote need not name the project."""
+    if not draft.subject_id:
+        return False
+    rows = await gw.run("session_subjects.message_projects", mid=draft.evidence_ref)
+    return any(r.get("project_id") == draft.subject_id for r in rows or [])
 
 
 async def record_observation(
@@ -449,7 +464,8 @@ async def record_observation(
     quote = (msg.get("text_raw") or "")[start:end]
     if len(quote) > MAX_EVIDENCE_CHARS:
         return _reject("evidence_too_long")
-    if not _subject_grounded(draft.subject_text, quote, user_turn=(role == "user")):
+    if not _subject_grounded(draft.subject_text, quote, user_turn=(role == "user")) \
+            and not await _is_session_project(gw, draft):
         return _reject("subject_not_grounded")
 
     if draft.subject_id and not await _concept_exists(gw, draft.subject_id):
@@ -475,6 +491,8 @@ async def record_observation(
         await gw.run("observations.link_evidenced_by", oid=oid, mid=draft.evidence_ref)
         await gw.run("observations.touch_observation", oid=oid, now=now)
         await _link_concepts(gw, oid, draft, roles=object_roles_enabled(config))
+        if draft.durability:
+            await gw.run("observations.set_durability", oid=oid, durability=draft.durability)
         return WriteResult("duplicate", oid)
 
     oid = str(uuid.uuid4())
@@ -513,6 +531,8 @@ async def record_observation(
     )
     await gw.run("observations.link_evidenced_by", oid=oid, mid=draft.evidence_ref)
     await _link_concepts(gw, oid, draft, roles=object_roles_enabled(config))
+    if draft.durability:
+        await gw.run("observations.set_durability", oid=oid, durability=draft.durability)
     if draft.predicate == "has_attribute" and owl_properties_enabled(config):
         # B509: the attribute is a property node; only a functional property supersedes. This
         # replaces B499's string rule, which cannot tell "age" from "hobby".

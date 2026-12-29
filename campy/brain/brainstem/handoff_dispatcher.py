@@ -140,6 +140,10 @@ class DispatcherConfig:
             prompt_via="arg",
             session_missing_patterns=SESSION_MISSING_PATTERNS["antigravity"],
         ),
+        "ollama": RuntimeSettings(
+            bin=sys.executable,
+            prompt_via="stdin",
+        ),
     })
 
     @classmethod
@@ -179,7 +183,7 @@ class DispatcherConfig:
             out.path = str(section["path"])
         if section.get("env_passthrough"):
             out.env_passthrough = tuple(str(x) for x in section["env_passthrough"])
-        for runtime in ("claude", "codex", "antigravity"):
+        for runtime in ("claude", "codex", "antigravity", "ollama"):
             sub = section.get(runtime) or {}
             settings = out.runtimes[runtime]
             if sub.get("bin"):
@@ -413,6 +417,39 @@ class AntigravityAdapter:
         return found
 
 
+@dataclass
+class OllamaAdapter:
+    """Pillar 3 local Ollama worker (`python -m campy.brain.brainstem.ollama_handoff_worker`).
+
+    Runs local Ollama models (e.g. gemma4:e4b, llama3.1:8b, gemma4:26b) as first-class
+    Handoff Bus workers with zero paid API calls, loopback-only Ollama HTTP, and
+    authoritative `complete_handoff` over the local Campy Unix socket.
+    """
+
+    bin: str
+    runtime: str = "ollama"
+
+    def command(self, profile: dict, session_id: str | None, prompt: str | None) -> list[str]:
+        binary = (profile.get("runtime_bin") or "").strip() or self.bin
+        model = str(profile.get("default_model") or "gemma4:e4b").strip()
+        mode = str(profile.get("permission_mode") or "communication_only").strip()
+        cmd = [
+            binary, "-m", "campy.brain.brainstem.ollama_handoff_worker",
+            "--model", model,
+            "--permission-mode", mode,
+        ]
+        if session_id:
+            cmd += ["--session-id", session_id]
+        return cmd
+
+    def parse_session_id(self, output: str) -> str | None:
+        found = None
+        for obj in _json_objects(output):
+            if isinstance(obj.get("session_id"), str) and obj["session_id"]:
+                found = obj["session_id"]
+        return found
+
+
 def _allowed_tools(profile: dict) -> list[str]:
     raw = profile.get("allowed_tools_json")
     try:
@@ -437,6 +474,7 @@ def default_adapters(cfg: DispatcherConfig) -> dict[str, RuntimeAdapter]:
         "claude": ClaudeAdapter(_bin("claude")),
         "codex": CodexAdapter(_bin("codex")),
         "antigravity": AntigravityAdapter(_bin("antigravity", "agy")),
+        "ollama": OllamaAdapter(cfg.runtimes["ollama"].bin or sys.executable),
     }
 
 

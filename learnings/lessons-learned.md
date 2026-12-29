@@ -1562,3 +1562,28 @@ Replays on kept stores (DMR 50, LoCoMo-10 conv-26 60), 26B judge with 3 votes.
 - **Also found:** automatic session capture has been off since 2026-08-26 (B586).
 - **Lesson:** a capture method tuned on personal-chat benchmarks does not carry over to project work. Set an absolute floor, not only a comparison with the control. Filed B586, B587 and B588.
 
+### 2026-12-28 Pillar 2 v1 Gate (`CAMPY_GRAPH_COMPUTE=1`, `n=226` `multi-session` + `temporal-reasoning`)
+- **Why:** Test the pre-registered Pillar 2 gate (`>= +5.0 pts`, McNemar `p < 0.05` on `multi-session` + `temporal-reasoning`, where `Arm D − Arm C` was `0.0 pts` on `n=400`).
+- **What ran (`main` @ `3b7018f1`):** Evaluated all `97/226` questions where `stage_graph_computed` fired (`41` `multi-session`, `56` `temporal-reasoning`) on the frozen `stores_campy_e4b` stores (read-only), using the identical `gemma4:26b` reader + orthogonal `claude-sonnet` judge as the `n=400` study.
+- **Result:** `147/226 (65.04%)` vs `Arm C/D` `144/226 (63.72%)` (`+1.33 pts`, `+4 / -1`, McNemar `p = 0.375` — **did not pass gate**). Breakdown: `temporal-reasoning` `77 → 80 (+2.65 pts, +3/-0, p = 0.25)`, `multi-session` `67 → 67 (0.0 pts, +1/-1, p = 1.0)`.
+- **Decision:** Keep `[retrieval] graph_compute = false` (default OFF).
+- **Lesson:** Chronologically ordered SPARQL timeline lines (`ORDER BY ASC(?event_at)`) were pure `+4 / -0` upside, while emitting `[computed: count] distinct_items=N` over partial/unfiltered observations caused the sole regression (`a9f6b44c`, month-filtered count) and `FILTER(?kind_hit >= ?need_kind)` + narrow router phrases capped coverage at `43%` (`97/226`). Next iteration (v2) drops the partial count header and widens subject-anchored timeline coverage before re-gating.
+
+### 2026-12-29 Lasting Facts from Work Chats: Unseen Test (B587, 200 messages)
+- **Why:** The 2026-12-25 trial showed entity-resolved capture stores little of use from project work. B587 lets the user and the project be subjects and tags each fact `lasting`, `one_off` or `unsure`.
+- **What ran:** code frozen before labelling (rebased since; the capture commits are patch-identical). 200 real user messages from sessions never used in development, `gemma4:e4b`, one throwaway store per message, one run. 22 lasting facts in 19 messages, 160 messages with none, 21 left out as unclear (written down before the run). The messages and labels are private.
+- **Labels:** the user confirmed the personal, high-level and ARC_AGI ones. The labeller, who also built the system, rechecked the 7 technical ones against the messages; two were reworded before the run, none added or dropped.
+- **Lines set before any model run, all needed to switch it on:** precision 70%, recall 50%, at most 10% of messages with no lasting fact produce one, median 10 s, and LongMemEval-S capture no worse than noise.
+- **Result: recall fails, so it stays off.**
+
+| Mark | Line | Result | Verdict |
+|---|---|---|---|
+| Recall | at least 50% | 45% (10 of 22) | **fail** |
+| Precision | at least 70% | 76% (13 of 17); 59% (10 of 17) if three facts that need their message to be clear count as wrong | not settled |
+| Quiet | at most 10% | 1.9% (3 of 160) | pass |
+| Speed | median 10 s or less | 3.3 s (9 of 200 took longer than 10 s) | pass |
+| Benchmark guard (20 LongMemEval-S conversations, same model answers on both sides) | no worse than noise | 421 facts on both; 1 turn differs, as between two runs of the old code | pass |
+
+- **Where the 12 misses went:** 7 were stored but tagged `unsure`; 5 were not stored at all: 2 because every proposal from the message was rejected as malformed, 3 because the model never proposed them. 54 proposals across the run were rejected as malformed.
+- **Decision:** `entity_resolved_capture` stays off. The code goes in behind the flag. This set is spent: the next version needs new unseen messages.
+- **Lesson:** the rules that keep one-off requests out are too strict. They stayed well inside the quiet line (1.9% against 10%) and cost a third of the wanted facts. Counting `unsure` would give 17 of 22, but that was not the line, and its precision was not measured. Precision also needs a written rule for facts that are only clear beside their source message.

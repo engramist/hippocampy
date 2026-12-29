@@ -87,6 +87,9 @@ def load_scorer(config: dict) -> Optional[Scorer]:
             _warn_once("nopath", "turn_rerank is on but [retrieval] turn_rerank_path is not set; turns not reranked")
         else:
             try:
+                import os
+
+                os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
                 from fastembed.rerank.cross_encoder import TextCrossEncoder
 
                 ce = TextCrossEncoder(model, specific_model_path=path, threads=THREADS)

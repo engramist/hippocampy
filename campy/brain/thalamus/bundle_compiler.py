@@ -379,6 +379,22 @@ async def compile_bundle(
         )
         return bundle
 
+    # Pillar 2 Graph-as-Logic: subject-anchored SPARQL count + chronological timeline
+    # (dedicated non-evicting section; flag OFF by default until Pillar 2 gate passes).
+    if analysis is not None:
+        from campy.brain.thalamus.graph_compute import stage_graph_computed
+
+        computed_payload = await stage_graph_computed(db, config, analysis)
+        if computed_payload and computed_payload.get("content"):
+            sections.append(BundleSection(
+                section_type="graph_computed",
+                content=computed_payload["content"],
+                token_estimate=computed_payload["token_estimate"],
+                source_node_ids=computed_payload["source_node_ids"],
+            ))
+            cumulative_tokens += computed_payload["token_estimate"]
+            sources.extend(computed_payload["source_node_ids"])
+
     # Stage 5: Tabular data
     if include_tabular:
         tabular_section = await _stage_tabular_data(

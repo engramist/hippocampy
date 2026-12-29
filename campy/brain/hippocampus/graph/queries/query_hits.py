@@ -110,6 +110,7 @@ def question_terms(question: str, *, lemmatize: bool = False) -> list[tuple[str,
 _LIVE_FACT = """
               FILTER NOT EXISTS { ?o campy:archived true }
               FILTER NOT EXISTS { ?o campy:DEPRECATED_BY ?_newer }
+              FILTER NOT EXISTS { ?o campy:durability "one_off" }
 """
 
 _IN_SESSIONS = """
