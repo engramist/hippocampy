@@ -2699,13 +2699,13 @@ GRAPH_VOTE_QUERIES: list[NamedQuery] = [
               OPTIONAL {
                 VALUES ?ent_id { }
                 ?ec a campy:Concept ; campy:concept_id ?ent_id .
-                ?o campy:OBSERVATION_ABOUT ?ec .
+                { ?o campy:OBSERVATION_ABOUT ?ec } UNION { ?o campy:HAS_OBJECT ?ec }
                 FILTER(?ec != ?s)
                 BIND(1 AS ?eh)
               }
               BIND(COALESCE(?kh, 0) AS ?kind_hit)
               BIND(COALESCE(?eh, 0) AS ?ent_hit)
-              FILTER(?kind_hit + ?ent_hit > 0 && ?kind_hit >= ?need_kind)
+              FILTER(?kind_hit + ?ent_hit > 0)
               BIND(COALESCE(?obs_at, ?msg_at) AS ?event_at)
             }
             ORDER BY ASC(?event_at) ?obs_id

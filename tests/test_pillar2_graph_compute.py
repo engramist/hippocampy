@@ -117,6 +117,8 @@ def _seed_store(tmp_path: Path) -> OxigraphClient:
 
 @pytest.mark.asyncio
 async def test_pillar2_sparql_distinct_count_and_chronological_order(tmp_path: Path):
+    from campy.brain.hippocampus.graph.gateway import get_gateway
+
     db = _seed_store(tmp_path)
     cfg = {"retrieval": {"graph_compute": True}}
     analysis = _StubAnalysis(
@@ -125,27 +127,32 @@ async def test_pillar2_sparql_distinct_count_and_chronological_order(tmp_path: P
         kind_id="k_concert",
     )
 
+    # 1. Direct SPARQL COUNT(DISTINCT ?item_key) must deduplicate e_c1 across o_jan + o_feb_dup -> 3 distinct items
+    #    (excluding Alex's concert, archived o_arch, and deprecated o_dep).
+    gw = get_gateway(db)
+    count_rows = await gw.run(
+        "thalamus.subject_computed_count",
+        sids=["c_user"],
+        kind_ids=["k_concert"],
+        ent_ids=[],
+        need_kind=1,
+    )
+    assert int(count_rows[0]["distinct_items"]) == 3
+    assert int(count_rows[0]["distinct_turns"]) == 4
+    assert int(count_rows[0]["total_observations"]) == 4
+
+    # 2. stage_graph_computed emits chronological timeline lines ONLY (v2 drops partial count header)
     sec = await stage_graph_computed(db, cfg, analysis)
     assert sec is not None
     items = sec["content"]
+    assert all(i["type"] == "GraphComputedEvent" for i in items)
 
-    # 1. SPARQL COUNT(DISTINCT ?item_key) must deduplicate e_c1 across o_jan + o_feb_dup -> 3 distinct items
-    #    (excluding Alex's concert, archived o_arch, and deprecated o_dep).
-    count_item = items[0]
-    assert count_item["type"] == "GraphComputedCount"
-    assert count_item["distinct_items"] == 3
-    assert count_item["distinct_turns"] == 4
-    assert count_item["total_observations"] == 4
-    assert "distinct_items=3" in count_item["text"]
-
-    # 2. SPARQL ORDER BY ASC(?event_at) must return strictly chronological order (Jan -> Feb -> Mar -> May)
-    events = [i for i in items if i["type"] == "GraphComputedEvent"]
-    dates = [e["event_at"] for e in events]
+    dates = [e["event_at"] for e in items]
     assert dates == ["2026-01-10", "2026-02-20", "2026-03-15", "2026-05-04"]
-    assert [e["msg_id"] for e in events] == ["m_jan", "m_feb", "m_mar", "m_may"]
-    assert "o_other" not in [e["obs_id"] for e in events]
-    assert "o_dep" not in [e["obs_id"] for e in events]
-    assert "o_arch" not in [e["obs_id"] for e in events]
+    assert [e["msg_id"] for e in items] == ["m_jan", "m_feb", "m_mar", "m_may"]
+    assert "o_other" not in [e["obs_id"] for e in items]
+    assert "o_dep" not in [e["obs_id"] for e in items]
+    assert "o_arch" not in [e["obs_id"] for e in items]
 
     # 3. SKILL.md Rule 8: verify rendered prompt format via ask._bundle_to_prompt
     bundle = ContextBundle(
@@ -164,7 +171,7 @@ async def test_pillar2_sparql_distinct_count_and_chronological_order(tmp_path: P
     )
     prompt = _bundle_to_prompt(bundle, analysis.question, cfg)
     assert "[graph_computed:" in prompt
-    assert "[computed: count] distinct_items=3" in prompt
+    assert "[computed: count]" not in prompt
     assert "[2026-01-10]" in prompt and "[m_jan]" in prompt
 
 
