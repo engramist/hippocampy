@@ -1,3 +1,4 @@
+import tomllib
 import json
 import subprocess
 from pathlib import Path
@@ -83,3 +84,15 @@ def test_bootstrap_does_not_delete_campy_dir():
         if "rm -rf" in line and (".campy" in line or "brain.db" in line):
             assert False, f"Dangerous delete: {line}"
 
+
+def test_reregistering_keeps_the_table_after_campys():
+    """B589: the blank line before the next header swallowed that header and its first keys."""
+    before = (
+        '[a]\nx = 1\n\n[mcp_servers.campy]\ncommand = "old"\nargs = ["-m", "campy.adapters.mcp_server"]\n\n'
+        '[mcp_servers.campy.env]\nKEY = "v"\n\n[features]\njs_repl = false\n'
+    )
+    after = tomllib.loads(_upsert_codex_mcp_block(before, "/venv/bin/python", "/repo/adapters/codex/adapter.py"))
+    assert after["features"] == {"js_repl": False}
+    assert after["a"] == {"x": 1}
+    assert after["mcp_servers"]["campy"]["command"] == "/venv/bin/python"
+    assert after["mcp_servers"]["campy"]["env"] == {"KEY": "v"}

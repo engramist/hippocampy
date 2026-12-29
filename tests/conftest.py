@@ -1,3 +1,27 @@
+import atexit
+import os
+import shutil
+import tempfile
+from pathlib import Path
+
+# ---------------------------------------------------------------------------
+# B589: the suite never sees the developer's real home folder.
+#
+# Uninstall tests ran the real uninstaller against it: they deleted the daemon's
+# launchd plist and Campy's Codex skills and broke `~/.codex/config.toml`. Other
+# tests wrote to `~/.campy`. Several modules resolve their paths at import, so
+# HOME moves here, before anything from `campy` is imported. Subprocesses inherit
+# it. The folder sits under /tmp because unix socket paths are length-limited.
+# ---------------------------------------------------------------------------
+_REAL_HOME = Path(os.path.expanduser("~"))
+_TEST_HOME = Path(tempfile.mkdtemp(prefix="campy-home-", dir="/tmp" if os.path.isdir("/tmp") else None)).resolve()
+atexit.register(shutil.rmtree, _TEST_HOME, ignore_errors=True)
+os.environ.setdefault("HF_HOME", str(_REAL_HOME / ".cache" / "huggingface"))  # model cache: do not download again
+if (_REAL_HOME / "nltk_data").is_dir():
+    os.environ.setdefault("NLTK_DATA", str(_REAL_HOME / "nltk_data"))  # WordNet: tests skip or fail without it
+os.environ["HOME"] = os.environ["USERPROFILE"] = str(_TEST_HOME)
+os.environ.pop("CAMPY_HOME", None)
+
 import sys
 import types
 import importlib.machinery
