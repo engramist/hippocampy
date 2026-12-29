@@ -29,7 +29,7 @@ _BLOCKS = (
 )
 _PASTED_LINE_RE = re.compile(
     r"^\s*(?:>"                                                      # a quoted line
-    r"|\|.*\|\s*$"                                                   # a table row
+    r"|\|.*\|\s*\Z"                                                  # a table row
     r"|[^\t\n]*\S\t+\S[^\t\n]*\t+\S"                                  # a row of tab-separated cells
     r"|\[?\d{4}-\d\d-\d\d[T ]\d\d:\d\d"                              # a log line
     r"|(?:\([\w.-]+\)\s*)?[\w.-]+@[\w.-]+[^\n]*[$%#]\s"              # a shell prompt
