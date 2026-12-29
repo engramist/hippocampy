@@ -1,9 +1,18 @@
 """
-campy/brain/thalamus/graph_compute.py -- Pillar 2 Graph-as-Logic SPARQL computation stage.
+campy/brain/thalamus/graph_compute.py -- Pillar 2 Graph-as-Logic SPARQL computation stage (v2).
 
-Computes subject-anchored distinct counts (`thalamus.subject_computed_count`) and
-chronologically ordered Observation timelines (`thalamus.subject_computed_timeline`)
-inside Oxigraph SPARQL — never counting, filtering, or sorting rows in Python.
+Computes chronologically ordered Observation timelines (`thalamus.subject_computed_timeline`)
+inside Oxigraph SPARQL (`ORDER BY ASC(?event_at) ?obs_id`) — never filtering or sorting
+rows in Python.
+
+v2 (post-`3b7018f1` n=226 gate):
+- Drops the partial `[computed: count] distinct_items=N` header from the prompt section
+  (it caused the sole loss `a9f6b44c` when a question filtered by month/units, whereas
+  the chronological timeline lines themselves were +4 / -0).
+- Widens router-only intent detection for general aggregation/comparison/temporal forms
+  ("total", "how much", "how long", "when did", "average", "difference in", "the most", etc.)
+  and widens `thalamus.subject_computed_timeline` to include `OBSERVATION_ABOUT`/`HAS_OBJECT`
+  entity matches alongside kind-closure matches.
 
 Gated behind `[retrieval] graph_compute` (default False; env `CAMPY_GRAPH_COMPUTE=1`)
 until it passes the pre-registered Pillar 2 gate (>= +5.0 pts, p < 0.05 on LongMemEval-S
@@ -23,16 +32,23 @@ _logger = logging.getLogger(__name__)
 _PUNCT_TABLE = str.maketrans("", "", string.punctuation)
 
 _COUNT_PHRASES = (
-    "how many", "total number", "number of", "count of", "how much total",
-    "in total", "altogether", "combined",
+    "how many", "how much", "total number", "total amount", "total cost",
+    "total distance", "total time", "number of", "count of", "in total",
+    "altogether", "combined", "average", "difference in", "percentage",
+    "the most", "the least",
 )
 _TEMPORAL_PHRASES = (
     "which came first", "which happened first", "which occurred first",
     "what came first", "what happened first", "in what order", "chronological",
-    "how many days", "how many weeks", "how many months", "how long between",
-    "how long after", "how long before", "before or after", "earlier or later",
-    "first or last", "most recent", "earliest", "latest",
+    "when did", "how long", "how old", "how many days", "how many weeks",
+    "how many months", "how many years", "before or after", "earlier or later",
+    "first or last", "most recent", "most recently", "earliest", "latest",
+    "past month", "past few months", "last month", "last year",
 )
+_TEMPORAL_TOKENS = frozenset({
+    "before", "after", "earlier", "later", "first", "earliest", "latest",
+    "order", "ago", "total", "recently",
+})
 
 
 def graph_compute_enabled(config: dict | None) -> bool:
@@ -41,18 +57,18 @@ def graph_compute_enabled(config: dict | None) -> bool:
 
 
 def is_count_query(question: str) -> bool:
-    """Router-only check for counting / multi-session aggregation questions."""
+    """Router-only check for counting / multi-session aggregation & comparison questions."""
     low = (question or "").lower()
     return any(p in low for p in _COUNT_PHRASES)
 
 
 def is_temporal_order_query(question: str) -> bool:
-    """Router-only check for temporal ordering / date-delta questions."""
+    """Router-only check for temporal ordering / date-delta / recency questions."""
     low = (question or "").lower()
     tokens = low.translate(_PUNCT_TABLE).split()
     return (
         any(p in low for p in _TEMPORAL_PHRASES)
-        or any(t in ("before", "after", "first", "earliest", "latest", "order") for t in tokens)
+        or any(t in _TEMPORAL_TOKENS for t in tokens)
     )
 
 
@@ -64,9 +80,9 @@ def _fmt_date(val: Any) -> str:
 
 
 async def stage_graph_computed(db, config: dict | None, analysis) -> Optional[dict[str, Any]]:
-    """Run subject-anchored SPARQL count + chronological timeline queries and return
-    section payload `{content, source_node_ids, token_estimate}`, or None when inapplicable
-    or when Oxigraph has 0 matching anchored Observations (never approximates)."""
+    """Run subject-anchored chronological SPARQL timeline query and return section payload
+    `{content, source_node_ids, token_estimate}`, or None when inapplicable or when Oxigraph
+    has 0 matching anchored Observations (never approximates)."""
     if not graph_compute_enabled(config):
         return None
     params = vote_parameters(analysis)
@@ -74,9 +90,7 @@ async def stage_graph_computed(db, config: dict | None, analysis) -> Optional[di
         return None
 
     question = getattr(analysis, "question", "") or ""
-    want_count = is_count_query(question)
-    want_timeline = is_temporal_order_query(question) or want_count
-    if not (want_count or want_timeline):
+    if not (is_count_query(question) or is_temporal_order_query(question)):
         return None
 
     try:
@@ -86,59 +100,40 @@ async def stage_graph_computed(db, config: dict | None, analysis) -> Optional[di
         content: list[dict[str, Any]] = []
         node_ids: list[str] = []
 
-        if want_count:
-            count_rows = await gw.run("thalamus.subject_computed_count", **params) or []
-            row = count_rows[0] if count_rows else {}
-            distinct_items = int(row.get("distinct_items") or 0)
-            distinct_turns = int(row.get("distinct_turns") or 0)
-            total_obs = int(row.get("total_observations") or 0)
-            if distinct_items > 0:
-                content.append({
-                    "type": "GraphComputedCount",
-                    "distinct_items": distinct_items,
-                    "distinct_turns": distinct_turns,
-                    "total_observations": total_obs,
-                    "text": (
-                        f"[computed: count] distinct_items={distinct_items} "
-                        f"(across {distinct_turns} source turns, {total_obs} live observations)"
-                    ),
-                })
-
-        if want_timeline:
-            include_history = 1 if is_historical_query(question) else 0
-            tl_rows = await gw.run(
-                "thalamus.subject_computed_timeline",
-                include_history=include_history,
-                **params,
-            ) or []
-            for r in tl_rows:
-                when = _fmt_date(r.get("event_at"))
-                pred = str(r.get("predicate") or "").strip() or "fact"
-                obj = str(r.get("object_text") or "").strip()
-                quote = str(r.get("evidence_text") or "").strip()
-                msg_id = str(r.get("msg_id") or "").strip()
-                obs_id = str(r.get("obs_id") or "").strip()
-                parts = [f"[{when}]", pred]
-                if obj:
-                    parts.append(obj)
-                line = " · ".join(parts)
-                if quote:
-                    line += f' · "{quote}"'
-                if msg_id:
-                    line += f" [{msg_id}]"
-                content.append({
-                    "type": "GraphComputedEvent",
-                    "event_at": when,
-                    "predicate": pred,
-                    "object_text": obj,
-                    "msg_id": msg_id,
-                    "obs_id": obs_id,
-                    "text": line,
-                })
-                if msg_id and msg_id not in node_ids:
-                    node_ids.append(msg_id)
-                elif obs_id and obs_id not in node_ids:
-                    node_ids.append(obs_id)
+        include_history = 1 if is_historical_query(question) else 0
+        tl_rows = await gw.run(
+            "thalamus.subject_computed_timeline",
+            include_history=include_history,
+            **params,
+        ) or []
+        for r in tl_rows:
+            when = _fmt_date(r.get("event_at"))
+            pred = str(r.get("predicate") or "").strip() or "fact"
+            obj = str(r.get("object_text") or "").strip()
+            quote = str(r.get("evidence_text") or "").strip()
+            msg_id = str(r.get("msg_id") or "").strip()
+            obs_id = str(r.get("obs_id") or "").strip()
+            parts = [f"[{when}]", pred]
+            if obj:
+                parts.append(obj)
+            line = " · ".join(parts)
+            if quote:
+                line += f' · "{quote}"'
+            if msg_id:
+                line += f" [{msg_id}]"
+            content.append({
+                "type": "GraphComputedEvent",
+                "event_at": when,
+                "predicate": pred,
+                "object_text": obj,
+                "msg_id": msg_id,
+                "obs_id": obs_id,
+                "text": line,
+            })
+            if msg_id and msg_id not in node_ids:
+                node_ids.append(msg_id)
+            elif obs_id and obs_id not in node_ids:
+                node_ids.append(obs_id)
 
         if not content:
             return None
