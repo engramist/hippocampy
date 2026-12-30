@@ -763,7 +763,7 @@
                 <div class="font-bold text-[var(--success)]">Collocated / Event-Driven Graph-as-Logic</div>
                 <div class="text-[11px] text-[var(--foreground)]/90">• <strong>[Shipped]</strong> Oxigraph supersession, certified locks, valence &amp; handoff leases</div>
                 <div class="text-[11px] text-[var(--foreground)]/90">• <strong>[Shipped]</strong> Event-driven hooks, wake markers &amp; 0-LLM empty polls</div>
-                <div class="text-[11px] text-[var(--foreground)]/90">• <strong>[Flagged — v1 failed; v2 pending judge]</strong> SPARQL counts &amp; date ordering for multi-session/temporal</div>
+                <div class="text-[11px] text-[var(--foreground)]/90">• <strong>[Flagged OFF — v1 &amp; v2 failed gate]</strong> SPARQL counts &amp; date ordering (blocked on capture-time event_date &amp; quantity edges)</div>
                 <div class="text-[11px] text-[var(--foreground)]/90">• <strong>[Target — Untested]</strong> Continuous System 1↔2 dial, pre-execution filter &amp; Intent-vs-Code drift checks</div>
               </div>
             </div>
@@ -772,8 +772,8 @@
               <div class="font-bold text-[var(--primary)]">Falsifiable Gates (Driven by n=400 Category Breakdown)</div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
-                  <div class="font-bold text-[var(--success)]">Pillar 2 Gate (Graph-as-Logic) <span class="text-[10px] font-semibold text-[var(--muted-foreground)]">[v1 failed; v2 judging pending]</span></div>
-                  <div class="text-[11px] text-[var(--muted-foreground)] mt-0.5">Multi-session + temporal are 0.0 pts today (144/226 = 63.7%). Gate: <strong>≥ +5.0 pts (p &lt; 0.05)</strong>. v1 scored +1.33 pts (p=0.375, kept OFF); v2 answers complete, awaiting judge.</div>
+                  <div class="font-bold text-[var(--success)]">Pillar 2 Gate (Graph-as-Logic) <span class="text-[10px] font-semibold text-[var(--muted-foreground)]">[v1 &amp; v2 failed; kept OFF]</span></div>
+                  <div class="text-[11px] text-[var(--muted-foreground)] mt-0.5">Gate: <strong>≥ +5.0 pts (p &lt; 0.05)</strong> on n=226. v1 +1.33 pts (p=0.375) &amp; v2 +0.44 pts (p=1.0) failed — read-side created_at timelines need capture-time event_date &amp; quantity edges first.</div>
                 </div>
                 <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
                   <div class="font-bold text-[var(--chart-1)]">Pillar 3 Gate (Local Agent Team) <span class="text-[10px] font-semibold text-[var(--muted-foreground)]">[Worker shipped; gate untested]</span></div>
