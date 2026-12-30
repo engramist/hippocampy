@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import json
 import platform
-import re
 import shutil
 import subprocess
 import sys
@@ -30,6 +29,7 @@ import click
 # Canonical paths (mirrors install.py)
 # ---------------------------------------------------------------------------
 
+from campy.cli.codex_config import remove_mcp_servers
 from campy.paths import runtime_dir
 from campy.branding import PRIMARY_MCP_SERVER, LEGACY_MCP_SERVER
 
@@ -264,13 +264,7 @@ def _remove_codex_toml_entry(config_path: Path) -> bool:
         return False
 
     text = config_path.read_text()
-    # Remove the section: from [mcp_servers.campy] to the next [section] or EOF
-    new_text = re.sub(
-        r"\n?\[mcp_servers\.(campy|sidequests)\][^\[]*",
-        "",
-        text,
-        flags=re.DOTALL,
-    ).strip() + "\n"
+    new_text = remove_mcp_servers(text, ("campy", "sidequests")).strip() + "\n"
 
     if new_text != text.strip() + "\n":
         config_path.write_text(new_text)

@@ -14,6 +14,7 @@ from campy.branding import (
     PRIMARY_MCP_SERVER,
     PRIMARY_SKILL_NAME,
 )
+from campy.cli.codex_config import remove_mcp_servers
 
 
 def _is_plugin_dir(candidate: Path) -> bool:
@@ -84,13 +85,9 @@ def _strip_codex_adapter_path_tables(content: str, adapter_path: str) -> str:
 
 def _upsert_codex_mcp_block(content: str, python_exe: str, adapter_path: str) -> str:
     """Replace existing Campy/legacy SideQuests Codex MCP blocks."""
-    for server_name in (PRIMARY_MCP_SERVER, LEGACY_MCP_SERVER, "sidequests-brain", "sidequests-brain-desktop", "hippocampy"):
-        block_pattern = re.compile(
-            rf'^\s*\[mcp_servers\.{re.escape(server_name)}\]\s*\n'
-            r'(?:^[^\[][^\n]*\n?)*',
-            re.MULTILINE,
-        )
-        content = block_pattern.sub("", content).rstrip() + "\n"
+    content = remove_mcp_servers(content, (PRIMARY_MCP_SERVER,), subtables=False)
+    legacy = (LEGACY_MCP_SERVER, "sidequests-brain", "sidequests-brain-desktop", "hippocampy")
+    content = remove_mcp_servers(content, legacy).rstrip() + "\n"
     block = (
         f'\n[mcp_servers.{PRIMARY_MCP_SERVER}]\n'
         f'command = "{python_exe}"\n'

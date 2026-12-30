@@ -18,6 +18,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+import tomllib
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -106,6 +107,27 @@ class TestRemoveMcpJsonEntry:
 # Codex TOML block removal
 # ---------------------------------------------------------------------------
 
+CODEX_CONFIG = '''model = "m"
+
+[mcp_servers.other]
+command = "o"
+args = ["a", "b"]
+
+[mcp_servers.campy]
+command = "python3"
+args = ["-m", "campy.adapters.mcp_server"]
+
+[mcp_servers.campy.env]
+KEY = "v"
+
+[features]
+js_repl = false
+
+[projects."/a [b]/c"]
+trust_level = "trusted"
+'''
+
+
 class TestRemoveCodexTomlEntry:
     def test_removes_block(self, tmp_path):
         cfg = tmp_path / "config.toml"
@@ -118,6 +140,22 @@ class TestRemoveCodexTomlEntry:
         text = cfg.read_text()
         assert "mcp_servers.campy" not in text
         assert "[other]" in text  # other sections preserved
+
+    def test_what_is_left_is_valid_and_complete(self, tmp_path):
+        """B589: cutting at the `[` of args left an orphan line, and Codex could not read the file."""
+        cfg = tmp_path / "config.toml"
+        cfg.write_text(CODEX_CONFIG)
+        assert U._remove_codex_toml_entry(cfg)
+        left = tomllib.loads(cfg.read_text())
+        want = tomllib.loads(CODEX_CONFIG)
+        del want["mcp_servers"]["campy"]
+        assert left == want
+
+    def test_repairs_a_file_the_old_uninstaller_broke(self, tmp_path):
+        cfg = tmp_path / "config.toml"
+        cfg.write_text('[a]\nx = 1\n["-m", "campy.adapters.mcp_server"]\n\n[features]\njs_repl = false\n')
+        assert U._remove_codex_toml_entry(cfg)
+        assert tomllib.loads(cfg.read_text()) == {"a": {"x": 1}, "features": {"js_repl": False}}
 
     def test_noop_when_block_absent(self, tmp_path):
         cfg = tmp_path / "config.toml"
@@ -547,6 +585,7 @@ class TestIdempotency:
 
     def test_idempotent_run(self, tmp_path, monkeypatch):
         """Running uninstall with nothing registered completes without errors."""
+        monkeypatch.chdir(tmp_path)  # it also cleans the project folder it runs in
         monkeypatch.setattr(U, "SIDEQUESTS_HOME", tmp_path / ".sidequests")
         monkeypatch.setattr(U, "DB_PATH", tmp_path / "brain.db")
         monkeypatch.setattr(U, "_OPENCLAW_CONFIG_PATH", tmp_path / "openclaw.json")
@@ -564,6 +603,7 @@ class TestIdempotency:
         Before the fix this raised an unhandled TimeoutExpired that
         propagated out of run_uninstall(), aborting after Step 2/4 -
         Step 3 (data removal) and Step 4 (package removal) never ran."""
+        monkeypatch.chdir(tmp_path)  # it also cleans the project folder it runs in
         monkeypatch.setattr(U, "SIDEQUESTS_HOME", tmp_path / ".sidequests")
         monkeypatch.setattr(U, "DB_PATH", tmp_path / "brain.db")
         monkeypatch.setattr(U, "_OPENCLAW_CONFIG_PATH", tmp_path / "openclaw.json")
