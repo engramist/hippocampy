@@ -33,11 +33,11 @@ We lead with the **strictly held-out `n=70`** (`0` overlap with tuning) alongsid
 
 ### Primary Pre-Registered Result — Step 4 LongMemEval-S (`n = 400`, Frozen `d914544f`, `e4b` Capture, `26b` Reader, Orthogonal `claude-sonnet` Judge, 2026-12-17)
 - **Arm A (Message-Only Flat-RAG):** `258/400 (64.50%)`
-- **Arm B (Equal-Compute Flat — `e4b` Obs, graph OFF, advice OFF):** `291/400 (72.75%)` — **`+8.25 pts`** (`+48/-15`, **`p = 3.8×10⁻⁵`**, H4a confirmed: 75% of total lift comes from structured `e4b` capture)
+- **Arm B (HippoCampy `e4b` fact-capture stage, graph OFF, advice OFF):** `291/400 (72.75%)` — **`+8.25 pts`** (`+48/-15`, **`p = 3.8×10⁻⁵`**, H4a diagnostic — no pre-registered pass line; 75% of total lift comes from HippoCampy's own capture stage)
 - **Arm C (Equal-Compute Flat + `advice_routing` ON, graph OFF):** `297/400 (74.25%)` — **`+1.50 pts`** (`+7/-1`, `p = 0.0703`, H4b directional)
 - **Arm D (Full HippoCampy `main`):** **`302/400 (75.50%)`**
-  - **H3 (D vs A):** **`+11.00 pts`** (`+57/-13`, **`p < 10⁻⁶`**) — **Confirmed**
-  - **H2 (D vs B):** **`+2.75 pts`** (`+18/-7`, **`p = 0.0433`**) — **Confirmed (`p < 0.05`)**
+  - **H3 (D vs A):** **`+11.00 pts`** (`+57/-13`, **`p < 10⁻⁶`**) — **Confirmed (`p < 0.001`)**
+  - **H2 (D vs B):** **`+2.75 pts`** (`+18/-7`, **`p = 0.0433`**) — **Not confirmed (misses pre-registered `p < 0.005`; positive at conventional `p < 0.05`)**
   - **H1 (Pure Graph D vs C):** **`+1.25 pts`** (`+12/-7`, **`p = 0.3593`**) — **Not significant at ~108k tokens** (graph helped `knowledge-update 87.1%→90.3%`, `preference 50.0%→62.5%`, abstention `78.6%→85.7%`, while tying `multi-session 59.3%` and `temporal 68.1%`).
 
 ### Key Controls & Supporting Benchmarks
