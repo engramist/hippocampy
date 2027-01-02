@@ -92,7 +92,8 @@ Locked before execution in [../preregistrations/2026-12-11-lme-s-400-four-arm.md
 
 #### 2.0a Brain-Region Architectural Ablation (`#613`) & Pass-2 Bridge Gate (`#611`, Stratified `n = 60`)
 To test which specific biomimetic regional mechanisms earn their complexity (committed in [../results/brain_region_ablation_summary.json](../results/brain_region_ablation_summary.json), `SEED = 20261218`, `10`/category, same `e4b` stores + `26b` reader + orthogonal `claude-sonnet` judge):
-- **What earned its keep:** HippoCampy's capture stage (Temporal Lobe + Hippocampus, `+8.25 pts`, `p = 3.8×10⁻⁵` on `n=400`), Thalamus routing stack (`+2.75 pts`, `p = 0.043` on `n=400`), and Thalamus **Meaning Bridge (`vector_concept_resolution`)** — disabling it (`no_vector_bridge`) dropped `n=60` accuracy from **`78.33% → 75.00%`** (`-3.33 pts`, `+2/-4`, `p = 0.6875`) and **cut `multi-session` in half (`6/10 → 3/10`)**.
+- **What cleared statistical bars on `n=400`:** HippoCampy's capture stage (Temporal Lobe + Hippocampus, `+8.25 pts`, `p = 3.8×10⁻⁵`), with the Thalamus routing + graph stack adding `+2.75 pts` (`p = 0.043`, directional — short of the pre-registered `p < 0.005`).
+- **Directional / inconclusive on `n=60`:** Disabling the Thalamus **Meaning Bridge (`vector_concept_resolution`, `no_vector_bridge`)** moved `n=60` accuracy from `78.33% → 75.00%` (`-3.33 pts`, `+2/-4`, `p = 0.6875`, not statistically significant; `multi-session` `6/10 → 3/10`).
 - **What failed its gate (`#611` Pass-2 bridge expansion):** Appending 2-hop bridge turns directly into the shared ~4k-token pool (`CAMPY_PASS2_BRIDGE_EXPANSION=1`) scored **`46/60 (76.67%)`** vs. **`47/60 (78.33%)`** (`+2/-3`, `p = 1.000`): it lifted `temporal-reasoning` (`6/10 → 8/10`) but hurt `multi-session` (`6/10 → 4/10`) by crowding out Pass-1 turns. Kept **OFF** by default pending dedicated bonus-slot isolation.
 
 #### 2.0b Provenance, Freshness & External Baseline: HippoCampy vs. Mem0 (`campy-benchmarks` PR #48, 43 Probes)
@@ -244,7 +245,7 @@ Can a modern mobile/edge-class model (`gemma4:e4b`, 9.6 GB; `qwen3:8b`, 5.2 GB) 
 | **Frontier Opus** (ref) | **Oracle (`n=100`, ~6k)** | — | — | **`83.0%` (`83/100`)** | — | — |
 
 **Key controlled takeaways:**
-- **Campy delivers `+10.0` to `+23.3 pts` over Flat-RAG on EVERY tested model family and tier** (`gemma4:e4b`, `qwen3:8b`, `gemma4:26b`, and `claude-opus-4-8`), clearing `p < 0.025` on Oracle `n=100` for both `gemma4:e4b` (`p = 0.00091`) and `qwen3:8b` (`p = 0.0227`), and beating/tying Flat-RAG in **6/6 categories** on the strictly held-out `n=70` LongMemEval-S split for both `gemma4:26b` and `gemma4:e4b`.
+- **Campy delivers `+10.0` to `+23.3 pts` over Message-Only Flat-RAG across the tested model families** (`gemma4:e4b`, `qwen3:8b`, `gemma4:26b`, and `claude-opus-4-8`; vs. Equal-Compute Flat-RAG, `gemma4:26b` is `+8.6 pts` on held-out `n=70` and `+2.75 pts` on `n=400`, `p = 0.043`), clearing `p < 0.025` on Oracle `n=100` for both `gemma4:e4b` (`p = 0.00091`) and `qwen3:8b` (`p = 0.0227`), and beating/tying Flat-RAG in **6/6 categories** on the strictly held-out `n=70` LongMemEval-S split for both `gemma4:26b` and `gemma4:e4b`.
 - **Pure on-device mobile capture breakthrough (closing the asymmetric capture gap on Oracle `n=100`):** Running **`gemma4:e4b` (9.6 GB) 100% solo** for **both** Oxigraph capture (`1,969` Observations, `32.4%` `HAS_OBJECT` links — `10.8×` higher than `llama3.1:8b`'s `3.0%`) and answering — with **zero `26B` model anywhere in the pipeline** — matched `26B`-captured Campy to the exact point at **`72.0%` (`72/100`, `+6/-6`, `p=1.000`)**, beating `gemma4:e4b` Flat-RAG (`54.0%`) by **`+18.0 pts` (`+22/-4`, `p = 0.000534`)** and Raw 32k (`63.0%`) by `+9.0 pts`. Cross-validated by orthogonal **`claude-sonnet`**: **`71.0%` (`71/100`) with `97.0%` agreement (`Cohen's κ = 0.926`)**.
 - **Honest nuance on `qwen3:8b`:** On short ~6k-token Oracle histories, Raw 32k `qwen3:8b` already reaches `75.0%` (statistically tied with Campy's `77.0%`, `p = 0.839`, though Campy beats Flat-RAG `65.0%` by `+12.0 pts`, `p = 0.0227`, and hits `10/10` on `single-session-preference`). At ~108k tokens (LongMemEval-S), raw `qwen3:8b` overflows its 40k native context window completely, whereas Campy enables `66.7%` (`+20.0 pts` over Flat-RAG) in ~4k tokens.
 
@@ -282,7 +283,7 @@ To keep this report trustworthy for technical evaluators, we explicitly flag wha
 
 ## 8. Replicable Methodology & Provenance
 
-The results in Sections 2.1–6 can be checked against the committed artifact **`learnings/results/paper3_benchmark_summary.json` (schema v2.0)**. Section 2.0 is backed by `lme_s_400_summary.json`, 2.0a by `brain_region_ablation_summary.json`, 2.0b by `provenance_recall_campy_vs_mem0.json`, and the Stage 0 raw Opus run by `lme_m_12_stage0_raw_opus_summary.json`, all in `learnings/results/`.
+The results in Sections 2.1–6 can be checked against the committed artifact **`learnings/results/paper3_benchmark_summary.json` (schema v2.0)**. Section 2.0 is backed by `lme_s_400_summary.json` and all 1,600 per-question graded verdicts in **`lme_s_400_graded_records.json`** *(note: the secondary cross-judge mentioned in the pre-registration was not run; all 1,600 records were graded by the primary orthogonal `claude-sonnet` judge)*, 2.0a by `brain_region_ablation_summary.json`, 2.0b by `provenance_recall_campy_vs_mem0.json`, and the Stage 0 raw Opus run by `lme_m_12_stage0_raw_opus_summary.json`, all in `learnings/results/`.
 
 ### 8.1 Commits & Runtime Code Invariance
 - **Repository:** `engramist/hippocampy`
