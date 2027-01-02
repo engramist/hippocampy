@@ -396,9 +396,9 @@
         title: "Structured Capture Drives Most of the +11-Point Win — With Graph & Routing Adding +2.75 More",
         story: [
           "To check this wasn't luck, we ran a pre-registered 4-arm blind test across 400 never-touched book-length conversations (~108k tokens each) using on-device Gemma 4 (e4b) for capture, local Gemma 4 (26B) as the reader, and an independent judge (Claude Sonnet).",
-          "Skeptics fairly ask: 'Is the win coming from the structured fact notes or from the graph lookup?' Our 4-arm split gives an honest answer: structured entity-resolved capture accounts for +8.25 of the +11.0 points (64.5% → 72.8%, p = 0.000038). Adding HippoCampy's advice routing and graph traversal lifts that another +2.75 points to 75.5% (p = 0.043, short of the stricter p < 0.005 bar we set before the run), with pure graph lookup alone contributing +1.25 points (p = 0.359, not yet statistically significant at 108k tokens)."
+          "Skeptics fairly ask: 'Is the win coming from the fact notes or from the graph lookup?' Both are parts of HippoCampy, and our 4-arm split measures each: its fact-capture stage accounts for +8.25 of the +11.0 points (64.5% → 72.8%, p = 0.000038). Adding HippoCampy's advice routing and graph traversal lifts that another +2.75 points to 75.5% (p = 0.043, short of the stricter p < 0.005 bar we set before the run), with pure graph lookup alone contributing +1.25 points (p = 0.359, not yet statistically significant at 108k tokens)."
         ],
-        takeaway: "In our pre-registered 400-question unseen test graded by an independent AI (Claude), HippoCampy beat standard Flat-RAG by +11.0 points (p < 0.000001) and beat Equal-Compute Flat-RAG by +2.75 points (p = 0.043, short of our pre-set p < 0.005 bar) — while honestly showing that at 108k tokens, structured fact capture drives 75% of the gain (+8.25 pts) and pure graph traversal adds +1.25 pts (p = 0.359).",
+        takeaway: "In our pre-registered 400-question unseen test graded by an independent AI (Claude), HippoCampy beat standard Flat-RAG by +11.0 points (p < 0.000001) and beat Equal-Compute Flat-RAG by +2.75 points (p = 0.043, short of our pre-set p < 0.005 bar) — while honestly showing that at 108k tokens, HippoCampy's own fact-capture stage drives 75% of the gain (+8.25 pts) and pure graph traversal adds +1.25 pts (p = 0.359).",
         tech: "Pre-registered LongMemEval-S n=400 (0 overlap with n=30/n=70, frozen commit d914544f, on-device gemma4:e4b capture, local gemma4:26b reader with identical PR #591 retry, orthogonal claude-sonnet judge): Arm A Message-Only Flat 258/400 (64.5%) → Arm B Equal-Compute Flat (e4b Obs) 291/400 (72.75%, H4a +8.25 pts, p=0.000038) → Arm C Eq-Flat + advice_routing 297/400 (74.25%, H4b +1.50 pts, p=0.070) → Arm D Full Campy main 302/400 (75.50%; H3 vs A +11.0 pts, p<1e-6; H2 vs B +2.75 pts, p=0.0433, misses the pre-registered p<0.005 line; H1 pure graph D vs C +1.25 pts, +12/-7, p=0.359, not significant at 108k tokens).",
         renderVisual: () => `
           <div class="space-y-3.5 text-xs">
@@ -410,7 +410,7 @@
             <div class="space-y-2">
               ${[
                 ["A. Standard AI Search (Message-Only Flat-RAG)", 64.5, "64.5% (258/400)", "Plain vector + text search over raw chat messages (0 AI note-taking)", "var(--muted-foreground)"],
-                ["B. Equal-Compute Flat-RAG (e4b Fact Notes, No Graph)", 72.75, "72.8% (291/400)", "+8.25 pts (p = 0.000038) — 75% of the total lift comes from structured entity-resolved capture", "var(--warning)"],
+                ["B. Equal-Compute Flat-RAG (HippoCampy's e4b Fact Notes, No Graph Lookup)", 72.75, "72.8% (291/400)", "+8.25 pts (p = 0.000038) — 75% of the total lift comes from HippoCampy's own fact capture", "var(--warning)"],
                 ["C. Equal-Compute Flat + Advice Routing (No Graph)", 74.25, "74.3% (297/400)", "+1.50 pts (p = 0.070) — lifts personal-preference questions from 12.5% → 50.0%", "var(--chart-2)"],
                 ["D. Full HippoCampy (Notes + Advice Routing + Graph)", 75.5, "75.5% (302/400)", "+11.0 pts vs Flat (p < 0.000001) • +2.75 pts vs Eq-Flat (p = 0.043; pre-set bar was 0.005) • pure graph D vs C = +1.25 pts (p = 0.359, n.s. at 108k)", "var(--success)"]
               ].map(([label, pct, big, note, col]) => `
@@ -732,7 +732,7 @@
 
               <div class="p-3.5 rounded-xl bg-[var(--secondary)] border border-dashed border-[var(--border)] space-y-1.5">
                 <div class="font-bold text-[var(--primary)]">What We're Honest About &amp; Testing Next (v2.4 §7)</div>
-                <div class="text-[var(--muted-foreground)]">• <strong>Pre-registered 400-question blind test (Complete):</strong> 75.5% vs 64.5% Flat-RAG (+11.0 pts, p &lt; 10⁻⁶); capture drives +8.25 pts, pure graph lookup +1.25 pts (p = 0.359, n.s. at 108k).</div>
+                <div class="text-[var(--muted-foreground)]">• <strong>Pre-registered 400-question blind test (Complete):</strong> 75.5% vs 64.5% Flat-RAG (+11.0 pts, p &lt; 10⁻⁶); HippoCampy's fact capture drives +8.25 pts, pure graph lookup +1.25 pts (p = 0.359, n.s. at 108k).</div>
                 <div class="text-[var(--muted-foreground)]">• <strong>Short-history crossover (Measured):</strong> On short ~6k-token distractor-free chats (Oracle), Raw Opus gets 91% vs Campy 83% — retrieval earns its keep at 100k–1.2M tokens.</div>
                 <div class="text-[var(--muted-foreground)]">• <strong>Open next:</strong> Million-token n=60 overnight run, real project-chat capture (B587: first version missed its recall line, 45% vs 50%, so it stays off), and baking memory directly into logic (Slide 8).</div>
               </div>
@@ -745,7 +745,7 @@
         kicker: "From Filing Cabinet to Control Plane",
         title: "Baking Memory Into the Logic: Post-Von Neumann Agent Architecture",
         story: [
-          "Our 400-question result revealed the exact architectural frontier: structured capture already delivers +8.25 points (like 2.5D HBM stacking — cleaner, closer facts), but as long as answers are still shuttled across a narrow prompt bus to an LLM reader, pure graph lookup only adds +1.25 points.",
+          "Our 400-question result revealed the exact architectural frontier: HippoCampy's fact capture already delivers +8.25 points (like 2.5D HBM stacking — cleaner, closer facts), but as long as answers are still shuttled across a narrow prompt bus to an LLM reader, pure graph lookup only adds +1.25 points.",
           "The next leap is baking memory directly into the logic — collocating state and computation inside Oxigraph, staying at zero idle power on noise, dialing compute smoothly across a System 1 ↔ System 2 spectrum, and testing whether small local models sharing one graph + Handoff Bus can rival a frontier model."
         ],
         takeaway: "Don't build a bigger filing cabinet for a von Neumann prompt bus — make the graph the compute substrate for supersession, reflexes, routing, and multi-agent coordination.",
