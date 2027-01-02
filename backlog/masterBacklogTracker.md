@@ -259,6 +259,7 @@ Generated from Backlog_Archive032726.md on 2026-03-27.
 | B590 | The Embedding Library Sends Usage Telemetry to Microsoft | P1 | done | TBD | TBD | - | backlog/B590.md |
 | B592 | Keep What Was Decided Apart from What the Code Does | P2 | ready | TBD | TBD | B587 | backlog/B592.md |
 | B593 | The Paper Companions Have No Colours, So Their Charts Show No Bars | P2 | ready | TBD | TBD | - | backlog/B593.md |
+| B594 | Handoffs to an Antigravity Desktop Chat Fail, and the Agent Cannot Pick Them Up | P2 | ready | TBD | TBD | - | backlog/B594.md |
 | B6 | Claude Desktop Adapter (Full) | P3 | complete | TBD | TBD | backlog/plans/B-6-claude-desktop-adapter.md | backlog/B6.md |
 | B7 | ChatGPT Desktop Adapter (Stub → Full) | P3 | complete | TBD | TBD | backlog/plans/B-7-chatgpt-desktop-adapter.md | backlog/B7.md |
 | B8 | Gemini CLI Adapter — DONE | P3 | complete | TBD | TBD | - | backlog/B8.md |
