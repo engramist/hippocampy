@@ -44,8 +44,8 @@
     <main id="stage" class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch"></main>
 
     <footer class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] pt-1">
-      <span id="step-counter">Slide 1 of 6</span>
-      <span>Based on the Paper 3 technical report (v2.1) • Click <strong>"Technical details"</strong> on any slide for exact stats</span>
+      <span id="step-counter">Slide 1 of 8</span>
+      <span>Based on the Paper 3 technical report (v2.4) • Click <strong>"Technical details"</strong> on any slide for exact stats</span>
     </footer>
   </div>
 
@@ -331,7 +331,7 @@
                     ["⏳ Time-Travel Rule", "Graph Vote Router", "Uses current live facts by default, and automatically includes <strong>archived</strong> history when you ask <em>\"before / previous / old / used to / switched from\"</em>."],
                     ["💡 Advice &amp; Preference Rule", "Graph Vote + Ask Router", "Spots recommendation questions (<em>\"any tips?\"</em>), ranks your topic-related preferences first, and exits strict fact-only refusal mode."],
                     ["📊 Multi-Item Widening Rule", "Bundle Compiler", "Spots counting &amp; total questions (<em>\"how many...\"</em>, <em>\"total spent\"</em>) and automatically widens memory slots so scattered items aren't cut off."],
-                    ["🛡️ Answer Safety Nets", "Ask Orchestrator + Checker", "Auto-retries once if a thinking model hits its token cap and outputs blank, and hands <em>\"unsure\"</em> fast-AI replies to a stronger local model."]
+                    ["🛡️ Answer Safety Nets", "Ask Orchestrator + Checker", "Auto-retries once if a thinking model hits its token cap and outputs blank, and hands <em>\"unsure\"</em> fast-AI replies to a stronger local model, if you have set one."]
                   ].map(([title, owner, desc]) => `
                     <div class="p-3 rounded-xl bg-[var(--secondary)] border border-[var(--border)] space-y-1">
                       <div class="flex items-center justify-between gap-1.5">
@@ -370,7 +370,7 @@
               <div class="grid grid-cols-1 md:grid-cols-5 gap-2 items-stretch">
                 ${[
                   ["1. Filler Filter", "Pre-Capture Filter", "temporal_lobe/observations/", "Instantly skips bare chatter (<em>\"thanks\"</em>, <em>\"ok\"</em>) in &lt;0.01 ms before spending any AI compute.", "var(--muted-foreground)"],
-                  ["2. Context Extraction", "Observation Extractor", "temporal_lobe/observations/extract.py", "Reads each message alongside surrounding turns so <em>\"it\"</em> and <em>\"there\"</em> stay clear, extracting <strong>who, action, what, when &amp; exact quote</strong>.", "var(--chart-1)"],
+                  ["2. Context Extraction", "Observation Extractor", "temporal_lobe/observations/entity_resolved.py", "Reads each message alongside surrounding turns so <em>\"it\"</em> and <em>\"there\"</em> stay clear, extracting <strong>who, action, what, when &amp; exact quote</strong>.", "var(--chart-1)"],
                   ["3. Rule Validation Gate", "SHACL &amp; Rule Validator", "hippocampus/observations.py", "Checks every candidate fact against strict rules: must tie to a real subject and carry an exact source quote (no quote = rejected).", "var(--warning)"],
                   ["4. Link &amp; Archive", "SKOS Taxonomy &amp; Links", "hippocampus/kinds.py", "Connects entities into categories (<em>Coach bag → handbag</em>) and marks outdated facts as <strong>archived</strong> when something changes.", "var(--chart-2)"],
                   ["5. Local Graph Store ✓", "Hippocampus Store", "oxigraph_client.py + sqlite-vec", "Saves verified nodes &amp; links in your private local Oxigraph graph + fast vector index on your own machine.", "var(--success)"]
@@ -385,6 +385,7 @@
                   </div>
                 `).join("")}
               </div>
+              <p class="text-[11px] leading-snug text-[var(--muted-foreground)]">Shown as benchmarked. Steps 1 and 2 as drawn run when <code>entity_resolved_capture</code> is switched on; it is off by default.</p>
             </div>
           </div>
         `
@@ -395,10 +396,10 @@
         title: "Structured Capture Drives Most of the +11-Point Win — With Graph & Routing Adding +2.75 More",
         story: [
           "To check this wasn't luck, we ran a pre-registered 4-arm blind test across 400 never-touched book-length conversations (~108k tokens each) using on-device Gemma 4 (e4b) for capture, local Gemma 4 (26B) as the reader, and an independent judge (Claude Sonnet).",
-          "Skeptics fairly ask: 'Is the win coming from the structured fact notes or from the graph lookup?' Our 4-arm split gives an honest answer: structured entity-resolved capture accounts for +8.25 of the +11.0 points (64.5% → 72.8%, p = 0.000038). Adding HippoCampy's advice routing and graph traversal lifts that another +2.75 points to 75.5% (p = 0.043), with pure graph lookup alone contributing +1.25 points (p = 0.359, not yet statistically significant at 108k tokens)."
+          "Skeptics fairly ask: 'Is the win coming from the structured fact notes or from the graph lookup?' Our 4-arm split gives an honest answer: structured entity-resolved capture accounts for +8.25 of the +11.0 points (64.5% → 72.8%, p = 0.000038). Adding HippoCampy's advice routing and graph traversal lifts that another +2.75 points to 75.5% (p = 0.043, short of the stricter p < 0.005 bar we set before the run), with pure graph lookup alone contributing +1.25 points (p = 0.359, not yet statistically significant at 108k tokens)."
         ],
-        takeaway: "In our pre-registered 400-question unseen test graded by an independent AI (Claude), HippoCampy beat standard Flat-RAG by +11.0 points (p < 0.000001) and beat Equal-Compute Flat-RAG by +2.75 points (p = 0.043) — while honestly showing that at 108k tokens, structured fact capture drives 75% of the gain (+8.25 pts) and pure graph traversal adds +1.25 pts (p = 0.359).",
-        tech: "Pre-registered LongMemEval-S n=400 (0 overlap with n=30/n=70, frozen commit d914544f, on-device gemma4:e4b capture, local gemma4:26b reader with identical PR #591 retry, orthogonal claude-sonnet judge): Arm A Message-Only Flat 258/400 (64.5%) → Arm B Equal-Compute Flat (e4b Obs) 291/400 (72.75%, H4a +8.25 pts, p=0.000038) → Arm C Eq-Flat + advice_routing 297/400 (74.25%, H4b +1.50 pts, p=0.070) → Arm D Full Campy main 302/400 (75.50%; H3 vs A +11.0 pts, p<1e-6; H2 vs B +2.75 pts, p=0.0433; H1 pure graph D vs C +1.25 pts, +12/-7, p=0.359, not significant at 108k tokens).",
+        takeaway: "In our pre-registered 400-question unseen test graded by an independent AI (Claude), HippoCampy beat standard Flat-RAG by +11.0 points (p < 0.000001) and beat Equal-Compute Flat-RAG by +2.75 points (p = 0.043, short of our pre-set p < 0.005 bar) — while honestly showing that at 108k tokens, structured fact capture drives 75% of the gain (+8.25 pts) and pure graph traversal adds +1.25 pts (p = 0.359).",
+        tech: "Pre-registered LongMemEval-S n=400 (0 overlap with n=30/n=70, frozen commit d914544f, on-device gemma4:e4b capture, local gemma4:26b reader with identical PR #591 retry, orthogonal claude-sonnet judge): Arm A Message-Only Flat 258/400 (64.5%) → Arm B Equal-Compute Flat (e4b Obs) 291/400 (72.75%, H4a +8.25 pts, p=0.000038) → Arm C Eq-Flat + advice_routing 297/400 (74.25%, H4b +1.50 pts, p=0.070) → Arm D Full Campy main 302/400 (75.50%; H3 vs A +11.0 pts, p<1e-6; H2 vs B +2.75 pts, p=0.0433, misses the pre-registered p<0.005 line; H1 pure graph D vs C +1.25 pts, +12/-7, p=0.359, not significant at 108k tokens).",
         renderVisual: () => `
           <div class="space-y-3.5 text-xs">
             <div class="p-2.5 rounded-xl bg-[var(--secondary)] border border-[var(--border)] text-center">
@@ -411,7 +412,7 @@
                 ["A. Standard AI Search (Message-Only Flat-RAG)", 64.5, "64.5% (258/400)", "Plain vector + text search over raw chat messages (0 AI note-taking)", "var(--muted-foreground)"],
                 ["B. Equal-Compute Flat-RAG (e4b Fact Notes, No Graph)", 72.75, "72.8% (291/400)", "+8.25 pts (p = 0.000038) — 75% of the total lift comes from structured entity-resolved capture", "var(--warning)"],
                 ["C. Equal-Compute Flat + Advice Routing (No Graph)", 74.25, "74.3% (297/400)", "+1.50 pts (p = 0.070) — lifts personal-preference questions from 12.5% → 50.0%", "var(--chart-2)"],
-                ["D. Full HippoCampy (Notes + Advice Routing + Graph)", 75.5, "75.5% (302/400)", "+11.0 pts vs Flat (p < 0.000001) • +2.75 pts vs Eq-Flat (p = 0.043) • pure graph D vs C = +1.25 pts (p = 0.359, n.s. at 108k)", "var(--success)"]
+                ["D. Full HippoCampy (Notes + Advice Routing + Graph)", 75.5, "75.5% (302/400)", "+11.0 pts vs Flat (p < 0.000001) • +2.75 pts vs Eq-Flat (p = 0.043; pre-set bar was 0.005) • pure graph D vs C = +1.25 pts (p = 0.359, n.s. at 108k)", "var(--success)"]
               ].map(([label, pct, big, note, col]) => `
                 <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-1.5">
                   <div class="flex justify-between items-baseline gap-2">
@@ -431,7 +432,7 @@
                 <span class="font-bold text-[var(--foreground)]">Honest Takeaway &amp; 1M-Token Context</span>
                 <span class="px-2 py-0.5 rounded font-mono font-bold bg-[var(--success)]/15 text-[var(--success)]">1,600 Claude verdicts</span>
               </div>
-              <p class="text-xs leading-relaxed text-[var(--foreground)]/85">At 108k tokens, HippoCampy decisively beats Flat-RAG (<strong>+11.0 pts, p &lt; 10⁻⁶</strong>) and Equal-Compute Flat (<strong>+2.75 pts, p = 0.043</strong>), with structured capture doing most of the heavy lifting and graph traversal adding +1.25 pts (helping updates, preferences, and abstentions while tying multi-session at 59.3%). At <strong>1.34M tokens</strong> (Stage 0 pilot, n=12), raw ~950k Opus dropped to <strong>16.7% (2/12)</strong> vs. HippoCampy <strong>75.0% (9/12, p = 0.0156)</strong>.</p>
+              <p class="text-xs leading-relaxed text-[var(--foreground)]/85">At 108k tokens, HippoCampy decisively beats Flat-RAG (<strong>+11.0 pts, p &lt; 10⁻⁶</strong>). Its lead over Equal-Compute Flat is smaller (<strong>+2.75 pts, p = 0.043</strong>) and misses the p &lt; 0.005 bar we set beforehand, with structured capture doing most of the heavy lifting and graph traversal adding +1.25 pts (helping updates, preferences, and abstentions while tying multi-session at 59.3%). At <strong>1.34M tokens</strong> (Stage 0 pilot, n=12), raw ~950k Opus dropped to <strong>16.7% (2/12)</strong> vs. HippoCampy <strong>75.0% (9/12, p = 0.0156)</strong>.</p>
             </div>
           </div>
         `
@@ -506,7 +507,7 @@
           "What about tiny AI models small enough to run on an everyday laptop or future phone (just 5–10 GB)? Normally, long conversations overwhelm them — one small model literally crashes past its memory limit on book-length chats.",
           "Toggle between the two small models on the right. When plugged into HippoCampy's memory map, both jump +10 to +20 points over standard search — and even better, the 9.6 GB mobile Gemma 4 e4b can now build AND read its own memory map 100% solo (no big model needed), scoring the exact same 72%!"
         ],
-        takeaway: "Good memory acts like a superpower for small models — a 9.6 GB mobile-class AI can now build and read its own memory on short multi-day chats; long-chat on-device capture is next.",
+        takeaway: "Good memory acts like a superpower for small models — a 9.6 GB mobile-class AI can now build and read its own memory on short multi-day chats; doing both solo on book-length chats is next.",
         tech: "Pure on-device breakthrough (Oracle n=100, main @ b1b0084a / PR #595): gemma4:e4b (9.6 GB) doing BOTH Oxigraph capture (1,969 obs, 32.4% HAS_OBJECT links) and reading solo scored 72.0% (72/100) — exact tie with 26B-captured Campy (72.0%, +6/-6, p=1.000), beating Flat-RAG (54.0%) by +18.0 pts (+22/-4, p=0.000534) and Raw 32k (63.0%) by +9.0 pts; orthogonal claude-sonnet judge: 71.0% (97.0% agreement, κ=0.926). Hub-to-edge LME-S (legacy held-out n=70): gemma4:e4b 68.6% vs 58.6% Flat-RAG (+10.0 pts, p=0.143; 6/6 cats won/tied). qwen3:8b (5.2 GB): LME-S n=30 (in-sample diagnostic) 66.7% vs 46.7% Flat-RAG (+20.0 pts, p=0.070; raw overflows 40k window); Oracle n=100 77.0% vs 65.0% Flat-RAG (p=0.0227) & 75.0% Raw 32k.",
         renderVisual: () => `
           <div class="space-y-3.5 text-xs">
@@ -680,7 +681,7 @@
           "Drag the slider to simulate your team's daily question volume, and see what we're testing next to keep raising the bar."
         ],
         takeaway: "At 100 questions/day, HippoCampy turns a $4,860/month raw-history cloud bill into ~$180/month on Claude Opus — or $0/month running locally.",
-        tech: "Cost model: ~108k input tokens/q (~$1.62/q at Anthropic's $15/M input rate as of 2026-12-08) vs ~4k tokens/q (~$0.06/q) on claude-opus-4-8 (~27× token reduction). Quota: Window 1 answered 85 questions (30 LME-S + 55 Oracle); Window 2 completed remaining 45 Oracle (83/100; paired Raw Opus Oracle baseline = 91/100 on ~6k distractor-free histories, confirming the short-history crossover boundary). Open milestones (v2.1 §7): pre-registered 4-arm run on 400 untouched LME-S questions (with advice_routing-only arm & equal empty-answer retries, currently running), e4b capture on 108k LME-S, external frameworks (Mem0/Zep/MemOS), and a larger LME-M sample.",
+        tech: "Cost model: ~108k input tokens/q (~$1.62/q at Anthropic's $15/M input rate as of 2026-12-08) vs ~4k tokens/q (~$0.06/q) on claude-opus-4-8 (~27× token reduction). Quota: Window 1 answered 85 questions (30 LME-S + 55 Oracle); Window 2 completed remaining 45 Oracle (83/100; paired Raw Opus Oracle baseline = 91/100 on ~6k distractor-free histories, confirming the short-history crossover boundary). Done since (v2.4): the pre-registered 4-arm run on 400 untouched LME-S questions, with e4b capture on all 400 108k stores (§2.0), and Mem0 on the 43-probe provenance suite (§2.0b). Open milestones (v2.4 §7): an e4b reader on those 400 stores, external frameworks on the QA benchmarks (Mem0/Zep/MemOS), and a larger LME-M sample.",
         renderVisual: () => {
           const rawMo = Math.round(dailyQueries * 30 * 1.62);
           const campyOpusMo = Math.round(dailyQueries * 30 * 0.06);
@@ -730,10 +731,10 @@
               </div>
 
               <div class="p-3.5 rounded-xl bg-[var(--secondary)] border border-dashed border-[var(--border)] space-y-1.5">
-                <div class="font-bold text-[var(--primary)]">What We're Honest About &amp; Testing Next (v2.1 §7)</div>
+                <div class="font-bold text-[var(--primary)]">What We're Honest About &amp; Testing Next (v2.4 §7)</div>
                 <div class="text-[var(--muted-foreground)]">• <strong>Pre-registered 400-question blind test (Complete):</strong> 75.5% vs 64.5% Flat-RAG (+11.0 pts, p &lt; 10⁻⁶); capture drives +8.25 pts, pure graph lookup +1.25 pts (p = 0.359, n.s. at 108k).</div>
                 <div class="text-[var(--muted-foreground)]">• <strong>Short-history crossover (Measured):</strong> On short ~6k-token distractor-free chats (Oracle), Raw Opus gets 91% vs Campy 83% — retrieval earns its keep at 100k–1.2M tokens.</div>
-                <div class="text-[var(--muted-foreground)]">• <strong>Open next:</strong> Million-token n=60 overnight run, real project-chat capture &amp; quiet gating (B587), and baking memory directly into logic (Slide 8).</div>
+                <div class="text-[var(--muted-foreground)]">• <strong>Open next:</strong> Million-token n=60 overnight run, real project-chat capture (B587: first version missed its recall line, 45% vs 50%, so it stays off), and baking memory directly into logic (Slide 8).</div>
               </div>
             </div>
           `;
@@ -787,7 +788,7 @@
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
                 <div class="p-2 rounded-lg bg-[var(--secondary)] border border-[var(--border)]">
                   <div class="font-bold text-[var(--foreground)]">1. Biomimetic Memory</div>
-                  <div class="text-[var(--muted-foreground)] mt-0.5">Rule-verified capture + quiet gating on raw noisy streams (B587 queued; B591 untested)</div>
+                  <div class="text-[var(--muted-foreground)] mt-0.5">Rule-verified capture + quiet gating on raw noisy streams (B587 v1 missed its recall line, kept OFF; B591 untested)</div>
                 </div>
                 <div class="p-2 rounded-lg bg-[var(--secondary)] border border-[var(--border)]">
                   <div class="font-bold text-[var(--foreground)]">2. Graph-as-Logic</div>
