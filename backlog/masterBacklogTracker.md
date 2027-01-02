@@ -248,7 +248,7 @@ Generated from Backlog_Archive032726.md on 2026-03-27.
 | B487 | Neighbour Expansion in the Conversation Stage | P2 | implemented (off by default; gate pending: LoCoMo-10 replay, held-out conv-30 + dev, McNemar) | TBD | TBD | - | backlog/B487.md |
 | B488 | An Archived Message Can Keep a Stale `archived=false` | P2 | complete (2026-10-19; found while building B487) | TBD | TBD | - | backlog/B488.md |
 | B577 | current_truth soft-fails with "Invalid control character" JSON errors | P2 | open | TBD | TBD | - | backlog/B577.md |
-| B579 | The personal daemon ignores ~/.campy/config.toml (the repo's campy.toml wins) | P2 | open | TBD | TBD | - | backlog/B579.md |
+| B579 | The personal daemon ignores ~/.campy/config.toml (the repo's campy.toml wins) | P2 | in review | TBD | TBD | - | backlog/B579.md |
 | B583 | Deterministic Pass-2 SPARQL Bridge-Entity Expansion in compile_context / ask (#611) | P2 | ready | TBD | TBD | - | backlog/B583.md |
 | B584 | Isolated Tier-1 Provisional Graph for Zero-LLM Sub-Second Recency Recall (#612) | P2 | ready | TBD | TBD | - | backlog/B584.md |
 | B585 | Brain-Region Architectural Ablation Study (Year-Plan Claim Test) (#613) | P2 | ready | TBD | TBD | - | backlog/B585.md |

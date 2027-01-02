@@ -54,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
     p = Path(args.store).expanduser()
     db_dir = p / "brain.db" if (p / "brain.db").exists() else p
     client = OxigraphClient(db_dir)
-    stats = asyncio.run(backfill_typed_objects(client, load_config(), limit=args.limit or None, log_every=500))
+    stats = asyncio.run(backfill_typed_objects(client, load_config(REPO / "campy.toml"), limit=args.limit or None, log_every=500))
     d = stats.as_dict()
     if args.json:
         print(json.dumps(d, indent=2))

@@ -344,6 +344,14 @@ _DEFAULT_CONFIG = {
         "bind_host": "127.0.0.1",
         "auth": "none",   # "none" | "iam" | "oidc"
     },
+    # B579: campy.toml's shipped values (B354). The daemon's inline fallbacks are the older ones behind
+    # the 2026-08-22 restart loop, and a user file written before B354 has no [watchdog] section.
+    "watchdog": {
+        "enabled": True,
+        "check_interval_seconds": 300,
+        "growth_threshold_mb": 4000,
+        "consecutive_breaches_required": 6,
+    },
 }
 
 
@@ -750,10 +758,14 @@ def load_config(config_path: str | Path | None = None) -> dict:
     """
     Load campy.toml. Searches in order:
       1. Explicit path (if provided)
-      2. Current working directory
-      3. ~/.campy/config.toml or legacy ~/.sidequests/config.toml
-         -- or, when CAMPY_HOME is set, only $CAMPY_HOME/config.toml (an
-         isolated instance must never pick up the user's personal config)
+      2. The user's file: ~/.campy/config.toml -- or, when CAMPY_HOME is set,
+         $CAMPY_HOME/config.toml and never the personal one
+      3. campy.toml (or legacy sidequests.toml) in the working directory
+      4. Legacy ~/.sidequests/config.toml (not when CAMPY_HOME is set)
+    The first file found is used alone; files are not merged. The user's file
+    comes before the working directory because launchd starts the daemon inside
+    the repo, whose tracked campy.toml used to hide it (B579). Code that needs a
+    reproducible config must pass an explicit path.
     Raises FileNotFoundError if no config found.
     """
     if sys.version_info >= (3, 11):
@@ -776,18 +788,14 @@ def load_config(config_path: str | Path | None = None) -> dict:
     # No explicit path — search default locations.
     from campy.paths import home_override
 
+    override = home_override()
     search_paths = [
+        (override or Path.home() / ".campy") / "config.toml",
         Path.cwd() / "campy.toml",
         Path.cwd() / "sidequests.toml",
     ]
-    override = home_override()
-    if override is not None:
-        search_paths.append(override / "config.toml")
-    else:
-        search_paths += [
-            Path.home() / ".campy" / "config.toml",
-            Path.home() / ".sidequests" / "config.toml",
-        ]
+    if override is None:
+        search_paths.append(Path.home() / ".sidequests" / "config.toml")
 
     for path in search_paths:
         if path.exists():

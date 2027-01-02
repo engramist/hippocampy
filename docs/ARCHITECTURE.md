@@ -200,6 +200,12 @@ Everything else should earn its way into the prompt.
 
 ## LLM Provider Configuration (`campy.toml`)
 
+`load_config()` uses the first file it finds and does not merge files: an explicit path, then the user's file
+(`~/.campy/config.toml`, or `$CAMPY_HOME/config.toml` when `CAMPY_HOME` is set), then `campy.toml` in the working
+directory, then the legacy `~/.sidequests/config.toml`. Keys missing from that file take the built-in defaults.
+`campy status` prints the file in use. Benchmarks and scripts that must be reproducible pass an explicit path or
+set `CAMPY_HOME` (B579).
+
 ```toml
 [llm]
 provider = "ollama"           # ollama | openai | anthropic | google

@@ -221,23 +221,17 @@ async def run_smoke_tests() -> dict:
         time.sleep(2)
 
     # 2. Check LLM (Ollama)
-    # Try to find config to see what provider to check
-    repo_root = Path(__file__).parent.parent.parent
-    config_path = repo_root / "campy.toml"
+    # Check the provider in the config the daemon loads (B579), not always the repo's campy.toml.
     provider = "ollama"
     base_url = "http://localhost:11434/v1"
     llm_cfg: dict = {}
-
-    if config_path.exists():
-        try:
-            import tomllib
-            with open(config_path, "rb") as f:
-                config = tomllib.load(f)
-                llm_cfg = config.get("llm", {})
-                provider = llm_cfg.get("provider", "ollama")
-                base_url = llm_cfg.get("base_url", "http://localhost:11434/v1")
-        except Exception:
-            pass
+    try:
+        from campy.brain.brainstem.config import load_config
+        llm_cfg = load_config().get("llm", {})
+        provider = llm_cfg.get("provider", provider)
+        base_url = llm_cfg.get("base_url", base_url)
+    except Exception as exc:  # no config yet, or a broken one: check the default provider, and say why
+        print(f"  [!] Config not readable ({exc}); checking the default Ollama provider")
 
     if provider == "ollama":
         results["LLM Provider Connectivity"] = check_ollama(base_url)
