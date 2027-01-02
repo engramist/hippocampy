@@ -7,9 +7,12 @@ both answers. The person is the store's one user; the project is the one the tur
 
 Writes (idempotent):
   session_subjects.ensure_concept    the User Concept or a project Concept, created once under a fixed id
+  session_subjects.mark_lasting_read the idle batch has read this turn
   session_subjects.link_project      `MainQuest -ABOUT_PROJECT-> Concept` (at most one, first wins)
 Reads:
   session_subjects.message_projects  the project folders and project Concepts of a turn's session
+  session_subjects.lasting_waiting   the project turns the idle batch has not read yet (the graph is the queue)
+  session_subjects.last_user_turn    when the user last typed anything
   session_subjects.named_speaker     whether anyone in the turn's session is named (then "I" is not the user)
 """
 
@@ -108,6 +111,58 @@ SESSION_SUBJECT_QUERIES = [
               ?q a campy:MainQuest ; campy:quest_id ?qid .
               ?c a campy:Concept ; campy:concept_id ?cid .
               FILTER NOT EXISTS { ?q campy:ABOUT_PROJECT ?had }
+            }
+            """,
+    ),
+    NamedQuery(
+        name="session_subjects.lasting_waiting",
+        cypher="""
+        MATCH (m:Message)-[:SENT_IN]->(:Session)-[:WORKING_ON]->(q:MainQuest)
+        WHERE m.role = 'user' AND q.git_repo_root <> '' AND m.lasting_read_by IS NULL AND m.created_at >= $since
+          AND (m.archived IS NULL OR m.archived = false)
+        RETURN DISTINCT m.message_id AS message_id, m.created_at AS created_at
+        ORDER BY created_at, message_id LIMIT $limit
+        """,
+        params=("since", "limit"),
+        mutating=False,
+        description="B587 v2: user turns of project sessions that the idle batch has not read, oldest first",
+        sparql="""
+            SELECT DISTINCT ?message_id ?created_at WHERE {
+              ?m a campy:Message ; campy:role "user" ; campy:message_id ?message_id ; campy:created_at ?at ;
+                 campy:SENT_IN/campy:WORKING_ON ?q .
+              ?q a campy:MainQuest ; campy:git_repo_root ?root .
+              FILTER(STRLEN(STR(?root)) > 0)
+              BIND(xsd:dateTime(STR(?at)) AS ?created_at)     # some writers store the time as text
+              FILTER(?created_at >= ?since)
+              FILTER NOT EXISTS { ?m campy:lasting_read_by ?by }
+              FILTER NOT EXISTS { ?m campy:archived true }
+            }
+            ORDER BY ?created_at ?message_id
+            """,
+    ),
+    NamedQuery(
+        name="session_subjects.last_user_turn",
+        cypher="MATCH (m:Message) WHERE m.role = 'user' RETURN max(m.created_at) AS at",
+        params=(),
+        mutating=False,
+        description="B587 v2: when the newest user turn was captured",
+        sparql="""
+            SELECT (MAX(xsd:dateTime(STR(?t))) AS ?at) WHERE {
+              ?m a campy:Message ; campy:role "user" ; campy:created_at ?t .
+            }
+            """,
+    ),
+    NamedQuery(
+        name="session_subjects.mark_lasting_read",
+        cypher="MATCH (m:Message {message_id: $mid}) WHERE m.lasting_read_by IS NULL SET m.lasting_read_by = $by",
+        params=("mid", "by"),
+        mutating=True,
+        description="B587 v2: mark a turn as read by the idle batch, with the rule version that read it",
+        sparql="""
+            INSERT { ?m campy:lasting_read_by ?by . }
+            WHERE {
+              ?m a campy:Message ; campy:message_id ?mid .
+              FILTER NOT EXISTS { ?m campy:lasting_read_by ?had }
             }
             """,
     ),

@@ -2353,6 +2353,8 @@ SCHEMA_MIGRATIONS: list[tuple[str, str, str]] = [
     ("Observation", "conflict_status", "STRING"),
     # B587: lasting | one_off | unsure for a claim made in a project chat; NULL (every other claim) = not judged.
     ("Observation", "durability", "STRING"),
+    # B587 v2: the rule version of the idle batch that read this turn for lasting facts; NULL = still waiting.
+    ("Message", "lasting_read_by", "STRING"),
     ("Decision", "certified_by", "STRING"),
     ("Decision", "certified_at", "TIMESTAMP"),
     ("Constraint", "certified_by", "STRING"),

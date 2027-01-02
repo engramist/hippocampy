@@ -51,6 +51,15 @@ graph_prune_threshold = 0.30  # percentile cutoff for pruning prunable graph nod
 structured_format = "toon"    # toon format for tabular / structured data
 ast_compression = true        # enable AST code folding
 
+# B587 v2: lasting facts from project chats, read by a larger local model while the machine is idle. Off by default.
+# The model needs about 18 GB; it is loaded for a batch and unloaded after it.
+[observations]
+lasting_facts_batch = false
+lasting_facts_model = "gemma4:26b"
+batch_idle_minutes = 10         # no keyboard, mouse or new message for this long
+batch_blocked_hours = "23-7"    # overnight benchmark runs have the GPU
+batch_min_free_gb = 20
+
 [capture]
 enabled = true
 

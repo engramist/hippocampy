@@ -106,6 +106,7 @@ def test_every_documented_override_applies():
         "CAMPY_TRACKER_SIDE_BRANCH": "1",
         "CAMPY_SPOKEN_BY": "1",
         "CAMPY_ENTITY_RESOLVED_CAPTURE": "1",
+        "CAMPY_LASTING_FACTS_BATCH": "1",
         "CAMPY_SOURCE_STAMP": "0",
         "CAMPY_FRESHNESS_HEDGE": "1",
         "CAMPY_FRESHNESS_FAST_DAYS": "45",
@@ -150,6 +151,7 @@ def test_every_documented_override_applies():
     assert cfg["loop"]["spoken_by"] is True
     assert cfg["observations"]["evidence_entity_links"] is True
     assert cfg["observations"]["entity_resolved_capture"] is True
+    assert cfg["observations"]["lasting_facts_batch"] is True
     assert cfg["llm"] == {"provider": "bedrock", "model": "us.example.model-v1:0",
                           "region": "us-east-1", "base_url": "https://llm.internal/v1",
                           "max_tokens": 1024}

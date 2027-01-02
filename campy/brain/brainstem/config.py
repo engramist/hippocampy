@@ -277,6 +277,15 @@ _DEFAULT_CONFIG = {
         # B587: a session that works on one project folder is read with the work-chat form instead: subjects are the
         # user or the project, and each fact is tagged lasting / one_off / unsure (one_off is not recalled).
         "entity_resolved_capture": False,
+        # B587 v2 (default OFF; env CAMPY_LASTING_FACTS_BATCH=1): when the machine is idle, a larger local model reads
+        # the waiting project-chat turns for lasting facts, then is unloaded. Independent of entity_resolved_capture.
+        "lasting_facts_batch": False,
+        "lasting_facts_model": "gemma4:26b",   # local Ollama only
+        "batch_idle_minutes": 10,              # no keyboard, mouse or new turn for this long
+        "batch_blocked_hours": "",             # local hours it must not run, e.g. "23-7"
+        "batch_min_free_gb": 20,               # memory that must be free before the model is loaded
+        "batch_max_messages": 60,
+        "batch_max_age_days": 7,               # older turns are not read
     },
     "compression": {
         "strategy": "two_lane",       # two_lane (Protected Lane zero loss + Bulk Lane lossy)
@@ -553,6 +562,8 @@ ENV_OVERRIDES: dict[str, tuple[str, str, object]] = {
     "CAMPY_CERTIFIED_LOCK": ("observations", "certified_lock", _parse_bool),
     # Entity-resolved typed capture (default off; in no profile until gated).
     "CAMPY_ENTITY_RESOLVED_CAPTURE": ("observations", "entity_resolved_capture", _parse_bool),
+    # B587 v2: lasting facts read in batches while the machine is idle (default off).
+    "CAMPY_LASTING_FACTS_BATCH": ("observations", "lasting_facts_batch", _parse_bool),
     # Deterministic pre-capture filler filter (default off; in no profile until gated).
     "CAMPY_PRE_CAPTURE_FILTER": ("observations", "pre_capture_filter", _parse_bool),
     "CAMPY_LLM_PROVIDER": ("llm", "provider", str.strip),
