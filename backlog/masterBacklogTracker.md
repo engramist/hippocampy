@@ -247,7 +247,7 @@ Generated from Backlog_Archive032726.md on 2026-03-27.
 | B484 | Time Normalisation at Capture (M4.2) | P2 | implemented (flag-free; gate pending: LoCoMo temporal categories via replay with the backfill) | TBD | TBD | - | backlog/B484.md |
 | B487 | Neighbour Expansion in the Conversation Stage | P2 | implemented (off by default; gate pending: LoCoMo-10 replay, held-out conv-30 + dev, McNemar) | TBD | TBD | - | backlog/B487.md |
 | B488 | An Archived Message Can Keep a Stale `archived=false` | P2 | complete (2026-10-19; found while building B487) | TBD | TBD | - | backlog/B488.md |
-| B577 | current_truth soft-fails with "Invalid control character" JSON errors | P2 | open | TBD | TBD | - | backlog/B577.md |
+| B577 | current_truth soft-fails with "Invalid control character" JSON errors | P2 | cause found (2027-01-01): test runs writing to the real log, fixed by B589; one-day log check open | TBD | TBD | - | backlog/B577.md |
 | B579 | The personal daemon ignores ~/.campy/config.toml (the repo's campy.toml wins) | P2 | in review | TBD | TBD | - | backlog/B579.md |
 | B583 | Deterministic Pass-2 SPARQL Bridge-Entity Expansion in compile_context / ask (#611) | P2 | ready | TBD | TBD | - | backlog/B583.md |
 | B584 | Isolated Tier-1 Provisional Graph for Zero-LLM Sub-Second Recency Recall (#612) | P2 | ready | TBD | TBD | - | backlog/B584.md |

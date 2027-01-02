@@ -1595,3 +1595,11 @@ Replays on kept stores (DMR 50, LoCoMo-10 conv-26 60), 26B judge with 3 votes.
 - **Result:** `145/226 (64.16%)` vs `Arm C/D` `144/226 (63.72%)` (`+0.44 pts`, `+4 / -3`, McNemar `p = 1.0` — **failed gate**). Breakdown: `multi-session` `67 → 67 (0.00 pts, +1/-1, p = 1.0)`; `temporal-reasoning` `77 → 78 (+0.88 pts, +3/-2, p = 1.0)`. Gained: `3fdac837`, `gpt4_e072b769`, `2ebe6c92`, `gpt4_2f56ae70`. Lost: `a1cc6108`, `gpt4_85da3956`, `982b5123`.
 - **Decision:** Keep `[retrieval] graph_compute = false` (default OFF) and **stop read-side SPARQL tweaks** over existing `created_at` observations.
 - **Lesson (Principle 7):** Two consecutive read-side iterations (`+1.33 pts`, `+0.44 pts`) show read-side timeline formatting over `Observation.created_at` is ceiling-bound. Worse, injecting `created_at` (when the user *mentioned* an event) caused the 26B reader to confuse mention date with actual event date on temporal regressions (`gpt4_85da3956`, `982b5123`). Moving `multi-session` + `temporal-reasoning` by `>= +5.0 pts` requires **capture** to write structured `event_date` (resolved against turn timestamp) and numeric `quantity`/`unit` edges first.
+
+### 2027-01-01 B577: the `current_truth` JSON errors were our own tests
+- **Why:** the activity log held repeated `current_truth` soft failures, `Invalid control character at: line 1 column 37 (char 36)`, which looked like agents silently losing recall.
+- **What was done:** read the real log (read only), matched each event to its neighbours, reproduced the error, and ran the suspect tests in a throwaway home folder on the commit before B589 and on `main`. No model, no score.
+- **Lines set before the run:** none; this was a diagnosis.
+- **Result:** all 221 events came from `tests/test_fail_open.py`, whose stub daemon sends cut-off JSON. Before B589 those tests log the event in the home folder; on `main` they do not. Stored control characters come back unchanged over the socket and HTTP.
+- **Decision:** no product change. Regression tests added; the one-day log check on the card stays open.
+- **Lesson:** before treating a log entry as a live fault, look at what was logged beside it. Activity-log and `campy doctor` soft-failure counts from before 2026-12-29 mix real use with test runs, so do not use them as evidence about recall.
