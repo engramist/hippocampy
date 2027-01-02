@@ -34,7 +34,7 @@ class _StubAnalysis:
     kind_id: str | None = None
 
 
-def _seed_store(tmp_path: Path) -> OxigraphClient:
+def _seed_store(tmp_path: Path, *, include_retro: bool = False) -> OxigraphClient:
     db = OxigraphClient(str(tmp_path / "graph"))
 
     # Subjects
@@ -112,6 +112,32 @@ def _seed_store(tmp_path: Path) -> OxigraphClient:
 
     # Mark o_dep as DEPRECATED_BY o_jan
     db.write_edge("DEPRECATED_BY", obs_uri["o_dep"], obs_uri["o_jan"])
+
+    if include_retro:
+        # Observation mentioned on 2026-05-10 whose resolved event date (time_start) was 2026-02-05
+        u_ent = db.write_node("Concept", {"concept_id": "e_c_retro", "text_raw": "Winter Acoustic Set"})
+        db.write_edge("INSTANCE_OF", u_ent, kind_uri["k_concert"])
+        u_msg = db.write_node("Message", {
+            "message_id": "m_may_retro",
+            "text_raw": "Back in early February I went to Winter Acoustic Set.",
+            "role": "user",
+            "speaker": "User",
+            "occurred_at": datetime.fromisoformat("2026-05-10T10:00:00+00:00"),
+        })
+        u_obs = db.write_node("Observation", {
+            "observation_id": "o_retro",
+            "subject_id": "c_user",
+            "predicate": "did",
+            "object_text": "Winter Acoustic Set",
+            "object_id": "e_c_retro",
+            "time_start": datetime.fromisoformat("2026-02-05T00:00:00+00:00"),
+            "observed_at": datetime.fromisoformat("2026-05-10T10:00:00+00:00"),
+            "evidence_text": "went to Winter Acoustic Set in early February",
+        })
+        db.write_edge("HAS_SUBJECT", u_obs, subj_uri["c_user"])
+        db.write_edge("HAS_OBJECT", u_obs, u_ent)
+        db.write_edge("EVIDENCED_BY", u_obs, u_msg)
+
     return db
 
 
@@ -172,7 +198,32 @@ async def test_pillar2_sparql_distinct_count_and_chronological_order(tmp_path: P
     prompt = _bundle_to_prompt(bundle, analysis.question, cfg)
     assert "[graph_computed:" in prompt
     assert "[computed: count]" not in prompt
-    assert "[2026-01-10]" in prompt and "[m_jan]" in prompt
+    assert "[mentioned: 2026-01-10]" in prompt and "[m_jan]" in prompt
+
+
+@pytest.mark.asyncio
+async def test_pillar2_time_start_orders_by_event_date_not_mention_date(tmp_path: Path):
+    """Observation mentioned in May with resolved time_start in February must sort BEFORE March
+    inside Oxigraph SPARQL and render distinct [event: ... | mentioned: ...] provenance."""
+    db = _seed_store(tmp_path, include_retro=True)
+    cfg = {"retrieval": {"graph_compute": True}}
+    analysis = _StubAnalysis(
+        question="Which concert happened first?",
+        subject_id="c_user",
+        kind_id="k_concert",
+    )
+    sec = await stage_graph_computed(db, cfg, analysis)
+    assert sec is not None
+    items = sec["content"]
+    # Ordered by COALESCE(time_start, observed_at): Jan 10 -> Feb 05 (retro!) -> Feb 20 -> Mar 15 -> May 04
+    assert [e["event_at"] for e in items] == [
+        "2026-01-10", "2026-02-05", "2026-02-20", "2026-03-15", "2026-05-04",
+    ]
+    retro = items[1]
+    assert retro["obs_id"] == "o_retro"
+    assert retro["time_start"] == "2026-02-05"
+    assert retro["mentioned_at"] == "2026-05-10"
+    assert "[event: 2026-02-05 | mentioned: 2026-05-10]" in retro["text"]
 
 
 @pytest.mark.asyncio

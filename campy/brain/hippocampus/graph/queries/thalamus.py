@@ -2664,18 +2664,18 @@ GRAPH_VOTE_QUERIES: list[NamedQuery] = [
         name="thalamus.subject_computed_timeline",
         cypher=(
             "MATCH (s:Concept {concept_id: $sid})<-[:HAS_SUBJECT]-(o:Observation)-[:EVIDENCED_BY]->(m:Message) "
-            "WHERE o.archived = false RETURN o.observation_id, o.predicate, o.object_text, o.observed_at, m.message_id "
-            "ORDER BY o.observed_at ASC LIMIT 25"
+            "WHERE o.archived = false RETURN o.observation_id, o.predicate, o.object_text, o.time_start, o.observed_at, m.message_id "
+            "ORDER BY coalesce(o.time_start, o.observed_at) ASC LIMIT 25"
         ),
         params=("sids", "kind_ids", "ent_ids", "need_kind", "include_history"),
         mutating=False,
         description=(
-            "Pillar 2 Graph-as-Logic: subject-anchored chronological Observation timeline ordered "
-            "inside Oxigraph (ORDER BY ASC(?event_at)) with exact EVIDENCED_BY message provenance, "
-            "for multi-session listing and temporal-reasoning before/after ordering."
+            "Pillar 2 Graph-as-Logic (v3): subject-anchored chronological Observation timeline ordered "
+            "inside Oxigraph by resolved event date COALESCE(?time_start, ?obs_at, ?msg_at) "
+            "(ORDER BY ASC(?event_at)) with distinct time_start vs mentioned_at and exact EVIDENCED_BY provenance."
         ),
         sparql="""
-            SELECT DISTINCT ?obs_id ?predicate ?object_text ?object_id ?event_at ?msg_id ?evidence_text WHERE {
+            SELECT DISTINCT ?obs_id ?predicate ?object_text ?object_id ?event_at ?time_start ?mentioned_at ?msg_id ?evidence_text WHERE {
               VALUES ?sid { }
               ?s a campy:Concept ; campy:concept_id ?sid .
               ?o a campy:Observation ; campy:HAS_SUBJECT ?s ; campy:EVIDENCED_BY ?m .
@@ -2685,6 +2685,7 @@ GRAPH_VOTE_QUERIES: list[NamedQuery] = [
               OPTIONAL { ?o campy:predicate ?predicate }
               OPTIONAL { ?o campy:object_text ?object_text }
               OPTIONAL { ?o campy:object_id ?object_id }
+              OPTIONAL { ?o campy:time_start ?time_start . FILTER(STRLEN(STR(?time_start)) > 0) }
               OPTIONAL { ?o campy:observed_at ?obs_at }
               OPTIONAL { ?o campy:evidence_text ?evidence_text }
               OPTIONAL { ?m campy:message_id ?msg_id }
@@ -2706,7 +2707,8 @@ GRAPH_VOTE_QUERIES: list[NamedQuery] = [
               BIND(COALESCE(?kh, 0) AS ?kind_hit)
               BIND(COALESCE(?eh, 0) AS ?ent_hit)
               FILTER(?kind_hit + ?ent_hit > 0)
-              BIND(COALESCE(?obs_at, ?msg_at) AS ?event_at)
+              BIND(COALESCE(?obs_at, ?msg_at) AS ?mentioned_at)
+              BIND(COALESCE(?time_start, ?obs_at, ?msg_at) AS ?event_at)
             }
             ORDER BY ASC(?event_at) ?obs_id
             LIMIT 25

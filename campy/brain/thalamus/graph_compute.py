@@ -1,18 +1,16 @@
 """
-campy/brain/thalamus/graph_compute.py -- Pillar 2 Graph-as-Logic SPARQL computation stage (v2).
+campy/brain/thalamus/graph_compute.py -- Pillar 2 Graph-as-Logic SPARQL computation stage (v3).
 
 Computes chronologically ordered Observation timelines (`thalamus.subject_computed_timeline`)
 inside Oxigraph SPARQL (`ORDER BY ASC(?event_at) ?obs_id`) — never filtering or sorting
 rows in Python.
 
-v2 (post-`3b7018f1` n=226 gate):
-- Drops the partial `[computed: count] distinct_items=N` header from the prompt section
-  (it caused the sole loss `a9f6b44c` when a question filtered by month/units, whereas
-  the chronological timeline lines themselves were +4 / -0).
-- Widens router-only intent detection for general aggregation/comparison/temporal forms
-  ("total", "how much", "how long", "when did", "average", "difference in", "the most", etc.)
-  and widens `thalamus.subject_computed_timeline` to include `OBSERVATION_ABOUT`/`HAS_OBJECT`
-  entity matches alongside kind-closure matches.
+v3 (post-`06af028d` n=226 gate):
+- Orders inside Oxigraph by resolved event date `COALESCE(?time_start, ?obs_at, ?msg_at)`
+  instead of mention-time `observed_at` alone.
+- Explicitly distinguishes `[event: YYYY-MM-DD | mentioned: YYYY-MM-DD]` (when `time_start`
+  is populated and differs from mention date) from `[mentioned: YYYY-MM-DD]` (when only
+  mention time is known), preventing mention-vs-event date confusion.
 
 Gated behind `[retrieval] graph_compute` (default False; env `CAMPY_GRAPH_COMPUTE=1`)
 until it passes the pre-registered Pillar 2 gate (>= +5.0 pts, p < 0.05 on LongMemEval-S
@@ -108,12 +106,23 @@ async def stage_graph_computed(db, config: dict | None, analysis) -> Optional[di
         ) or []
         for r in tl_rows:
             when = _fmt_date(r.get("event_at"))
+            raw_ts = r.get("time_start")
+            ts_str = _fmt_date(raw_ts) if raw_ts not in (None, "") else ""
+            raw_ment = r.get("mentioned_at")
+            ment_str = _fmt_date(raw_ment) if raw_ment not in (None, "") else ""
+            if ts_str and ts_str != "undated":
+                if ment_str and ment_str != "undated" and ment_str != ts_str:
+                    date_tag = f"[event: {ts_str} | mentioned: {ment_str}]"
+                else:
+                    date_tag = f"[event: {ts_str}]"
+            else:
+                date_tag = f"[mentioned: {when}]"
             pred = str(r.get("predicate") or "").strip() or "fact"
             obj = str(r.get("object_text") or "").strip()
             quote = str(r.get("evidence_text") or "").strip()
             msg_id = str(r.get("msg_id") or "").strip()
             obs_id = str(r.get("obs_id") or "").strip()
-            parts = [f"[{when}]", pred]
+            parts = [date_tag, pred]
             if obj:
                 parts.append(obj)
             line = " · ".join(parts)
@@ -124,6 +133,8 @@ async def stage_graph_computed(db, config: dict | None, analysis) -> Optional[di
             content.append({
                 "type": "GraphComputedEvent",
                 "event_at": when,
+                "time_start": ts_str or None,
+                "mentioned_at": ment_str or None,
                 "predicate": pred,
                 "object_text": obj,
                 "msg_id": msg_id,
