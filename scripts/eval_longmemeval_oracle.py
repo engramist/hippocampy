@@ -348,7 +348,7 @@ async def answer_arm(
 
     for k, v in base_env.items():
         os.environ[k] = v
-    cfg = load_config()
+    cfg = load_config(REPO_ROOT / "campy.toml")  # pinned: never the user's own config (B579)
 
     for idx, item in enumerate(items, 1):
         qid = item["question_id"]

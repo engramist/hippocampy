@@ -248,16 +248,17 @@ Generated from Backlog_Archive032726.md on 2026-03-27.
 | B487 | Neighbour Expansion in the Conversation Stage | P2 | implemented (off by default; gate pending: LoCoMo-10 replay, held-out conv-30 + dev, McNemar) | TBD | TBD | - | backlog/B487.md |
 | B488 | An Archived Message Can Keep a Stale `archived=false` | P2 | complete (2026-10-19; found while building B487) | TBD | TBD | - | backlog/B488.md |
 | B577 | current_truth soft-fails with "Invalid control character" JSON errors | P2 | cause found (2027-01-01): test runs writing to the real log, fixed by B589; one-day log check open | TBD | TBD | - | backlog/B577.md |
-| B579 | The personal daemon ignores ~/.campy/config.toml (the repo's campy.toml wins) | P2 | open | TBD | TBD | - | backlog/B579.md |
+| B579 | The personal daemon ignores ~/.campy/config.toml (the repo's campy.toml wins) | P2 | in review | TBD | TBD | - | backlog/B579.md |
 | B583 | Deterministic Pass-2 SPARQL Bridge-Entity Expansion in compile_context / ask (#611) | P2 | ready | TBD | TBD | - | backlog/B583.md |
 | B584 | Isolated Tier-1 Provisional Graph for Zero-LLM Sub-Second Recency Recall (#612) | P2 | ready | TBD | TBD | - | backlog/B584.md |
 | B585 | Brain-Region Architectural Ablation Study (Year-Plan Claim Test) (#613) | P2 | ready | TBD | TBD | - | backlog/B585.md |
 | B586 | Automatic Session Capture Has Been Off Since 2026-08-26 | P1 | done | TBD | TBD | - | backlog/B586.md |
 | B587 | Entity-Resolved Capture Does Not Work on Live Data | P1 | ready | TBD | TBD | B586 | backlog/B587.md |
-| B588 | Paper 3 and Its Companion Misstate Capture | P2 | ready | TBD | TBD | - | backlog/B588.md |
+| B588 | Paper 3 and Its Companion Misstate Capture | P2 | done | TBD | TBD | - | backlog/B588.md |
 | B589 | The Test Suite Writes to the User's Real Campy Folder | P1 | done | TBD | TBD | - | backlog/B589.md |
 | B590 | The Embedding Library Sends Usage Telemetry to Microsoft | P1 | done | TBD | TBD | - | backlog/B590.md |
 | B592 | Keep What Was Decided Apart from What the Code Does | P2 | ready | TBD | TBD | B587 | backlog/B592.md |
+| B593 | The Paper Companions Have No Colours, So Their Charts Show No Bars | P2 | ready | TBD | TBD | - | backlog/B593.md |
 | B6 | Claude Desktop Adapter (Full) | P3 | complete | TBD | TBD | backlog/plans/B-6-claude-desktop-adapter.md | backlog/B6.md |
 | B7 | ChatGPT Desktop Adapter (Stub → Full) | P3 | complete | TBD | TBD | backlog/plans/B-7-chatgpt-desktop-adapter.md | backlog/B7.md |
 | B8 | Gemini CLI Adapter — DONE | P3 | complete | TBD | TBD | - | backlog/B8.md |

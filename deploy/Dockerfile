@@ -75,8 +75,8 @@ ENV PATH=/opt/venv/bin:$PATH \
     CAMPY_WEB_PORT=7799
 
 USER 1000:1000
-# Run from CAMPY_HOME: load_config() checks the working directory first, so
-# this keeps a stray campy.toml elsewhere from shadowing the deployed config.
+# Run from CAMPY_HOME, where the deployed config.toml lives (load_config() reads
+# it first; a campy.toml in the working directory is only a fallback).
 WORKDIR /data/campy
 EXPOSE 7799
 
