@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 import re
 from collections import Counter
 from difflib import SequenceMatcher
@@ -26,8 +25,6 @@ from campy.brain.temporal_lobe.observations import durability as dur
 from campy.brain.temporal_lobe.observations import entity_resolved as er
 from campy.brain.temporal_lobe.observations import session_subjects as sess
 from campy.brain.temporal_lobe.observations import work_chat
-
-_logger = logging.getLogger(__name__)
 
 RULE_VERSION = "lasting-2"
 MIN_HOLDS = 2              # of the three scope answers
