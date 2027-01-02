@@ -282,10 +282,12 @@ async def _admit_subject(gw: Any, name: str, message_id: str, *, person: bool, e
 
 async def _work_subject(
     gw: Any, subject: str, project: sess.Project, user_id: str, message_id: str, text: str, quote: str,
-    *, embedding_model: str,
+    *, embedding_model: str, statement: str = "",
 ) -> tuple[str, str, str] | None:
     """`(concept id, subject_text, shown name)` for a work-chat claim: the user, the session's project, or a Concept
-    the turn names. Anything else has no subject and is not stored."""
+    the turn names. Anything else has no subject and is not stored. A checked lasting `statement` that uses the subject's
+    name also admits it ("gemini has hooks" has no capital), and then the quote may say "it" for a thing the message
+    names elsewhere."""
     low = subject.casefold()
     if low in _USER_WORDS:
         return user_id, "I", sess.USER_LABEL
@@ -293,15 +295,21 @@ async def _work_subject(
         said = next((w for w in (*project.surfaces(), "we", "our", "us") if _whole_word_in_text(w, quote)), project.name)
         return project.concept_id, said, project.name
     said = _whole_word_in_text(subject, quote)
+    stated = bool(statement) and _whole_word_in_text(subject, statement) is not None
+    if not said and stated and _whole_word_in_text(subject, text):
+        pronoun = _THIRD_PERSON_PRONOUN_RE.search(quote)
+        if pronoun:
+            said, subject = pronoun.group(1), _whole_word_in_text(subject, text) or subject
     if not said:
         return None
     cid = await find_existing_concept(gw, subject)
     if cid:
         return cid, said, subject
     person = introduced_person(subject, text)
-    if not person and not (_valid_new_entity(subject) and is_proper_name(subject, text)):
+    if not person and not (_valid_new_entity(subject) and (stated or is_proper_name(subject, text))):
         return None
-    return await _admit_subject(gw, said, message_id, person=person, embedding_model=embedding_model), said, said
+    name = _whole_word_in_text(subject, quote) or subject
+    return await _admit_subject(gw, name, message_id, person=person, embedding_model=embedding_model), said, name
 
 
 def functional_attribute(kind: str | None) -> str | None:
@@ -861,7 +869,10 @@ async def _proposal_to_draft(
     stats: Any,
     project: sess.Project | None = None,
     nlp: Any = None,
+    checked: tuple[str, str] | None = None,
 ) -> obs.ObservationDraft | None:
+    """One proposal as a draft, or None when a rule rejects it. `checked` is `(statement, durability)` from
+    `lasting.read_turn`, whose own checks replace the quote-overlap test and `durability.decide`."""
     subj_raw = _clean_str(p.get("subject_entity") or p.get("subject"))
     pred_raw = (_clean_str(p.get("predicate")) or "").lower().replace(" ", "_")
     obj_entity = _clean_str(p.get("object_entity"))
@@ -888,7 +899,7 @@ async def _proposal_to_draft(
             polarity = pred_raw
         pred_raw = "plans" if pred_raw == "planned" else "has_attribute"
     if pred_raw not in obs.PREDICATES:
-        mapped = predicate_by_lemma().get(predicate_lemma_key(pred_raw))
+        mapped = predicate_by_lemma().get(predicate_lemma_key(pred_raw)) or (checked and "has_attribute")
         if not mapped:
             return None
         pred_raw = mapped
@@ -909,14 +920,15 @@ async def _proposal_to_draft(
         return None
     if is_stopword_only(obj_text) or obj_text.startswith(("{", "[")):
         return None
-    if project is not None and not dur.supported(obj_text, matched_quote):
+    if project is not None and not checked and not dur.supported(obj_text, matched_quote):
         return None
 
     subject_id, is_first_person = (
         ground_subject_entity(subj_raw, speaker, text, known_persons) if project is None else (None, False))
     if project is not None:
         found = await _work_subject(gw, subj_raw, project, resolved_speaker_id or "", message_id, text, matched_quote,
-                                    embedding_model=embedding_model)
+                                    embedding_model=embedding_model,
+                                    statement=checked[0] if checked and checked[1] == "lasting" else "")
         if found is None:
             return None
         subject_id, draft_subject_text, display_subject = found
@@ -999,10 +1011,10 @@ async def _proposal_to_draft(
         observed_at=observed_at,
         attr_name=attr_name,
         attr_value=attr_value,
-        durability=None if project is None else dur.decide(
+        durability=checked[1] if checked else None if project is None else dur.decide(
             p.get("durability"), text=text, quote=matched_quote, polarity=polarity, nlp=nlp),
     )
     shown = obs.ObservationDraft(**{**draft.__dict__, "subject_text": display_subject})
-    draft.text_raw = obs.render_observation_text(shown)
+    draft.text_raw = checked[0] if checked else obs.render_observation_text(shown)
     draft.embedding = await asyncio.to_thread(_safe_embed, draft.text_raw, model_name=embedding_model)
     return draft

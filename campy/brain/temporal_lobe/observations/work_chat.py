@@ -122,3 +122,66 @@ def says_lasting(raw: str | None, order: str) -> bool:
     """Did this answer pick a lasting kind? Anything unreadable is a no."""
     m = re.search(r"\"1\"\s*:\s*\"([A-I])\"", raw or "")
     return bool(m) and CHECK_KINDS[order[CHECK_ORDERS[0].index(m.group(1))]][0]
+
+
+# B587 v2 (`lasting.read_turn`, a larger model): one call restates a claim so that it stands alone and names its kind;
+# a second, asked in three orders, separates a statement that holds from a request that is used up once done.
+FACT_KINDS: dict[str, str] = {
+    "A": "a standing wish or rule for how work is done, shown or approved",
+    "B": "what the project or the thing being made is, uses, needs or must do",
+    "C": "what the user or team has, owns, lacks, is, or did",
+    "D": "the user's settled opinion of a tool, method or idea",
+    "E": "a task to do once, a go-ahead, a pick between options, or a next step",
+    "F": "a problem, error or state of things at the moment",
+    "G": "a verdict on what the assistant just made or said",
+    "H": "a question, a guess, or thinking out loud",
+    "I": "the claim is not what the message says",
+}
+LASTING_KINDS = frozenset("ABCD")
+
+SCOPES: dict[str, str] = {
+    "asks": "The user is asking for this piece of work to be done, or saying how to do this one piece of work. Once it "
+            "is done, the note is used up.",
+    "holds": "The user is stating something that stays so after this piece of work is done: a rule for all later work, "
+             "a goal, a design choice, something they have or use, or a settled opinion.",
+    "passing": "The note only describes the state of things now, a detail mentioned in passing, or something the "
+               "assistant or a document said.",
+}
+SCOPE_ORDERS = (("asks", "holds", "passing"), ("passing", "holds", "asks"), ("holds", "asks", "passing"))
+MAX_CHECK_CHARS = 1200
+
+
+def build_restate_prompt(project_name: str, own_text: str, claim: str, quote: str) -> str:
+    kinds = "\n".join(f"  {letter}: {wording}" for letter, wording in FACT_KINDS.items())
+    return f"""A user working on the project "{project_name}" typed this to an AI assistant:
+\"\"\"{_line(own_text)[:MAX_CHECK_CHARS]}\"\"\"
+
+A first reader noted this possible lasting fact:
+claim: {claim}
+words it came from: {quote}
+
+Judge it for a memory that a stranger will read in a month without seeing the message.
+Reply with one JSON object:
+- "fact": the fact as one plain sentence of at most 25 words that a stranger can understand. Say who or what it is about: "The user ..." or "{project_name} ..." or the thing's name. Use only what the message says. If the message does not say what it is about, write null
+- "kind": the ONE letter that fits the user's words best:
+{kinds}
+- "in_a_month": "yes" if it will still be true and useful in a different chat a month later, else "no"
+
+JSON:"""
+
+
+def build_scope_prompt(project_name: str, own_text: str, fact: str, order: tuple[str, ...]) -> str:
+    answers = "\n".join(f"{letter}: {SCOPES[scope]}" for letter, scope in zip("ABC", order))
+    return f"""A user working on the project "{project_name}" typed this to an AI assistant:
+\"\"\"{_line(own_text)[:MAX_CHECK_CHARS]}\"\"\"
+
+A note was made from it: {fact}
+
+Which describes the user's words behind the note?
+{answers}
+Answer with one letter."""
+
+
+def scope_of(raw: str | None, order: tuple[str, ...]) -> str | None:
+    letter = (raw or "").strip()[:1].upper()
+    return order["ABC".index(letter)] if letter and letter in "ABC" else None

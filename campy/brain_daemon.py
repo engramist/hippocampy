@@ -166,6 +166,8 @@ from campy.brain.temporal_lobe.observations import (
     process_turn as process_observation_turn,
 )
 from campy.brain.thalamus.tools._shared import init_observation_queue
+from campy.brain.brainstem import lasting_batch
+from campy.brain.brainstem.phase import get_phase
 from campy.brain.brainstem.sweep import run_sweep
 from campy.paths import (
     get_daemon_socket_path,
@@ -817,6 +819,13 @@ class BrainDaemon:
             lambda t: _restart_on_failure(t, self._background_sweep, sweep_interval)
         )
 
+        # B587 v2: lasting facts, read by a larger local model while the machine is idle (default off)
+        if lasting_batch.enabled(self.config):
+            batch_task = asyncio.create_task(self._lasting_facts_batches(), name="lasting_facts_batches")
+            batch_task.add_done_callback(
+                lambda t: _restart_on_failure(t, self._lasting_facts_batches)
+            )
+
         # B337/B365: Start periodic checkpoint task (memory spike mitigation).
         # Decouples checkpoint cadence from transaction commit boundaries,
         # allowing tuned checkpoints independent of write load. Ported from
@@ -1303,7 +1312,8 @@ class BrainDaemon:
                 summary = await run_sweep(
                     db=self.db,
                     config=self.config,
-                    llm_client=self._llm_client,
+                    # B587 v2: no second model in memory while a lasting-facts batch runs
+                    llm_client=None if lasting_batch.is_running() else self._llm_client,
                 )
                 print(
                     f"[Sweep] decayed={summary['decayed']} "
@@ -1322,6 +1332,20 @@ class BrainDaemon:
 
             # Associative Hooks: recompile trigger manifest
             await self._compile_trigger_manifest()
+
+    async def _lasting_facts_batches(self):
+        """Look every minute whether the machine is idle and project turns are waiting (B587 v2)."""
+        while True:
+            await asyncio.sleep(lasting_batch.CHECK_SECONDS)
+            if get_phase()["phase"] == "sweeping":
+                continue                      # the sweep may be using the daemon's own model
+            try:
+                report = await lasting_batch.run_batch(self.db, self.config)
+            except Exception:
+                _logger.exception("lasting-facts batch failed")
+                continue
+            if report.get("turns"):
+                emit_activity("observations", config=self.config, lane="status", status="lasting_batch", details=report)
 
     async def _background_capture(self, source_name: str, connector_cls, journal: CaptureJournal):
         """Tail one client's transcripts into notify_turn, from now on (B586)."""

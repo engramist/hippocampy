@@ -1603,3 +1603,26 @@ Replays on kept stores (DMR 50, LoCoMo-10 conv-26 60), 26B judge with 3 votes.
 - **Result:** all 221 events came from `tests/test_fail_open.py`, whose stub daemon sends cut-off JSON. Before B589 those tests log the event in the home folder; on `main` they do not. Stored control characters come back unchanged over the socket and HTTP.
 - **Decision:** no product change. Regression tests added; the one-day log check on the card stays open.
 - **Lesson:** before treating a log entry as a live fault, look at what was logged beside it. Activity-log and `campy doctor` soft-failure counts from before 2026-12-29 mix real use with test runs, so do not use them as evidence about recall.
+
+### 2027-01-02 Lasting Facts from Work Chats, Version 2: Unseen Test (B587, 300 messages)
+- **Why:** version 1 missed recall on its unseen test (45% against 50%). Most misses were stored but held back as `unsure`.
+- **What:** a larger local model (`gemma4:26b`) reads waiting messages in batches while the machine is idle. It lists claims, restates each as a sentence that stands alone, then answers a closed question in three orders: does this outlive the request? Two "holds" make it `lasting`, otherwise it is stored as `one_off`. Rules still check quote, names, numbers and subject. The graph is the queue (`Message.lasting_read_by`). `[observations] lasting_facts_batch`, off by default.
+- **What ran:** code frozen at `0e42db7a` before labelling. 300 real user messages from sessions never used in development, one throwaway store each, one run. 43 lasting facts in 40 messages, 260 messages with none. 292 of the 300 are from Codex; development used mostly Claude Code. Messages, labels and judgements are private.
+- **Labels:** the user checked the 24 personal and high-level ones; the labeller, who also built the system, checked the 19 technical ones and judged the results.
+- **Lines set before any version 2 code:** as version 1, plus a written rule for precision: a fact must be true, have the right subject, make sense without its message, and still be useful weeks later. Doubtful counts as wrong.
+- **Result: recall and precision fail, so it stays off.**
+
+| Mark | Line | Practice set (520 old messages) | Unseen result | Verdict |
+|---|---|---|---|---|
+| Recall | at least 50% | 53% (34 of 64) | 37% (16 of 43) | **fail** |
+| Precision | at least 70% | 77% (44 of 57) | 60% (28 of 47) | **fail** |
+| Quiet | at most 10% | 2.4% (10 of 412) | 5.0% (13 of 260) | pass |
+| Speed | median 10 s or less | not a mark there | 4.7 s (63 of 289 took longer than 10 s) | pass |
+| Benchmark guard (20 LongMemEval-S conversations, same model answers on both sides) | no worse than noise | - | 930 facts on both, 0 differences | pass |
+
+- **How firm this is:** recall fails on any reading; counting five near misses as hits gives 49% (21 of 43). Precision rests on the rule that doubtful is wrong: 10 of the 19 wrong ones are doubtful, and with all of them counted right it would be 81%. Speed covers the 289 messages with no reply saved from the stopped run, and includes time lost when the daemon's own model pushed this one out of memory.
+- **Where the 27 misses went:** 18 were found and stored correctly but tagged `one_off`; the other 9 were missed or only half captured. Reading is not the weak part. Deciding at write time what will still matter is.
+- **Cost:** `gemma4:26b` needs about 18 GB and leaves 13 to 14% of a 32 GB machine free, so it is loaded only for a batch.
+- **Run trouble:** the first try (2027-01-01 22:37) was stopped after 21 replies because the daemon's `llama3.1:8b`, saving live chats, kept pushing the larger model out. No answers were opened and the 21 replies were kept. The restart then waited for two minutes with no model loaded, which never comes: the daemon's maintenance sweep calls its model about every 5.5 minutes and Ollama keeps it loaded for 5. The harness now frees that model when it is idle. During development the first guard run was also discarded, because its two arms raced each other for the same model replies.
+- **Decision:** `lasting_facts_batch` stays off. The code goes in behind the flag. This set is spent. No third version of the same filter: two versions, two models and 13 rules have failed the same recall line.
+- **Lesson:** (1) Practice numbers fell by 16 to 17 points on unseen messages, because the rules were chosen on the same messages they were scored on. (2) A request (made-up example: "use tabs in this file") is often also a lasting requirement, and one message alone does not say which. Tag it and decide when it is needed, rather than asking a model to settle it at capture.
