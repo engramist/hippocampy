@@ -25,6 +25,12 @@ These bind every agent working here. If a change cannot say which principle it s
 - A PR that cannot say which principle it serves.
 
 Run `python scripts/drift_report.py` to check for these; CI (`pr-score-effect`) requires a `## Score effect` section on PRs that touch retrieval, answering or config code.
+
+### Architectural north star (three jointly essential pillars)
+
+1. **Write-side consolidation (2.5D HBM milestone):** Campy's own fact-capture stage into Oxigraph — not a non-Campy baseline — drives today's main lift (`+8.25` of `+11.0 pts` vs. message-only RAG on `n=400`; still off by default pending work-chat recall).
+2. **Memory baked into logic (graph as control plane — target, not yet proven):** Move past a prompt-bus filing cabinet so Oxigraph itself computes supersession, time/counts, valence reflexes, and intent-vs-code drift at zero LLM tokens, escalating only the uncertain band along a System 1 ↔ System 2 spectrum.
+3. **Coordinated local agent teams (Handoff Bus — gate untested):** Small local models sharing one auditable graph and handing work to each other so runs compound rather than starting from zero.
 <!-- principles:end -->
 
 These are repository custom instructions for GitHub Copilot, including **Copilot code review**.
