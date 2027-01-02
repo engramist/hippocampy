@@ -385,14 +385,20 @@ def migrate_legacy(
 
 
 def _print_pipeline_profile() -> None:
-    """B545: the active pipeline profile and the resolved value (and where it came from) of its flags."""
+    """B579: the config file in use. B545: the active pipeline profile and the resolved value (and where it came from) of its flags."""
     try:
         from campy.brain.brainstem.config import load_config, profile_report
 
-        report = profile_report(load_config())
+        config = load_config()
+        report = profile_report(config)
     except Exception as e:  # no config yet, or an invalid profile name: say so, do not hide the daemon status
         console.print(f"[yellow]pipeline profile: unavailable ({e})[/yellow]")
         return
+    config_path = Path(config["_config_path"])
+    console.print(f"[bold]config file:[/bold] {config_path}", highlight=False, soft_wrap=True)
+    if config_path.parent == Path.cwd() and config_path.name != "config.toml":
+        console.print("  [yellow]from this working directory; the daemon may read another file. "
+                      "Create ~/.campy/config.toml to set it for both.[/yellow]", highlight=False)
     console.print(f"[bold]pipeline profile:[/bold] {report['profile']}")
     for name, info in report["flags"].items():
         console.print(f"  {name} = {info['value']}  [dim]({info['source']})[/dim]", highlight=False, markup=True)

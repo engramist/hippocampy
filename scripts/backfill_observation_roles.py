@@ -46,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
         from campy.brain.brainstem.config import load_config
         from campy.brain.temporal_lobe.observations.ownership import backfill_ownership
 
-        own = asyncio.run(backfill_ownership(client, load_config(), record=fired))
+        own = asyncio.run(backfill_ownership(client, load_config(REPO / "campy.toml"), record=fired))
         d["ownership"] = own.as_details()
     if args.json:
         print(json.dumps(d, indent=2))
