@@ -230,8 +230,8 @@ async def run_smoke_tests() -> dict:
         llm_cfg = load_config().get("llm", {})
         provider = llm_cfg.get("provider", provider)
         base_url = llm_cfg.get("base_url", base_url)
-    except Exception:
-        pass
+    except Exception as exc:  # no config yet, or a broken one: check the default provider, and say why
+        print(f"  [!] Config not readable ({exc}); checking the default Ollama provider")
 
     if provider == "ollama":
         results["LLM Provider Connectivity"] = check_ollama(base_url)
